@@ -3,13 +3,15 @@ import { describe, expect, it } from 'vitest'
 import * as sql from '../src/engine/sqlEngine.js'
 import * as mongo from '../src/engine/mongoEngine.js'
 import * as node from '../src/engine/nodeEngine.js'
+import * as spring from '../src/engine/springEngine.js'
 import { LEVELS as sqlLevels } from '../src/content/sqlLevels.js'
 import { LEVELS as mongoLevels } from '../src/content/mongoLevels.js'
 import { LEVELS as nodeLevels } from '../src/content/nodeLevels.js'
+import { LEVELS as springLevels } from '../src/content/springLevels.js'
 
-const engines = { sql, mongo, node }
+const engines = { sql, mongo, node, spring }
 
-describe.each([...sqlLevels, ...mongoLevels, ...nodeLevels])('$id $name', level => {
+describe.each([...sqlLevels, ...mongoLevels, ...nodeLevels, ...springLevels])('$id $name', level => {
   const engine = engines[level.kind]
 
   it('is solved by its solution', async () => {

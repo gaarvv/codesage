@@ -64,12 +64,18 @@ export async function grade({ level, code }) {
   const tests = []
   for (const test of level.tests) {
     const fresh = load(code) // every test starts clean, so order never matters
-    const helpers = { exports: fresh.exports, logs: fresh.logs, request, assert, wait }
+    const trace = [] // what was sent and what came back, to show next to a failed check
+    const traced = async (app, method, url, options) => {
+      const res = await request(app, method, url, options)
+      trace.push({ method, url, body: options?.body ?? options?.rawBody, status: res.status, reply: res.body })
+      return res
+    }
+    const helpers = { exports: fresh.exports, logs: fresh.logs, request: traced, assert, wait }
     try {
       await withLimit(async () => test.run(helpers), 2000)
-      tests.push({ name: test.name, ok: true })
+      tests.push({ name: test.name, ok: true, trace })
     } catch (e) {
-      tests.push({ name: test.name, ok: false, message: e?.message ?? String(e) })
+      tests.push({ name: test.name, ok: false, message: e?.message ?? String(e), trace })
     }
   }
   const failed = tests.filter(t => !t.ok)

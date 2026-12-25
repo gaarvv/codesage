@@ -19,7 +19,7 @@ async function post(path, body) {
   return data
 }
 
-const LANGUAGE = { sql: 'PostgreSQL', mongo: 'MongoDB shell', node: 'Node.js' }
+const LANGUAGE = { sql: 'PostgreSQL', mongo: 'MongoDB shell', node: 'Node.js', spring: 'Java with Spring Boot' }
 const text = v => (typeof v === 'string' ? v.trim() : '')
 
 export async function askMentor({ level, code, problem }) {

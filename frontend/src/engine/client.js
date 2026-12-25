@@ -4,10 +4,11 @@ const START = {
   sql: () => new Worker(new URL('./sql.worker.js', import.meta.url), { type: 'module' }),
   mongo: () => new Worker(new URL('./mongo.worker.js', import.meta.url), { type: 'module' }),
   node: () => new Worker(new URL('./node.worker.js', import.meta.url), { type: 'module' }),
+  spring: () => new Worker(new URL('./spring.worker.js', import.meta.url), { type: 'module' }),
 }
 // Grading Node code runs several checks of up to 2 seconds each, so it gets longer.
-const GRADE_LIMIT = { sql: 10000, mongo: 5000, node: 15000 }
-const RUN_LIMIT = { sql: 10000, mongo: 5000, node: 6000 }
+const GRADE_LIMIT = { sql: 10000, mongo: 5000, node: 15000, spring: 8000 }
+const RUN_LIMIT = { sql: 10000, mongo: 5000, node: 6000, spring: 6000 }
 const LOAD_LIMIT = 90000
 
 const workers = {}
