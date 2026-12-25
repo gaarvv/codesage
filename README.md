@@ -16,9 +16,11 @@ The menu offers 13 languages: Python, JavaScript, TypeScript, Java, C, C++, C#, 
 
 ## How it works
 
-The React frontend sends the code to a FastAPI backend. The backend asks a Llama 3.1 8B model, hosted on Groq, to answer in a fixed JSON structure, and the frontend shows each part of that answer as its own card.
+The React frontend sends the code to a FastAPI backend. The backend asks OpenAI's open-weight gpt-oss-20b model, hosted on Groq, to answer in a fixed JSON structure, and the frontend shows each part of that answer as its own card.
 
 Models don't always return clean JSON, so the backend tries to read the reply directly, then from inside a Markdown code block, then from the first `{...}` it finds. If all three fail, it returns an error.
+
+Groq retires models from time to time. To switch, set `GROQ_MODEL` on the backend to another gpt-oss model listed in [Groq's docs](https://console.groq.com/docs/models).
 
 | Part | Built with |
 |---|---|
@@ -50,6 +52,12 @@ npm run dev
 
 Open http://localhost:5173. The frontend looks for the backend on port 8001 unless you set `VITE_API_URL`.
 
+**Backend tests** (no API key needed), from `backend/`:
+
+```bash
+python -m unittest
+```
+
 ## API
 
 | Endpoint | Request body |
@@ -61,7 +69,7 @@ Open http://localhost:5173. The frontend looks for the backend on port 8001 unle
 ## Limits
 
 - Reviews come from a small language model, which can miss real bugs or report ones that aren't there.
-- Replies are capped at 1,500 tokens (2,000 for conversions), so long files can fail.
+- Replies are capped at 3,000 tokens (4,000 for conversions), including the model's hidden reasoning, so long files can fail.
 
 ## Deployment
 

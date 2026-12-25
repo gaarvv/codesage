@@ -98,7 +98,7 @@ source venv/bin/activate      # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
 # Edit .env and add your GROQ_API_KEY
-uvicorn main:app --reload
+uvicorn main:app --reload     # CodeSage: add --port 8001
 ```
 Backend runs at http://localhost:8000 (PaperMind) or :8001 (CodeSage)
 
@@ -107,7 +107,7 @@ Backend runs at http://localhost:8000 (PaperMind) or :8001 (CodeSage)
 cd papermind/frontend         # or codesage/frontend
 npm install
 cp .env.example .env.local
-# Edit .env.local: VITE_API_URL=http://localhost:8000
+# Edit .env.local: VITE_API_URL=http://localhost:8000   (CodeSage: 8001)
 npm run dev
 ```
 Frontend runs at http://localhost:5173
@@ -119,6 +119,7 @@ Frontend runs at http://localhost:5173
 | Problem | Fix |
 |---------|-----|
 | "GROQ_API_KEY not found" | Add env variable in Render dashboard |
+| "model ... does not exist" / "decommissioned" (CodeSage) | Groq retired the model — set `GROQ_MODEL` in the Render dashboard to a current one |
 | CORS error in browser | Backend is not running — check Render logs |
 | First PaperMind request times out | Wait 90 seconds, try again (model loading) |
 | Vercel shows blank page | Check VITE_API_URL is set correctly in Vercel env |
