@@ -1,0 +1,33 @@
+.skip { position: absolute; left: 12px; top: -60px; background: var(--panel); padding: 10px 16px; z-index: 20; border-radius: 6px; }
+.skip:focus { top: 12px; }
+
+.topbar {
+  display: flex; align-items: center; gap: 32px;
+  padding: 0 var(--pad); min-height: 66px;
+  background: var(--sign); color: #fff;
+}
+.logo { display: inline-flex; align-items: center; gap: 10px; font-weight: 850; font-size: 1.3rem; letter-spacing: -0.02em; text-decoration: none; }
+.topbar nav { display: flex; gap: 4px; align-self: stretch; }
+.topbar nav a { position: relative; display: grid; place-items: center; padding: 4px 14px 0; text-decoration: none; font-weight: 650; color: var(--sign-muted); }
+.topbar nav a:hover { color: #fff; }
+.topbar nav a.active { color: #fff; }
+.topbar nav a.active::after { content: ''; position: absolute; inset: auto 14px 0; height: 5px; background: var(--line-sql); }
+.topbar-status { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+.topbar :focus-visible { outline-color: var(--line-sql); }
+.streak { display: inline-flex; align-items: center; gap: 4px; font-weight: 750; color: var(--line-sql); padding-right: 8px; }
+.streak svg { margin-top: -4px; }
+.rank { display: grid; grid-template-columns: 1fr auto; column-gap: 14px; row-gap: 3px; min-width: 190px; text-decoration: none; font-weight: 700; font-size: 0.94rem; line-height: 1.2; margin-right: 8px; }
+.rank .meter { grid-column: 1 / -1; background: var(--sign-soft); height: 5px; }
+.rank-xp { color: var(--sign-muted); font-variant-numeric: tabular-nums; }
+.icon-btn { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 6px; color: var(--sign-muted); }
+.icon-btn:hover { color: #fff; background: var(--sign-soft); }
+
+@media (max-width: 860px) {
+  .topbar { flex-wrap: wrap; gap: 0 12px; padding-top: 6px; }
+  .topbar nav { order: 3; width: 100%; justify-content: space-between; min-height: 46px; }
+  .topbar nav a { padding-inline: 6px; }
+  .topbar nav a.active::after { inset-inline: 6px; }
+  .rank { min-width: 0; display: block; }
+  .rank > :not(.rank-xp) { display: none; }
+}
+@media (max-width: 420px) { .topbar-status { gap: 0; } }

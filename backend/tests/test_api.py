@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("GROQ_API_KEY", "test-key")
 
+from pydantic import ValidationError
+
 import main
 from services import code_analyzer
 
@@ -57,13 +59,28 @@ class AnalyzerTests(unittest.TestCase):
         self.create.side_effect = RuntimeError("boom")
         self.assertEqual(code_analyzer.analyze("x", "python"), {"error": "boom"})
 
+    def test_mentor_sees_the_task_code_and_problem(self):
+        self.create.return_value = _reply('{"hint": "Look at your WHERE."}')
+        # Braces in the learner's code must not break the prompt.
+        result = code_analyzer.mentor("MongoDB", "Find trains", "db.find({})", "No rows")
+        self.assertEqual(result, {"hint": "Look at your WHERE."})
+        system, user = self.create.call_args.kwargs["messages"]
+        self.assertIn("Never write the full solution", system["content"])
+        for part in ("Find trains", "db.find({})", "No rows"):
+            self.assertIn(part, user["content"])
+
+    def test_mentor_rejects_oversized_input(self):
+        with self.assertRaises(ValidationError):
+            main.MentorRequest(language="SQL", task="x", code="y" * 6001)
+
 
 class EndpointTests(unittest.TestCase):
     def test_blocking_endpoints_run_in_threadpool(self):
         # The Groq client is synchronous. Inside `async def` it would freeze the
         # event loop, so one slow request would stall every other one.
         for endpoint in (
-            main.analyze_endpoint, main.explain_endpoint, main.convert_endpoint
+            main.analyze_endpoint, main.explain_endpoint,
+            main.convert_endpoint, main.mentor_endpoint,
         ):
             self.assertFalse(inspect.iscoroutinefunction(endpoint), endpoint.__name__)
 

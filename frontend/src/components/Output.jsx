@@ -1,0 +1,60 @@
+import { Check, Cross } from './Icons.jsx'
+
+const show = v => (v === null ? <i>null</i> : v === true ? 'true' : v === false ? 'false' : String(v))
+
+export function DataTable({ table, caption }) {
+  if (!table) return null
+  if (table.rows.length === 0) return <p className="quiet">No rows. The query ran, but nothing matched.</p>
+  return (
+    <div className="table-scroll" tabIndex={0} role="region" aria-label={caption}>
+      <table className="data">
+        <thead><tr>{table.columns.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
+        <tbody>
+          {table.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={typeof v === 'number' ? 'num' : ''}>{show(v)}</td>)}</tr>)}
+        </tbody>
+      </table>
+      {table.total > table.rows.length && <p className="quiet">Showing the first {table.rows.length} of {table.total} rows.</p>}
+    </div>
+  )
+}
+
+const compact = (v, depth = 0) => {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'undefined'
+  const flat = Array.isArray(v) ? `[${v.map(x => compact(x, depth + 1)).join(', ')}]` : `{ ${Object.entries(v).map(([k, x]) => `${k}: ${compact(x, depth + 1)}`).join(', ')} }`
+  if (flat.length < 64 && !flat.includes('\n')) return flat
+  const pad = '  '.repeat(depth + 1)
+  const body = Array.isArray(v) ? v.map(x => pad + compact(x, depth + 1)) : Object.entries(v).map(([k, x]) => `${pad}${k}: ${compact(x, depth + 1)}`)
+  const [open, close] = Array.isArray(v) ? ['[', ']'] : ['{', '}']
+  return `${open}\n${body.join(',\n')}\n${'  '.repeat(depth)}${close}`
+}
+
+export function Docs({ docs }) {
+  if (docs === undefined) return <p className="quiet">Nothing was returned.</p>
+  if (Array.isArray(docs) && docs.length === 0) return <p className="quiet">No documents matched.</p>
+  const list = Array.isArray(docs) ? docs : [docs]
+  return <div className="docs">{list.slice(0, 100).map((d, i) => <pre key={i} tabIndex={0}>{compact(d)}</pre>)}</div>
+}
+
+export const Checks = ({ tests }) => (
+  <ul className="checks">
+    {tests.map(t => (
+      <li key={t.name} className={t.ok ? 'is-ok' : 'is-bad'}>
+        {t.ok ? <Check /> : <Cross />}
+        <div><b>{t.name}</b>{t.message && <p>{t.message}</p>}</div>
+        <span className="sr-only">{t.ok ? 'passed' : 'failed'}</span>
+      </li>
+    ))}
+  </ul>
+)
+
+export const Logs = ({ logs }) => logs?.length > 0 && (
+  <div className="logs"><h3>Console</h3><pre tabIndex={0}>{logs.map((l, i) => <span key={i} className={`log-${l.level}`}>{l.text}{'\n'}</span>)}</pre></div>
+)
+
+export const Problem = ({ error }) => (
+  <div className="problem" role="alert">
+    <b>Your code stopped with an error</b>
+    <pre>{error.message}</pre>
+    {error.hint && <p>{error.hint}</p>}
+  </div>
+)

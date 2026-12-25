@@ -1,0 +1,67 @@
+// The page side. Learner code runs in Web Workers, so an endless loop can be
+// stopped without freezing the page.
+const START = {
+  sql: () => new Worker(new URL('./sql.worker.js', import.meta.url), { type: 'module' }),
+  mongo: () => new Worker(new URL('./mongo.worker.js', import.meta.url), { type: 'module' }),
+  node: () => new Worker(new URL('./node.worker.js', import.meta.url), { type: 'module' }),
+}
+// Grading Node code runs several checks of up to 2 seconds each, so it gets longer.
+const GRADE_LIMIT = { sql: 10000, mongo: 5000, node: 15000 }
+const RUN_LIMIT = { sql: 10000, mongo: 5000, node: 6000 }
+const LOAD_LIMIT = 90000
+
+const workers = {}
+let nextId = 1
+
+function connect(kind) {
+  if (workers[kind]) return workers[kind]
+  const worker = START[kind]()
+  const waiting = new Map()
+  const entry = (workers[kind] = { worker, waiting, warm: null })
+  worker.onmessage = ({ data }) => {
+    const job = waiting.get(data.id)
+    if (!job) return
+    waiting.delete(data.id)
+    clearTimeout(job.timer)
+    if ('failure' in data) job.reject(new Error(data.failure))
+    else job.resolve(data.result)
+  }
+  worker.onerror = () => stop(kind, 'The engine stopped unexpectedly. Run your code again to restart it.')
+  return entry
+}
+
+function stop(kind, reason) {
+  const entry = workers[kind]
+  if (!entry) return
+  delete workers[kind]
+  entry.worker.terminate()
+  for (const job of entry.waiting.values()) { clearTimeout(job.timer); job.reject(new Error(reason)) }
+}
+
+function send(kind, message, limit, reason) {
+  const entry = connect(kind)
+  return new Promise((resolve, reject) => {
+    const id = nextId++
+    const timer = setTimeout(() => stop(kind, reason), limit)
+    entry.waiting.set(id, { resolve, reject, timer })
+    entry.worker.postMessage({ id, ...message })
+  })
+}
+
+/** Start an engine early. Postgres is a 5 MB download the first time. */
+export function warm(kind) {
+  const entry = connect(kind)
+  return (entry.warm ??= send(kind, { action: 'warm' }, LOAD_LIMIT, 'The engine took too long to load. Check your connection and try again.'))
+}
+
+const TOO_LONG = 'Stopped: your code ran for too long. Look for a loop that never ends.'
+
+export async function grade(kind, levelId, code) {
+  await warm(kind)
+  return send(kind, { action: 'grade', levelId, code }, GRADE_LIMIT[kind], TOO_LONG)
+}
+
+export async function run(kind, code) {
+  await warm(kind)
+  return send(kind, { action: 'run', code }, RUN_LIMIT[kind], TOO_LONG)
+}

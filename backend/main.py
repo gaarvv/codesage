@@ -1,9 +1,9 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import uvicorn
 
-from services.code_analyzer import analyze, explain, convert
+from services.code_analyzer import analyze, explain, convert, mentor
 
 app = FastAPI(title="CodeSage API", version="1.0.0")
 
@@ -27,6 +27,13 @@ class ConvertRequest(BaseModel):
     to_language: str
 
 
+class MentorRequest(BaseModel):
+    language: str = Field(max_length=40)
+    task: str = Field(max_length=2000)
+    code: str = Field(default="", max_length=6000)
+    problem: str = Field(default="", max_length=1000)
+
+
 @app.get("/")
 def root():
     return {"status": "CodeSage API is running"}
@@ -47,6 +54,11 @@ def explain_endpoint(req: CodeRequest):
 @app.post("/convert")
 def convert_endpoint(req: ConvertRequest):
     return convert(req.code, req.from_language, req.to_language)
+
+
+@app.post("/mentor")
+def mentor_endpoint(req: MentorRequest):
+    return mentor(req.language, req.task, req.code, req.problem)
 
 
 if __name__ == "__main__":
