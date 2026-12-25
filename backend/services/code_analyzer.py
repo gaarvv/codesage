@@ -7,32 +7,40 @@ from dotenv import load_dotenv
 load_dotenv()
 
 _client = Groq(api_key=os.environ["GROQ_API_KEY"])
-MODEL = "llama-3.1-8b-instant"
+# Groq retires models regularly; set GROQ_MODEL to switch without a code change.
+# reasoning_effort (see _ask) needs a reasoning model such as the gpt-oss family.
+MODEL = os.environ.get("GROQ_MODEL") or "openai/gpt-oss-20b"
 
 
 # ── JSON extraction (handles markdown fences + raw JSON) ─────────────────────
 
-def _extract_json(raw: str) -> dict:
-    raw = raw.strip()
-    # 1. Direct parse
+def _parse_object(text: str) -> dict | None:
+    """Parse text as JSON, accepting only an object (not a list, number, ...)."""
     try:
-        return json.loads(raw)
-    except Exception:
-        pass
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def _extract_json(raw: str | None) -> dict:
+    raw = (raw or "").strip()
+    # 1. Direct parse
+    parsed = _parse_object(raw)
+    if parsed is not None:
+        return parsed
     # 2. Strip markdown fences
     m = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw)
     if m:
-        try:
-            return json.loads(m.group(1))
-        except Exception:
-            pass
+        parsed = _parse_object(m.group(1))
+        if parsed is not None:
+            return parsed
     # 3. Find first {...} block
     m2 = re.search(r"\{[\s\S]*\}", raw)
     if m2:
-        try:
-            return json.loads(m2.group())
-        except Exception:
-            pass
+        parsed = _parse_object(m2.group())
+        if parsed is not None:
+            return parsed
     return {"error": "Could not parse response", "raw": raw[:400]}
 
 
@@ -82,59 +90,53 @@ Required JSON structure:
 }}"""
 
 
+# ── Groq call ─────────────────────────────────────────────────────────────────
+
+def _ask(system: str, user: str, temperature: float, max_tokens: int) -> dict:
+    try:
+        res = _client.chat.completions.create(
+            model=MODEL,
+            messages=[
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+            temperature=temperature,
+            # The model's hidden reasoning also uses up this budget, so keep it short.
+            reasoning_effort="low",
+            max_completion_tokens=max_tokens,
+        )
+        choice = res.choices[0]
+        if choice.finish_reason == "length":
+            return {"error": "The reply was too long and got cut off. Try a shorter piece of code."}
+        return _extract_json(choice.message.content)
+    except Exception as e:
+        return {"error": str(e)}
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def analyze(code: str, language: str) -> dict:
-    try:
-        res = _client.chat.completions.create(
-            model=MODEL,
-            messages=[
-                {"role": "system", "content": _ANALYZE_SYS.format(language=language)},
-                {"role": "user", "content": f"Analyze this {language} code:\n\n{code}"},
-            ],
-            temperature=0.1,
-            max_tokens=1500,
-        )
-        return _extract_json(res.choices[0].message.content)
-    except Exception as e:
-        return {"error": str(e)}
+    return _ask(
+        _ANALYZE_SYS.format(language=language),
+        f"Analyze this {language} code:\n\n{code}",
+        temperature=0.1,
+        max_tokens=3000,
+    )
 
 
 def explain(code: str, language: str) -> dict:
-    try:
-        res = _client.chat.completions.create(
-            model=MODEL,
-            messages=[
-                {"role": "system", "content": _EXPLAIN_SYS.format(language=language)},
-                {"role": "user", "content": f"Explain this {language} code:\n\n{code}"},
-            ],
-            temperature=0.2,
-            max_tokens=1500,
-        )
-        return _extract_json(res.choices[0].message.content)
-    except Exception as e:
-        return {"error": str(e)}
+    return _ask(
+        _EXPLAIN_SYS.format(language=language),
+        f"Explain this {language} code:\n\n{code}",
+        temperature=0.2,
+        max_tokens=3000,
+    )
 
 
 def convert(code: str, from_language: str, to_language: str) -> dict:
-    try:
-        res = _client.chat.completions.create(
-            model=MODEL,
-            messages=[
-                {
-                    "role": "system",
-                    "content": _CONVERT_SYS.format(
-                        from_lang=from_language, to_lang=to_language
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": f"Convert from {from_language} to {to_language}:\n\n{code}",
-                },
-            ],
-            temperature=0.1,
-            max_tokens=2000,
-        )
-        return _extract_json(res.choices[0].message.content)
-    except Exception as e:
-        return {"error": str(e)}
+    return _ask(
+        _CONVERT_SYS.format(from_lang=from_language, to_lang=to_language),
+        f"Convert from {from_language} to {to_language}:\n\n{code}",
+        temperature=0.1,
+        max_tokens=4000,
+    )

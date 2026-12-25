@@ -32,18 +32,20 @@ def root():
     return {"status": "CodeSage API is running"}
 
 
+# Plain `def`, not `async def`: the Groq client blocks, so FastAPI must run these
+# in its thread pool or one slow request would stall all the others.
 @app.post("/analyze")
-async def analyze_endpoint(req: CodeRequest):
+def analyze_endpoint(req: CodeRequest):
     return analyze(req.code, req.language)
 
 
 @app.post("/explain")
-async def explain_endpoint(req: CodeRequest):
+def explain_endpoint(req: CodeRequest):
     return explain(req.code, req.language)
 
 
 @app.post("/convert")
-async def convert_endpoint(req: ConvertRequest):
+def convert_endpoint(req: ConvertRequest):
     return convert(req.code, req.from_language, req.to_language)
 
 

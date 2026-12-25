@@ -6,8 +6,8 @@ function ScoreColor(score) {
   return 'score-low'
 }
 
-function ComplexityColor(notation) {
-  if (!notation) return 'cx-n'
+function ComplexityColor(value) {
+  const notation = String(value ?? '')
   if (notation.includes('n²') || notation.includes('n^2') || notation.includes('n*n')) return 'cx-n2'
   if (notation.includes('2^') || notation.includes('n!')) return 'cx-exp'
   return 'cx-n'
@@ -19,7 +19,7 @@ function ReviewResult({ data }) {
       {/* Score + summary */}
       <div className="ap-score-row">
         <div className={`ap-score-badge ${ScoreColor(data.quality_score)}`}>
-          {data.quality_score || '?'}/10
+          {data.quality_score ?? '?'}/10
         </div>
         <p className="ap-summary">{data.summary}</p>
       </div>

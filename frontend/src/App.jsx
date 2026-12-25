@@ -20,6 +20,11 @@ export default function App() {
   const [convertTo, setConvertTo] = useState('javascript')
   const [mobileTab, setMobileTab] = useState('editor')
 
+  // The source language is hidden from the target list, so if both match,
+  // use the first option left, which is what the dropdown shows.
+  const targets = LANGUAGES.filter(l => l !== language)
+  const target = targets.includes(convertTo) ? convertTo : targets[0]
+
   async function callAPI(endpoint, body) {
     setLoading(true)
     setError(null)
@@ -31,8 +36,9 @@ export default function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       })
-      const data = await res.json()
-      if (data.error) throw new Error(data.error)
+      const data = await res.json().catch(() => null)
+      if (data?.error) throw new Error(data.error)
+      if (!res.ok || !data) throw new Error(`The server returned an unexpected response (${res.status})`)
       setResult({ type: endpoint, data })
     } catch (e) {
       setError(e.message)
@@ -56,7 +62,7 @@ export default function App() {
   function handleConvert() {
     if (!code.trim()) return
     setActiveAction('convert')
-    callAPI('convert', { code, from_language: language, to_language: convertTo })
+    callAPI('convert', { code, from_language: language, to_language: target })
   }
 
   return (
@@ -102,10 +108,10 @@ export default function App() {
             <span className="cs-label">Convert to</span>
             <select
               className="cs-select cs-select-sm"
-              value={convertTo}
+              value={target}
               onChange={e => setConvertTo(e.target.value)}
             >
-              {LANGUAGES.filter(l => l !== language).map(l => (
+              {targets.map(l => (
                 <option key={l} value={l}>{l.charAt(0).toUpperCase() + l.slice(1)}</option>
               ))}
             </select>
