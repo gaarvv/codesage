@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("GROQ_API_KEY", "test-key")
 
+import httpx
+from groq import RateLimitError
 from pydantic import ValidationError
 
 import main
@@ -55,17 +57,25 @@ class AnalyzerTests(unittest.TestCase):
             self.create.return_value = _reply(raw)
             self.assertIn("error", code_analyzer.analyze("x", "python"))
 
-    def test_api_failure_is_reported(self):
-        self.create.side_effect = RuntimeError("boom")
-        self.assertEqual(code_analyzer.analyze("x", "python"), {"error": "boom"})
+    def test_api_failure_is_reported_without_details(self):
+        self.create.side_effect = RuntimeError("organization org_123 failed")
+        with self.assertLogs(code_analyzer.logger, "ERROR"):
+            error = code_analyzer.analyze("x", "python")["error"]
+        self.assertIn("could not answer", error)
+        self.assertNotIn("org_123", error)
+
+    def test_rate_limit_is_explained(self):
+        response = httpx.Response(429, request=httpx.Request("POST", "http://test"))
+        self.create.side_effect = RateLimitError("org_123", response=response, body=None)
+        self.assertIn("busy", code_analyzer.analyze("x", "python")["error"])
 
     def test_mentor_sees_the_task_code_and_problem(self):
-        self.create.return_value = _reply('{"hint": "Look at your WHERE."}')
+        self.create.return_value = _reply('{"first_gap": "filter", "hint": "Look at your WHERE."}')
         # Braces in the learner's code must not break the prompt.
         result = code_analyzer.mentor("MongoDB", "Find trains", "db.find({})", "No rows")
         self.assertEqual(result, {"hint": "Look at your WHERE."})
         system, user = self.create.call_args.kwargs["messages"]
-        self.assertIn("Never write the full solution", system["content"])
+        self.assertIn("Never tell them what to type", system["content"])
         for part in ("Find trains", "db.find({})", "No rows"):
             self.assertIn(part, user["content"])
 
