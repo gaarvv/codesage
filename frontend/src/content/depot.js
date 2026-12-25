@@ -22,5 +22,4 @@ export const LIVERIES = [
 
 export const SPARE = { id: 'spare', name: 'Spare ticket', about: 'Miss a day, and a spare ticket keeps your streak alive.', price: 60, max: 2 }
 
-export const engineById = id => ENGINES.find(e => e.id === id) ?? ENGINES[0]
 export const liveryById = id => LIVERIES.find(l => l.id === id) ?? LIVERIES[0]

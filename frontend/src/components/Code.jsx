@@ -58,7 +58,7 @@ export function Editor({ kind, schema, value, onChange, onRun, label }) {
     autocompletion({ selectOnOpen: false, icons: false }),
     syntaxHighlighting(editorColours),
     EditorView.lineWrapping,
-    EditorView.contentAttributes.of({ 'aria-label': label }),
+    EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' }),
     theme,
   ], [kind, schema, label])
 

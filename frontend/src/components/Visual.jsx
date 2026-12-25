@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { play } from '../game/sound.js'
 import { Rich } from './Bits.jsx'
 import { CodeBlock } from './Code.jsx'
@@ -91,9 +91,16 @@ export default function Visual({ visual, code, kind, onDone }) {
   const Picture = KINDS[visual.kind]
   const f = visual.frames[step]
   const last = visual.frames.length - 1
-  const go = to => { play('step'); setStep(to) }
+  const box = useRef(null)
+  const moved = useRef(false)
+  const go = to => { play('step'); moved.current = true; setStep(to) }
+  // On a small window the picture can hang below the edge. Bring it in, so a
+  // step never changes something the learner can't see.
+  useEffect(() => {
+    if (moved.current) box.current.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [step])
   return (
-    <div className="visual">
+    <div className="visual" ref={box}>
       <CodeBlock kind={kind} lit={f.on}>{code}</CodeBlock>
       <div className="v-band">
         <p className="v-say" aria-live="polite"><Rich>{f.say}</Rich></p>

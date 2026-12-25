@@ -1,4 +1,3 @@
-import { REGIONS } from '../content/regions.js'
 import { summary, useProgress } from '../game/store.js'
 import Scene from './Scene.jsx'
 import { TrainGroup, trainLength } from './TrainArt.jsx'
@@ -38,5 +37,3 @@ export function Crossing({ line, view, children, className }) {
   const { train } = summary(useProgress())
   return <Scene line={line} view={view} className={className} inside={<g transform="translate(0 376)"><g className="crossing" style={{ '--from': `${-trainLength(train) - 40}px` }}><TrainGroup {...train} /></g></g>}>{children}</Scene>
 }
-
-export const regionOf = line => REGIONS[line]

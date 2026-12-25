@@ -1,14 +1,17 @@
+import { lazy, Suspense } from 'react'
 import { Link } from 'react-router-dom'
 import DepartureBoard from '../components/DepartureBoard.jsx'
 import Owl from '../components/Owl.jsx'
 import { Crossing } from '../components/Rails.jsx'
 import Scene from '../components/Scene.jsx'
-import Visual from '../components/Visual.jsx'
 import { GAMES } from '../content/games.js'
 import { ALL_LEVELS, levelById, LINES, suggestStop } from '../content/lines.js'
 import { REGIONS } from '../content/regions.js'
 import { VISUALS } from '../content/visuals.js'
 import { useProgress } from '../game/store.js'
+
+// This brings the code colouring with it, so the page is drawn first.
+const Visual = lazy(() => import('../components/Visual.jsx'))
 
 const SAMPLE = levelById('sql-2')
 
@@ -62,7 +65,7 @@ export default function Home() {
           </ol>
           <Owl size={120} mood="happy" />
         </div>
-        <Visual visual={VISUALS[SAMPLE.id]} code={SAMPLE.example} kind="sql" />
+        <Suspense fallback={<div className="visual visual-wait" />}><Visual visual={VISUALS[SAMPLE.id]} code={SAMPLE.example} kind="sql" /></Suspense>
       </section>
 
       <section className="home-board" aria-labelledby="board">

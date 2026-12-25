@@ -16,6 +16,7 @@ const MODES = {
 // POST /trains {"name":"Linnet"}
 
 record Train(int id, String name) {}
+record NewTrain(String name) {}
 
 @RestController
 @RequestMapping("/trains")
@@ -29,7 +30,7 @@ class TrainController {
 
   @PostMapping
   @ResponseStatus(HttpStatus.CREATED)
-  Train add(@RequestBody Train train) {
+  Train add(@RequestBody NewTrain train) {
     Train saved = new Train(trains.size() + 1, train.name());
     trains.add(saved);
     return saved;

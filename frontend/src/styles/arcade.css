@@ -140,7 +140,7 @@
 .days li[data-on='true'] { background: var(--line-sql); }
 .days li[data-on='spare'] { background: repeating-linear-gradient(135deg, var(--line-sql) 0 5px, var(--sunk) 5px 10px); }
 .days li[data-today='true'] { box-shadow: inset 0 0 0 3px var(--ink); }
-.stamps { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 18px; }
+.stamps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 18px; padding-inline: 5px; }
 .stamps li { display: grid; align-content: center; gap: 4px; min-height: 124px; padding: 16px 20px; text-align: center; border: 2px dashed var(--rule); border-radius: 60px; color: var(--muted); }
 .stamps b { font-size: 1.1rem; line-height: 1.2; }
 .stamps span { font-size: 0.93rem; }
