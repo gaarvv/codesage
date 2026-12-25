@@ -2,16 +2,19 @@ import { useMemo } from 'react'
 import CodeMirror, { EditorView } from '@uiw/react-codemirror'
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript'
 import { PostgreSQL, SQLDialect, sql } from '@codemirror/lang-sql'
+import { autocompletion, completeFromList } from '@codemirror/autocomplete'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
-import { TABLES } from '../content/railway.js'
 import { highlightCode, tagHighlighter, tags as t } from '@lezer/highlight'
 
-// Postgres lists words such as "name" and "id" as keywords. They're our column
-// names, so take them out or they'd be coloured like SELECT.
-const COLUMN_WORDS = new Set(Object.values(TABLES).flatMap(t => t.columns.map(c => c[0])).concat('total', 'line', 'signal', 'body', 'people', 'points', 'owner', 'card'))
+// Postgres has hundreds of keywords, including "name" and "id". Suggesting and
+// colouring them all would confuse beginners, so only the taught ones count.
 const railwaySql = SQLDialect.define({
   ...PostgreSQL.spec,
-  keywords: PostgreSQL.spec.keywords.split(' ').filter(w => !COLUMN_WORDS.has(w)).join(' '),
+  keywords: `add all alter always and as asc avg begin between by case cascade check commit conflict constraint count create
+    cross default delete desc distinct do drop else end excluded exists explain foreign from full generated group having
+    identity ilike in index inner insert into is join key left like limit max min not nothing null offset on or order
+    outer over partition primary rank references returning right rollback row_number select set sum table then union
+    unique update using values view when where with`,
 })
 
 const STYLES = [
@@ -38,9 +41,19 @@ const theme = EditorView.theme({
   '.cm-matchingBracket': { backgroundColor: 'var(--code-select) !important', color: 'inherit !important' },
 })
 
+function railwayEditor(schema) {
+  const columns = [...new Set(Object.values(schema ?? {}).flat())].map(label => ({ label, detail: 'column' }))
+  return [
+    sql({ dialect: railwaySql, schema, upperCaseKeywords: true }),
+    railwaySql.language.data.of({ autocomplete: completeFromList(columns) }),
+  ]
+}
+
 export function Editor({ kind, schema, value, onChange, onRun, label }) {
   const extensions = useMemo(() => [
-    kind === 'sql' ? sql({ dialect: railwaySql, schema, upperCaseKeywords: true }) : javascript(),
+    kind === 'sql' ? railwayEditor(schema) : javascript(),
+    // Nothing is preselected, so Enter always means "new line" unless you pick a suggestion.
+    autocompletion({ selectOnOpen: false, icons: false }),
     syntaxHighlighting(editorColours),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': label }),
@@ -51,7 +64,7 @@ export function Editor({ kind, schema, value, onChange, onRun, label }) {
     <div className="editor" onKeyDownCapture={e => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onRun() }
     }}>
-      <CodeMirror value={value} onChange={onChange} extensions={extensions} theme="none" height="100%" indentWithTab={false} basicSetup={{ foldGutter: false, highlightSelectionMatches: false, syntaxHighlighting: false }} />
+      <CodeMirror value={value} onChange={onChange} extensions={extensions} theme="none" height="100%" indentWithTab={false} basicSetup={{ autocompletion: false, foldGutter: false, highlightSelectionMatches: false, syntaxHighlighting: false }} />
     </div>
   )
 }

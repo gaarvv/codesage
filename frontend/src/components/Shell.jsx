@@ -10,10 +10,7 @@ const PAGES = [['/map', 'Map'], ['/arcade', 'Arcade'], ['/sandbox', 'Sandbox'], 
 function Logo() {
   return (
     <Link to="/" className="logo">
-      <svg viewBox="0 0 64 40" width="42" height="26" aria-hidden="true">
-        <path d="M2 32h16L40 8h22" fill="none" stroke="var(--line-sql)" strokeWidth="9" />
-        <circle cx="29" cy="20" r="8.500" fill="#fff" stroke="var(--sign)" strokeWidth="5" />
-      </svg>
+      <img src="/favicon.svg" width="34" height="34" alt="" />
       CodeSage
     </Link>
   )

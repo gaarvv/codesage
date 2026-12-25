@@ -69,19 +69,18 @@ Both projects follow the same pattern:
 
 ### Frontend (Vercel)
 
-1. Push `codesage/frontend/` to a new GitHub repo named `codesage-frontend`
-2. Vercel → **Add New Project** → import `codesage-frontend`
-3. Environment Variables:
-   - Key: `VITE_API_URL`
-   - Value: `https://codesage-backend-r2fj.onrender.com`
-4. Deploy
+1. Vercel → **Add New Project** → import the `codesage` repo
+2. Set **Root Directory** to `frontend`. Vercel detects Vite and needs no other settings
+3. Deploy
+
+The backend's address is in `frontend/.env.production`. Change it there if you host your own.
 
 ---
 
 ## After deploying both
 
 1. Test PaperMind: upload a PDF → ask a question
-2. Test CodeSage: paste Python code → click Review
+2. Test CodeSage: solve the first stop, then press "Ask Sage" on any level
 3. Add live URLs to your resume
 4. Add live URLs and screenshots to GitHub READMEs
 5. Start applying!

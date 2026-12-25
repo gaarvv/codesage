@@ -22,7 +22,7 @@ export default function Home() {
       <section className="hero">
         <div className="hero-copy">
           <h1>Learn backend by running a railway</h1>
-          <p>Keep the trains moving with real SQL, Postgres, MongoDB and Node.js. Each stop teaches one idea in a few minutes, and your code runs right here in the browser.</p>
+          <p>Keep the trains moving with SQL, Postgres, MongoDB and Node.js. Each stop teaches one idea in a few minutes, and your code runs right here in the browser.</p>
           <div className="actions">
             {next
               ? <Link className="btn btn-main" to={`/play/${next.id}`}>{returning ? `Continue to ${next.name}` : 'Start the first stop'}</Link>

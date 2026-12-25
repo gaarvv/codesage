@@ -8,10 +8,10 @@ const ART = {
     {[0, 1, 2].map(i => <g key={i} transform={`translate(${20 + i * 88} 4)`}><path d="M26 58v42" strokeWidth="6" /><rect x="2" width="48" height="64" rx="22" fill="#10231f" /><circle cx="26" cy="19" r="9" fill={i === 0 ? '#ff5a45' : '#4b5c57'} stroke="none" /><circle cx="26" cy="44" r="9" fill={i === 2 ? '#3ddc84' : i === 1 ? '#f5b301' : '#4b5c57'} stroke="none" /></g>)}
     <path d="M0 100h280" strokeWidth="6" />
   </>,
-  loop: <>
+  loop: <g transform="translate(0 8)">
     <path d="M0 86h110c60 0 78-20 78-42S170 8 146 8s-42 14-42 36 18 42 78 42h98" strokeWidth="11" />
     {[[34, 86], [146, 8], [246, 86]].map(([x, y]) => <circle key={x} cx={x} cy={y} r="9" fill="#fff" strokeWidth="5" />)}
-  </>,
+  </g>,
   yard: <>
     <path d="M0 92h280" strokeWidth="6" />
     <path d="M4 80V48c0-10 8-14 16-14h40c14 0 26 18 26 34v12z" fill="#10231f" />

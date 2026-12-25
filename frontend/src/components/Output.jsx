@@ -1,6 +1,9 @@
 import { Check, Cross } from './Icons.jsx'
 
-const show = v => (v === null ? <i>null</i> : v === true ? 'true' : v === false ? 'false' : String(v))
+// Postgres averages come back with 16 decimals. Four are plenty to read.
+const LONG_DECIMAL = /^-?\d+\.\d{5,}$/
+
+const show = v => LONG_DECIMAL.test(v) ? String(Number(Number(v).toFixed(4))) : (v === null ? <i>null</i> : v === true ? 'true' : v === false ? 'false' : String(v))
 
 export function DataTable({ table, caption }) {
   if (!table) return null

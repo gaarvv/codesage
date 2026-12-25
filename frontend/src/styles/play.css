@@ -1,5 +1,5 @@
 .play {
-  flex: 1; display: grid; grid-template-columns: minmax(340px, 0.82fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
+  flex: none; display: grid; grid-template-columns: minmax(340px, 0.82fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr);
   background: var(--panel); height: calc(100dvh - 66px); min-height: 560px;
 }
 .sandbox { grid-template-rows: minmax(0, 1fr); }

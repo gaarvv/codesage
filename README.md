@@ -1,37 +1,61 @@
+<img src="frontend/public/icon-192.png" width="72" alt="">
+
 # CodeSage
 
-Paste code into the editor and get an AI review, a plain-English explanation, or a translation into another language.
+A game that teaches backend development. You run a railway, and the trains only move when your SQL, Postgres, MongoDB and Node.js code works.
 
-![CodeSage reviewing a Python bubble sort, with a quality score, bugs and suggestions](Screenshot%202026-06-19%20220242.png)
+**Play it:** https://codesage-gaarvv.vercel.app
 
-## What it does
+![The network map: four coloured lines, where each stop is a level](docs/map.png)
 
-- **Review:** a quality score out of 10, bugs with line numbers and suggested fixes, improvement suggestions, and time and space complexity.
-- **Explain:** an overview, a section-by-section breakdown, key concepts and an example of how to use the code.
-- **Convert:** the code rewritten in another language, with notes on the differences.
+## What's in it
 
-The menu offers 13 languages: Python, JavaScript, TypeScript, Java, C, C++, C#, Go, Rust, PHP, Ruby, Swift and Kotlin.
+- **39 levels on four lines.** SQL, Postgres, MongoDB and Node.js. Early levels give you tiles to put in order, later ones ask you to type, and each line ends with a harder "terminus" job.
+- **Feedback on every run.** Your result is shown next to the expected one, with a sentence on what differs. Any correct solution passes, not only ours.
+- **Help when you're stuck.** Three written hints per level, the full answer, and Sage, an AI tutor that gives a nudge based on your code.
+- **An arcade.** Signal Rush (a 60-second quiz), Loop Line (predict what Node prints) and Coupling Yard (rebuild a broken query).
+- **A sandbox** for all three engines, and a **logbook** with ranks, streaks and stamps.
 
-![CodeSage converting the same function to JavaScript](Screenshot%202026-06-19%20220718.png)
+![A level: the lesson on the left, the editor and result on the right](docs/level.png)
 
 ## How it works
 
-The React frontend sends the code to a FastAPI backend. The backend asks OpenAI's open-weight gpt-oss-20b model, hosted on Groq, to answer in a fixed JSON structure, and the frontend shows each part of that answer as its own card.
+Learner code never reaches a server. It runs in the browser, inside Web Workers, so an endless loop can be stopped without freezing the page.
 
-Models don't always return clean JSON, so the backend tries to read the reply directly, then from inside a Markdown code block, then from the first `{...}` it finds. If all three fail, it returns an error.
-
-Groq retires models from time to time. To switch, set `GROQ_MODEL` on the backend to another gpt-oss model listed in [Groq's docs](https://console.groq.com/docs/models).
-
-| Part | Built with |
+| Line | Engine |
 |---|---|
-| Frontend | React 18, Vite, Monaco Editor |
-| Backend | Python, FastAPI, Groq SDK |
+| SQL, Postgres | [PGlite](https://pglite.dev): real Postgres compiled to WebAssembly (about 5 MB on the first visit) |
+| MongoDB | [mingo](https://github.com/kofrasa/mingo), which implements Mongo's query language in memory. It isn't a MongoDB server, so indexes and transactions aren't available |
+| Node.js | A small CommonJS loader with compact versions of `express` and `events`. There are no files or network ports |
+
+To grade a level, the engine runs your code and the level's model solution on identical fresh data and compares the two. Node levels run a list of checks instead.
+
+### Where things are
+
+```
+frontend/src/content/   Levels, map positions, quiz questions and puzzles
+frontend/src/engine/    Runs and grades learner code
+frontend/src/game/      XP, ranks, streaks, saved progress, sound
+frontend/src/pages/     One file per screen
+frontend/tests/         Solves every level and checks every puzzle
+backend/                FastAPI service that talks to the AI model on Groq
+```
+
+To add a level, add an object to one of the `content/*Levels.js` files and a position for it in `content/map.js`. The tests then check that its solution passes and its starting code doesn't.
 
 ## Run it locally
 
-You need Python 3.12, Node.js and a [Groq API key](https://console.groq.com).
+You need Node.js 22. Everything except the AI tutor works without the backend.
 
-**Backend**
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open http://localhost:5173.
+
+For the AI tutor you also need Python 3.12 and a [Groq API key](https://console.groq.com). In a second terminal:
 
 ```bash
 cd backend
@@ -42,35 +66,33 @@ cp .env.example .env          # then add your GROQ_API_KEY
 uvicorn main:app --reload --port 8001
 ```
 
-**Frontend**, in a second terminal:
+## Tests
 
 ```bash
-cd frontend
-npm install
-npm run dev
+cd frontend && npm test
 ```
 
-Open http://localhost:5173. The frontend looks for the backend on port 8001 unless you set `VITE_API_URL`.
-
-**Backend tests** (no API key needed), from `backend/`:
-
 ```bash
-python -m unittest
+cd backend && python -m unittest
 ```
 
 ## API
 
 | Endpoint | Request body |
 |---|---|
+| `POST /mentor` | `language`, `task`, `code`, `problem` |
 | `POST /analyze` | `code`, `language` |
 | `POST /explain` | `code`, `language` |
 | `POST /convert` | `code`, `from_language`, `to_language` |
 
+The game uses `/mentor` and `/analyze`.
+
 ## Limits
 
-- Reviews come from a small language model, which can miss real bugs or report ones that aren't there.
-- Replies are capped at 3,000 tokens (4,000 for conversions), including the model's hidden reasoning, so long files can fail.
+- Progress is saved in one browser. There are no accounts, so it doesn't follow you to another device.
+- Sage uses a small language model and can be wrong.
+- The solutions ship with the page, so anyone who looks can find them. Fine for learning, not for exams.
 
 ## Deployment
 
-See [DEPLOYMENT.md](DEPLOYMENT.md). The deployed copies live in [codesage-frontend](https://github.com/gaarvv/codesage-frontend) and [codesage-backend](https://github.com/gaarvv/codesage-backend).
+See [DEPLOYMENT.md](DEPLOYMENT.md).
