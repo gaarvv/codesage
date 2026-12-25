@@ -4,6 +4,11 @@ import { useProgress } from '../game/store.js'
 
 // Ink drawings for the tickets: signals, a loop of track, and loose carriages.
 const ART = {
+  switch: <>
+    <path d="M0 52h96c36 0 44-40 84-40h100M96 52h184M96 52c36 0 44 40 84 40h100" strokeWidth="9" />
+    <rect x="22" y="30" width="58" height="36" rx="8" fill="#10231f" /><path d="M32 41h10M48 41h10M64 41h6" stroke="#fff" strokeWidth="7" />
+    <circle cx="96" cy="52" r="10" fill="#fff" strokeWidth="5" /><circle cx="252" cy="12" r="8" fill="#fff" strokeWidth="5" /><circle cx="252" cy="52" r="8" fill="#fff" strokeWidth="5" /><circle cx="252" cy="92" r="8" fill="#fff" strokeWidth="5" />
+  </>,
   rush: <>
     {[0, 1, 2].map(i => <g key={i} transform={`translate(${20 + i * 88} 4)`}><path d="M26 58v42" strokeWidth="6" /><rect x="2" width="48" height="64" rx="22" fill="#10231f" /><circle cx="26" cy="19" r="9" fill={i === 0 ? '#ff5a45' : '#4b5c57'} stroke="none" /><circle cx="26" cy="44" r="9" fill={i === 2 ? '#3ddc84' : i === 1 ? '#f5b301' : '#4b5c57'} stroke="none" /></g>)}
     <path d="M0 100h280" strokeWidth="6" />
@@ -30,11 +35,11 @@ export default function Arcade() {
       <ul className="arcade-list">
         {GAMES.map(g => (
           <li key={g.id}>
-            <Link to={`/arcade/${g.id}`} className={`ticket ticket-big ticket-${g.id}`}>
+            <Link to={`/arcade/${g.id}`} className={`ticket ticket-${g.id}`}>
               <svg className="ticket-art" viewBox="0 0 280 104" preserveAspectRatio="xMinYMid meet" fill="none" stroke="#10231f" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ART[g.id]}</svg>
               <b>{g.name}</b>
               <span>{g.long}</span>
-              <small>{best[g.id] ? `Your best: ${best[g.id].toLocaleString('en')}` : 'Not played yet'}</small>
+              <small>{best[g.id] ? `Your best: ${best[g.id].toLocaleString('en')} ${g.unit}` : 'Not played yet'}</small>
             </Link>
           </li>
         ))}

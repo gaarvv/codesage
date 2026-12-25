@@ -36,6 +36,15 @@ export const QUESTIONS = [
   { line: 'node', q: 'Which prints first?', code: "setTimeout(() => console.log('A'), 0)\nPromise.resolve().then(() => console.log('B'))\nconsole.log('C')", options: ['C', 'A', 'B', 'A and B together'], why: 'Normal code finishes first, then promises, then timers.' },
   { line: 'node', q: 'Where should an API key live?', options: ['In an environment variable', 'In the source code', 'In the README', 'In the browser code'], why: 'Code gets shared and committed. Environment variables stay on the server.' },
   { line: 'node', q: 'A client sends invalid data. Which status fits?', options: ['400', '500', '200', '204'], why: '4xx means the client’s mistake. 5xx means yours.' },
+  { line: 'spring', q: 'Which annotation makes a class answer web requests with JSON?', options: ['@RestController', '@Service', '@Repository', '@Entity'], why: '@RestController sends what your methods return straight back, as JSON.' },
+  { line: 'spring', q: 'Where does Spring get the 7 from?', code: '@GetMapping("/trains/{id}")\nTrain one(@PathVariable int id)\n\n// GET /trains/7', options: ['The path', 'The query string', 'The request body', 'The database'], why: '@PathVariable reads the part of the path in braces.' },
+  { line: 'spring', q: 'Who creates the TrainService?', code: '@RestController\nclass TrainController {\n  TrainController(TrainService trains) { … }\n}', options: ['Spring does, and passes it in', 'The browser', 'You must call new TrainService()', 'The database'], why: 'That’s dependency injection. A class marked @Service is created once and handed to whoever asks.' },
+  { line: 'spring', q: 'A method returns an empty Optional for train 99. What should the API answer?', options: ['404 Not Found', '200 OK with null', '500 Server Error', '201 Created'], why: 'The request was fine, but the thing isn’t there. That’s a 404.' },
+  { line: 'spring', q: 'What makes Spring check @NotBlank on a request body?', code: 'Note add(___ @RequestBody NewNote note)', options: ['@Valid', '@Autowired', '@Transactional', '@Override'], why: 'Without @Valid, the rules on the fields are never checked.' },
+  { line: 'spring', q: 'What does this method need inside?', code: 'interface TripRepository extends JpaRepository<Trip, Long> {\n  List<Trip> findByStatus(String status);\n}', options: ['Nothing. Spring writes it from the name', 'A SELECT statement', 'A for loop', 'A return statement'], why: 'Spring Data reads the method’s name and builds the query for you.' },
+  { line: 'spring', q: 'A @Transactional method throws a RuntimeException halfway. What happens to its changes?', options: ['They are all undone', 'They are all kept', 'Only the last one is undone', 'They wait for a retry'], why: 'The transaction rolls back, as if the method had never run.' },
+  { line: 'spring', q: 'What is @RestControllerAdvice for?', options: ['Turning exceptions into answers, for every controller', 'Making controllers faster', 'Checking passwords', 'Naming the database'], why: 'Its @ExceptionHandler methods give the whole app one way to report errors.' },
+  { line: 'spring', q: 'What does this turn into as JSON?', code: 'record Stop(int id, String name) {}\n\nnew Stop(4, "Lakeside")', options: ['{"id":4,"name":"Lakeside"}', '[4,"Lakeside"]', '"Stop(4, Lakeside)"', '{"Stop":4}'], why: 'Each part of the record becomes a field with the same name.' },
 ]
 
 // Loop Line. `prints` is checked against real execution in the tests.
@@ -65,4 +74,32 @@ export const YARD = [
   { id: 'yard-9', line: 'mongo', goal: 'The 2 biggest trains, names only', cars: ['db.trains', '.find({}, { name: 1, _id: 0 })', '.sort({ capacity: -1 })', '.limit(2)'] },
   { id: 'yard-10', line: 'node', goal: 'A route that answers with JSON', cars: ["const express = require('express')", 'const app = express()', "app.get('/health', (req, res) => {", "res.json({ status: 'ok' })", '})', 'module.exports = app'] },
   { id: 'yard-11', line: 'node', goal: 'Load a train safely', cars: ['async function load(db, id) {', 'try {', 'return await db.findTrain(id)', '} catch (err) {', 'return null', '}', '}'] },
+  { id: 'yard-12', line: 'spring', goal: 'A controller that says hello', cars: ['@RestController', 'class HelloController {', '@GetMapping("/hello")', 'String hello() {', 'return "Hello";', '}', '}'] },
+  { id: 'yard-13', line: 'spring', goal: 'A service, passed in to a controller', cars: ['@Service', 'class Clock { String now() { return "09:15"; } }', '@RestController', 'class ClockController {', 'private final Clock clock;', 'ClockController(Clock clock) { this.clock = clock; }', '@GetMapping("/now") String now() { return clock.now(); }', '}'] },
+]
+
+// Switchyard. Each shift has three tracks, and `loads` says which track each one belongs on.
+export const SHIFTS = [
+  { id: 'verbs', line: 'sql', ask: 'Which SQL command does it?', lanes: [['SELECT', 'reads rows without changing them'], ['INSERT', 'adds new rows'], ['UPDATE', 'changes rows that are already there']],
+    loads: [['List every train', 0], ['Add a new station', 1], ['Rename a station', 2], ['Mark trip 113 as arrived', 2], ['Save a new ticket', 1], ['Count the passengers', 0]] },
+  { id: 'clauses', line: 'sql', ask: 'Which clause do you need?', lanes: [['WHERE', 'keeps only the rows that match'], ['GROUP BY', 'makes one row for each group'], ['ORDER BY', 'sorts the result']],
+    loads: [['Only the late trips', 0], ['One row per city', 1], ['Newest trains first', 2], ['Skip the cancelled trips', 0], ['A count for each train', 1], ['Names from A to Z', 2]] },
+  { id: 'methods', line: 'node', ask: 'Which HTTP method fits?', lanes: [['GET', 'asks for something'], ['POST', 'sends something new'], ['DELETE', 'removes something']],
+    loads: [['Show my tickets', 0], ['Buy a ticket', 1], ['Remove my booking', 2], ['Load the map', 0], ['Send a message', 1], ['Delete a photo', 2]] },
+  { id: 'routes', line: 'node', ask: 'Which route answers this request?', lanes: [["get('/trains')", 'answers a GET for the whole list. Anything after a ? doesn’t change the route'], ["get('/trains/:id')", 'answers a GET with one more part in the path, whatever that part is'], ["post('/trains')", 'answers only POST requests']],
+    loads: [['GET /trains', 0], ['GET /trains/7', 1], ['POST /trains', 2], ['GET /trains?kind=local', 0], ['GET /trains/kestrel', 1], ['POST /trains {"name":"Wren"}', 2]] },
+  { id: 'success', line: 'node', ask: 'Which status should the server send?', lanes: [['200 OK', 'means it worked, and here’s your answer'], ['201 Created', 'means something new was saved'], ['404 Not Found', 'means that thing doesn’t exist']],
+    loads: [['Train 7 was found', 0], ['A new ticket was saved', 1], ['There is no train 99', 2], ['The search worked, but the list is empty', 0], ['A new passenger signed up', 1], ['Nobody wrote a route for /trians', 2]] },
+  { id: 'updates', line: 'mongo', ask: 'Which update operator?', lanes: [['$set', 'replaces a value'], ['$inc', 'adds to a number'], ['$push', 'adds an item to a list']],
+    loads: [['Change the tier to gold', 0], ['Add 10 points', 1], ['Add “cafe” to the tags', 2], ['Rename the train', 0], ['Count one more visit', 1], ['Put another ticket in the list', 2]] },
+  { id: 'stages', line: 'mongo', ask: 'Which pipeline stage?', lanes: [['$match', 'lets through only the documents that fit'], ['$group', 'collects documents into piles'], ['$unwind', 'unpacks a list into separate documents']],
+    loads: [['Only the arrived trips', 0], ['Total sales per class', 1], ['One document for every tag', 2], ['Leave out the small trains', 0], ['Average delay for each train', 1], ['Split up the list of sales', 2]] },
+  { id: 'params', line: 'spring', ask: 'Which annotation reads the value?', lanes: [['@PathVariable', 'reads a part of the path'], ['@RequestParam', 'reads what comes after the ?'], ['@RequestBody', 'reads the JSON that was sent']],
+    loads: [['The 7 in /trains/7', 0], ['The kind in /trains?kind=local', 1], ['The new ticket, sent as JSON', 2], ['The code in /stations/NTH', 0], ['The page in /trips?page=2', 1], ['{"text":"Hi"}', 2]] },
+  { id: 'layers', line: 'spring', ask: 'Where does this code belong?', lanes: [['@RestController', 'deals with requests and answers'], ['@Service', 'holds the rules of the business'], ['@Repository', 'talks to the database']],
+    loads: [['Read the id from the path', 0], ['Work out a fare with discounts', 1], ['Find trips by status in the database', 2], ['Answer with status 201', 0], ['Refuse a booking when the train is full', 1], ['Save a ticket to its table', 2]] },
+  { id: 'errors', line: 'spring', ask: 'Something went wrong. Which status?', lanes: [['400 Bad Request', 'means the request itself is wrong'], ['409 Conflict', 'means it clashes with what’s already there'], ['500 Server Error', 'means the server broke, and it isn’t the visitor’s fault']],
+    loads: [['The email is missing', 0], ['That seat is already taken', 1], ['The database crashed', 2], ['The number of seats is “banana”', 0], ['That username exists already', 1], ['An exception nobody handled', 2]] },
+  { id: 'tools', line: 'postgres', ask: 'What solves the problem?', lanes: [['An index', 'makes searching fast'], ['A transaction', 'makes several changes happen together, or not at all'], ['A constraint', 'stops bad data from getting in']],
+    loads: [['Finding a card takes far too long', 0], ['Two updates must both happen', 1], ['A price must never be below zero', 2], ['Searching by email reads every row', 0], ['If step two fails, undo step one', 1], ['Every trip needs a train that exists', 2]] },
 ]

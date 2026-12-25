@@ -13,6 +13,8 @@ export default function Logbook() {
   const rank = rankFor(progress.xp)
   const dialog = useRef(null)
   const played = new Set(progress.days)
+  const covered = new Set(progress.covered)
+  const note = d => (played.has(d) ? 'played' : covered.has(d) ? 'covered by a spare ticket' : 'no play')
   return (
     <div className="logbook">
       <section className="log-rank">
@@ -37,7 +39,7 @@ export default function Logbook() {
       <section aria-labelledby="days-title">
         <h2 id="days-title">Last five weeks</h2>
         <p className="quiet">{s.streak ? `${s.streak} ${s.streak === 1 ? 'day' : 'days'} in a row.` : 'Finish a stop or play a game today to start a streak.'}</p>
-        <ul className="days">{lastDays(35).map(d => <li key={d} data-on={played.has(d)} data-today={d === dayKey()} title={`${longDay(d)}${played.has(d) ? ': played' : ''}`}><span className="sr-only">{longDay(d)}: {played.has(d) ? 'played' : 'no play'}</span></li>)}</ul>
+        <ul className="days">{lastDays(35).map(d => <li key={d} data-on={played.has(d) || (covered.has(d) && 'spare')} data-today={d === dayKey()} title={`${longDay(d)}: ${note(d)}`}><span className="sr-only">{longDay(d)}: {note(d)}</span></li>)}</ul>
       </section>
 
       <section aria-labelledby="stamps-title">
@@ -50,7 +52,7 @@ export default function Logbook() {
         <button className="btn btn-quiet" onClick={() => dialog.current.showModal()}>Erase my progress</button>
         <dialog ref={dialog} aria-labelledby="erase-title">
           <h2 id="erase-title">Erase all progress?</h2>
-          <p>This removes your XP, stars, stamps, streak and saved code. It can’t be undone.</p>
+          <p>This removes your XP, coins, stars, stamps, streak, train and saved code. It can’t be undone.</p>
           <div className="actions">
             <button className="btn btn-danger" onClick={() => { resetProgress(); dialog.current.close() }}>Erase my progress</button>
             <button className="btn btn-quiet" onClick={() => dialog.current.close()}>Keep it</button>

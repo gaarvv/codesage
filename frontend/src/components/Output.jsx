@@ -38,12 +38,27 @@ export function Docs({ docs }) {
   return <div className="docs">{list.slice(0, 100).map((d, i) => <pre key={i} tabIndex={0}>{compact(d)}</pre>)}</div>
 }
 
+const reply = v => (v === undefined || v === null || v === '' ? 'an empty reply' : typeof v === 'string' ? v : compact(v))
+
+/** The requests that were sent, and what came back. */
+export const Trace = ({ trace }) => (
+  <ol className="trace">
+    {trace.map((t, i) => (
+      <li key={i}>
+        <span><b>{t.method}</b> {t.url}{t.body !== undefined && <> with {typeof t.body === 'string' ? t.body : compact(t.body)}</>}</span>
+        <span data-tone={t.status >= 400 ? 'bad' : 'good'}><b>{t.status}</b> {reply(t.reply)}</span>
+        {t.thrown && <span className="trace-why">{t.thrown}</span>}
+      </li>
+    ))}
+  </ol>
+)
+
 export const Checks = ({ tests }) => (
   <ul className="checks">
     {tests.map(t => (
       <li key={t.name} className={t.ok ? 'is-ok' : 'is-bad'}>
         {t.ok ? <Check /> : <Cross />}
-        <div><b>{t.name}</b>{t.message && <p>{t.message}</p>}</div>
+        <div><b>{t.name}</b>{t.message && <p>{t.message}</p>}{!t.ok && t.trace?.length > 0 && <Trace trace={t.trace} />}</div>
         <span className="sr-only">{t.ok ? 'passed' : 'failed'}</span>
       </li>
     ))}
@@ -55,8 +70,7 @@ export const Logs = ({ logs }) => logs?.length > 0 && (
 )
 
 export const Problem = ({ error }) => (
-  <div className="problem" role="alert">
-    <b>Your code stopped with an error</b>
+  <div className="problem">
     <pre>{error.message}</pre>
     {error.hint && <p>{error.hint}</p>}
   </div>

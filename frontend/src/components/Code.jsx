@@ -1,5 +1,6 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import CodeMirror, { EditorView } from '@uiw/react-codemirror'
+import { java, javaLanguage } from '@codemirror/lang-java'
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript'
 import { PostgreSQL, SQLDialect, sql } from '@codemirror/lang-sql'
 import { autocompletion, completeFromList } from '@codemirror/autocomplete'
@@ -23,6 +24,7 @@ const STYLES = [
   [[t.number, t.bool, t.null], 'number'],
   [[t.comment, t.lineComment, t.blockComment], 'comment'],
   [[t.function(t.variableName), t.function(t.propertyName), t.standard(t.name), t.typeName], 'call'],
+  [[t.annotation, t.meta], 'note'],
   [[t.propertyName, t.definition(t.propertyName)], 'field'],
 ]
 const editorColours = HighlightStyle.define(STYLES.flatMap(([tag, name]) => ({ tag, color: `var(--code-${name})`, ...(name === 'keyword' && { fontWeight: '650' }), ...(name === 'comment' && { fontStyle: 'normal' }) })))
@@ -51,7 +53,7 @@ function railwayEditor(schema) {
 
 export function Editor({ kind, schema, value, onChange, onRun, label }) {
   const extensions = useMemo(() => [
-    kind === 'sql' ? railwayEditor(schema) : javascript(),
+    kind === 'sql' ? railwayEditor(schema) : kind === 'spring' ? java() : javascript(),
     // Nothing is preselected, so Enter always means "new line" unless you pick a suggestion.
     autocompletion({ selectOnOpen: false, icons: false }),
     syntaxHighlighting(editorColours),
@@ -69,19 +71,29 @@ export function Editor({ kind, schema, value, onChange, onRun, label }) {
   )
 }
 
-const sqlParser = railwaySql.language.parser
+const PARSERS = { sql: railwaySql.language.parser, spring: javaLanguage.parser }
 
-/** Coloured code that can't be edited, without the weight of an editor. */
-export function CodeBlock({ kind, children }) {
+/** Coloured code that can't be edited, without the weight of an editor. `lit` lists line numbers to light up. */
+export function CodeBlock({ kind, lit, children }) {
   const lines = useMemo(() => {
     const out = [[]]
-    const tree = (kind === 'sql' ? sqlParser : javascriptLanguage.parser).parse(children)
+    const tree = (PARSERS[kind] ?? javascriptLanguage.parser).parse(children)
     highlightCode(children, tree, staticColours, (text, cls) => out.at(-1).push([text, cls]), () => out.push([]))
     return out
   }, [kind, children])
+  // Long examples scroll to the lines being explained, without moving the page.
+  const box = useRef(null)
+  const first = lit?.[0]
+  useEffect(() => {
+    if (!first || !box.current) return
+    const line = box.current.querySelectorAll('.code-line')[first - 1]
+    const end = box.current.querySelectorAll('.code-line')[lit.at(-1) - 1]
+    const { clientHeight: h, scrollTop: top } = box.current
+    if (line.offsetTop < top || end.offsetTop + end.offsetHeight > top + h) box.current.scrollTo({ top: line.offsetTop - 24, behavior: 'smooth' })
+  }, [first, lit])
   return (
-    <pre className="code-block" tabIndex={0}><code>
-      {lines.map((parts, i) => <span key={i} className="code-line">{parts.map(([text, cls], j) => <span key={j} className={cls}>{text}</span>)}{'\n'}</span>)}
+    <pre ref={box} className={`code-block${lit?.length ? ' has-lit' : ''}`} tabIndex={0}><code>
+      {lines.map((parts, i) => <span key={i} className={`code-line${lit?.includes(i + 1) ? ' is-lit' : ''}`}>{parts.map(([text, cls], j) => <span key={j} className={cls}>{text}</span>)}{'\n'}</span>)}
     </code></pre>
   )
 }

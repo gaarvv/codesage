@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Bullet } from '../components/Bits.jsx'
 import { CodeBlock } from '../components/Code.jsx'
 import { QUESTIONS } from '../content/arcade.js'
+import { kindOf } from '../content/lines.js'
 import { shuffle } from '../game/rules.js'
 import { play } from '../game/sound.js'
 import { finishGame, useProgress } from '../game/store.js'
@@ -125,7 +126,7 @@ export default function Rush() {
         <Bullet line={q.line} />
         <h1>{q.q}</h1>
       </div>
-      {q.code && <CodeBlock kind={q.line === 'sql' || q.line === 'postgres' ? 'sql' : 'node'}>{q.code}</CodeBlock>}
+      {q.code && <CodeBlock kind={kindOf(q.line)}>{q.code}</CodeBlock>}
       <div className="rush-options">
         {q.options.map((o, i) => (
           <button key={o} onClick={() => answer(o)} disabled={picked !== null} data-state={picked === null ? undefined : o === q.right ? 'right' : o === picked ? 'wrong' : 'rest'}>

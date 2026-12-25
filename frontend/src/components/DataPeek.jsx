@@ -11,7 +11,6 @@ export default function DataPeek({ tables = [], extra = {}, collections = [] }) 
   const table = extra[open] ?? TABLES[open]
   return (
     <section className="peek">
-      <h2>The data</h2>
       <div className="tabs" role="group" aria-label={isDocs ? 'Collections' : 'Tables'}>
         {names.map(n => <button key={n} aria-pressed={n === open} onClick={() => setOpen(n)}>{n}</button>)}
       </div>

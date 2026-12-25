@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { Bullet } from '../components/Bits.jsx'
 import { CodeBlock } from '../components/Code.jsx'
 import { LOOPS, YARD } from '../content/arcade.js'
+import { kindOf } from '../content/lines.js'
 import { shuffle } from '../game/rules.js'
 import { play } from '../game/sound.js'
 import { finishGame, useProgress } from '../game/store.js'
@@ -20,7 +21,7 @@ const CONFIG = {
   },
   yard: {
     name: 'Coupling Yard',
-    intro: 'Tap the carriages in order to rebuild each query behind the engine. You have three signals. Each mistake turns one red.',
+    intro: 'Tap the carriages in order to put each piece of code back together behind the engine. You have three signals. Each mistake turns one red.',
     ask: null,
     deal: () => shuffle(YARD).slice(0, ROUNDS).map(p => ({ line: p.line, goal: p.goal, code: null, answer: p.cars, why: null })),
   },
@@ -106,7 +107,7 @@ export default function Ordering({ game }) {
         {lives === 0 && (
           <div className="missed">
             <h2>The right order was</h2>
-            <CodeBlock kind={game === 'yard' && round.line !== 'mongo' && round.line !== 'node' ? 'sql' : 'node'}>{round.answer.join('\n')}</CodeBlock>
+            <CodeBlock kind={kindOf(round.line)}>{round.answer.join('\n')}</CodeBlock>
             {round.why && <p>{round.why}</p>}
           </div>
         )}

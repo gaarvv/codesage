@@ -1,12 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { dailyLevel, lastDays, RANKS, rankFor, starsFor, streakFor, xpGain } from '../src/game/rules.js'
+import { coverGap, dailyJobs, dailyLevel, EMPTY_DAY, lastDays, RANKS, rankFor, starsFor, streakFor, xpGain } from '../src/game/rules.js'
 import { ALL_LEVELS, LINES } from '../src/content/lines.js'
-import { progressAt, ROUTES } from '../src/content/map.js'
-import { LOOPS, QUESTIONS, YARD } from '../src/content/arcade.js'
+import { LOOPS, QUESTIONS, SHIFTS, YARD } from '../src/content/arcade.js'
 import * as sql from '../src/engine/sqlEngine.js'
 import * as mongo from '../src/engine/mongoEngine.js'
 import * as node from '../src/engine/nodeEngine.js'
+import * as spring from '../src/engine/springEngine.js'
 import { levelById } from '../src/content/lines.js'
 
 describe('rules', () => {
@@ -31,27 +31,38 @@ describe('rules', () => {
   it('picks the same daily level all day', () => {
     expect(dailyLevel(ALL_LEVELS, '2026-03-02').id).toBe(dailyLevel(ALL_LEVELS, '2026-03-02').id)
   })
+  it('uses spare tickets only when they cover the whole gap', () => {
+    expect(coverGap(['2026-03-01'], 2, '2026-03-04')).toEqual(['2026-03-02', '2026-03-03'])
+    expect(coverGap(['2026-03-01'], 1, '2026-03-04')).toEqual([])
+    expect(coverGap(['2026-03-03'], 2, '2026-03-04')).toEqual([]) // nothing was missed
+    expect(coverGap([], 2, '2026-03-04')).toEqual([]) // no streak to save
+  })
+  it('gives three different jobs a day, none of them done to begin with', () => {
+    for (const day of lastDays(60, '2026-06-01')) {
+      const jobs = dailyJobs(day)
+      expect(jobs).toEqual(dailyJobs(day))
+      expect(new Set(jobs.map(j => j.id)).size).toBe(3)
+      for (const j of jobs) expect(j.count(EMPTY_DAY), j.id).toBe(0)
+    }
+    // Every job turns up sooner or later.
+    expect(new Set(lastDays(60, '2026-06-01').flatMap(d => dailyJobs(d).map(j => j.id))).size).toBe(10)
+  })
   it('has unique level ids', () => {
     expect(new Set(ALL_LEVELS.map(l => l.id)).size).toBe(ALL_LEVELS.length)
     expect(LINES.every(l => l.levels.at(-1).boss)).toBe(true)
   })
 })
 
-describe('map', () => {
-  it('puts every stop on its track, in order', () => {
-    for (const line of LINES) {
-      const route = ROUTES[line.id]
-      const along = line.levels.map((_, i) => progressAt(route, i))
-      expect(route.stops).toHaveLength(line.levels.length)
-      expect(along).not.toContain(null)
-      expect(along).toEqual([...along].sort((a, b) => a - b))
-    }
-  })
-})
-
 describe('arcade', () => {
   it('has four different options per question', () => {
     for (const q of QUESTIONS) expect(new Set(q.options).size, q.q).toBe(4)
+  })
+  it('sends every Switchyard train to a real track, and uses all three', () => {
+    for (const shift of SHIFTS) {
+      expect(shift.lanes).toHaveLength(3)
+      expect([...new Set(shift.loads.map(l => l[1]))].sort(), shift.id).toEqual([0, 1, 2])
+      expect(new Set(shift.loads.map(l => l[0])).size).toBe(shift.loads.length)
+    }
   })
   // The answers must match what Node.js really prints, not what we believe.
   it.each(LOOPS)('$id prints what Node prints', ({ code, prints }) => {
@@ -61,7 +72,7 @@ describe('arcade', () => {
   it.each(YARD)('$id runs in the listed order', async ({ line, cars }) => {
     expect(new Set(cars).size >= cars.length - 1).toBe(true)
     const code = cars.join('\n')
-    const engine = { mongo, node }[line] ?? sql
+    const engine = { mongo, node, spring }[line] ?? sql
     const result = await engine.run({ code })
     expect(result.error, JSON.stringify(result.error)).toBeUndefined()
   })

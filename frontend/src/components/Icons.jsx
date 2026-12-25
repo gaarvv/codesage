@@ -13,3 +13,11 @@ export const Star = ({ filled, size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m12 3.500 2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6L3.400 9.800l6-.8L12 3.500Z" /></svg>
 )
 export const Train = p => <Icon {...p}><rect x="5" y="3" width="14" height="14" rx="4" /><path d="M5 11h14M9 14.200h.01M15 14.200h.01M8.500 17 6 21M15.500 17l2.500 4" /></Icon>
+export const Coin = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#b27d00" /><circle cx="12" cy="11" r="9.500" fill="#f5b301" /><circle cx="12" cy="11" r="6.500" fill="#ffd766" /><path d="M12 7.200v7.600M9.500 9.200h5M9.500 12.800h5" stroke="#8a5f00" strokeWidth="1.800" strokeLinecap="round" /></svg>
+)
+export const MapIcon = p => <Icon {...p}><circle cx="6" cy="18.500" r="2.500" /><circle cx="18" cy="5.500" r="2.500" /><path d="M8.500 18.500H15a3.250 3.250 0 0 0 0-6.500H9a3.250 3.250 0 0 1 0-6.500h6.500" /></Icon>
+export const Pad = p => <Icon {...p}><path d="M7.500 7h9a5 5 0 0 1 4.900 4l.6 4.500a2.500 2.500 0 0 1-4.300 2L15.500 15h-7l-2.200 2.500a2.500 2.500 0 0 1-4.300-2L2.600 11a5 5 0 0 1 4.900-4ZM8 10v3M6.500 11.500h3M16 11.500h.01" /></Icon>
+export const Code = p => <Icon {...p}><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14" /></Icon>
+export const Book = p => <Icon {...p}><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4ZM5 17a3 3 0 0 1 3-3h11M9 8h6" /></Icon>
+export const Gift = p => <Icon {...p}><path d="M4 9h16v4H4zM6 13v7h12v-7M12 9v11M12 9c-2 0-5-.5-5-3s4-2.500 5 3c1-5.500 5-5.500 5-3s-3 3-5 3Z" /></Icon>

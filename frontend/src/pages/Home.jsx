@@ -1,82 +1,81 @@
 import { Link } from 'react-router-dom'
 import DepartureBoard from '../components/DepartureBoard.jsx'
-import NetworkMap from '../components/NetworkMap.jsx'
-import { Bullet } from '../components/Bits.jsx'
-import { LINES, nextStop } from '../content/lines.js'
+import Owl from '../components/Owl.jsx'
+import { Crossing } from '../components/Rails.jsx'
+import Scene from '../components/Scene.jsx'
+import Visual from '../components/Visual.jsx'
 import { GAMES } from '../content/games.js'
+import { ALL_LEVELS, levelById, LINES, suggestStop } from '../content/lines.js'
+import { REGIONS } from '../content/regions.js'
+import { VISUALS } from '../content/visuals.js'
 import { useProgress } from '../game/store.js'
 
-/** The stop to offer next: carry on with the first line that is under way. */
-export function suggestStop(done) {
-  const started = LINES.find(l => l.levels.some(v => done[v.id]) && nextStop(l, done))
-  const line = started ?? LINES.find(l => nextStop(l, done))
-  return line ? nextStop(line, done) : null
-}
+const SAMPLE = levelById('sql-2')
 
 export default function Home() {
   const { done } = useProgress()
   const next = suggestStop(done)
   const returning = Object.keys(done).length > 0
+  const country = next?.line ?? 'spring'
   return (
     <div className="home">
-      <section className="hero">
-        <div className="hero-copy">
-          <h1>Learn backend by running a railway</h1>
-          <p>Keep the trains moving with SQL, Postgres, MongoDB and Node.js. Each stop teaches one idea in a few minutes, and your code runs right here in the browser.</p>
-          <div className="actions">
-            {next
-              ? <Link className="btn btn-main" to={`/play/${next.id}`}>{returning ? `Continue to ${next.name}` : 'Start the first stop'}</Link>
-              : <Link className="btn btn-main" to="/arcade">Play the arcade</Link>}
-            <Link className="btn btn-on-sign" to="/map">Choose a line</Link>
+      <section className="hero" data-night={country === 'node' || undefined}>
+        <Crossing line={country} className="hero-scene">
+          <div className="hero-copy">
+            <h1>Learn backend by running a railway</h1>
+            <p>SQL, Postgres, MongoDB, Node.js and Spring Boot, in short stops that each teach one idea. You write real code, and it runs right here.</p>
+            <div className="actions">
+              {next
+                ? <Link className="btn btn-main btn-big" to={`/play/${next.id}`}>{returning ? `Continue to ${next.name}` : 'Start the first stop'}</Link>
+                : <Link className="btn btn-main btn-big" to="/arcade">Play the arcade</Link>}
+              <Link className="btn btn-quiet btn-big" to="/map">Open the map</Link>
+            </div>
           </div>
+        </Crossing>
+      </section>
+
+      <section className="home-lines" aria-labelledby="lines">
+        <div className="section-head">
+          <h2 id="lines">Five lines, {ALL_LEVELS.length} stops</h2>
+          <p>Each line crosses its own country and ends at a terminus: one realistic job that uses everything before it. New to all this? Begin on the coast.</p>
+        </div>
+        <ul className="posters">
+          {LINES.map(l => (
+            <li key={l.id} data-line={l.id}>
+              <Link to={`/map/${l.id}`}>
+                <Scene line={l.id} view="450 60 300 360" />
+                <span className="poster-text" style={{ background: REGIONS[l.id].ground }}><b>{l.name}</b><span>{REGIONS[l.id].name}</span></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="home-how" aria-labelledby="how" data-line="sql">
+        <div className="how-copy">
+          <h2 id="how">See it, then do it</h2>
+          <p>Every stop starts by playing a line of code, one step at a time. Press Next step to watch what <code>WHERE</code> does.</p>
+          <ol>
+            <li><b>Watch</b> an example move the data.</li>
+            <li><b>Build</b> your own from tiles. Later, you type it.</li>
+            <li><b>Run</b> it. If it’s right, your train leaves the station. If it isn’t, Sage shows you what differs.</li>
+          </ol>
+          <Owl size={120} mood="happy" />
+        </div>
+        <Visual visual={VISUALS[SAMPLE.id]} code={SAMPLE.example} kind="sql" />
+      </section>
+
+      <section className="home-board" aria-labelledby="board">
+        <div className="board-copy">
+          <h2 id="board">This board is a database</h2>
+          <p>So is every departures board you’ve ever stood under. Add a clause and see what it does to the list.</p>
         </div>
         <DepartureBoard />
       </section>
 
-      <section className="home-map" aria-labelledby="network">
-        <div className="section-head">
-          <h2 id="network">Four lines, 39 stops</h2>
-          <p>Every line starts easy and ends at a terminus: one hard, realistic job that uses everything before it. White links join stops that teach the same idea in two systems.</p>
-        </div>
-        <NetworkMap touring />
-        <ul className="key">
-          {LINES.map(l => (
-            <li key={l.id}><Bullet line={l.id} /><div><b>{l.name}</b><span>{l.about}</span></div></li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="method" aria-labelledby="method">
-        <h2 id="method">The help fades as you improve</h2>
-        <ol>
-          <li>
-            <div className="demo demo-tiles" aria-hidden="true"><i>SELECT</i><i>name</i><i>FROM</i><i className="is-loose">trains</i></div>
-            <h3>First you assemble</h3>
-            <p>Early stops hand you the pieces. Tap them into order and run the result, with no syntax to remember.</p>
-          </li>
-          <li>
-            <div className="demo demo-type" aria-hidden="true"><span>SELECT kind,</span><span>&nbsp;&nbsp;COUNT(*)<b /></span></div>
-            <h3>Then you type</h3>
-            <p>You get a starting point and three hints. If you’re stuck, Sage, the AI tutor, reads your code and gives you a nudge.</p>
-          </li>
-          <li>
-            <div className="demo demo-check" aria-hidden="true"><span>Expected 4 rows, but got 16.</span></div>
-            <h3>Every mistake is explained</h3>
-            <p>Your code is compared with a correct answer on the same data, so any right solution counts. If it’s wrong, you’re told what differs.</p>
-          </li>
-        </ol>
-      </section>
-
       <section className="home-arcade" aria-labelledby="arcade">
-        <div className="section-head">
-          <h2 id="arcade">Five minutes to spare? Play the arcade</h2>
-          <p>Three quick games that make the ideas stick.</p>
-        </div>
-        <ul>
-          {GAMES.map(g => (
-            <li key={g.id}><Link to={`/arcade/${g.id}`} className={`ticket ticket-${g.id}`}><b>{g.name}</b><span>{g.short}</span></Link></li>
-          ))}
-        </ul>
+        <h2 id="arcade">Five minutes to spare?</h2>
+        <ul>{GAMES.map(g => <li key={g.id}><Link to={`/arcade/${g.id}`} className={`ticket ticket-${g.id}`}><b>{g.name}</b><span>{g.long}</span></Link></li>)}</ul>
       </section>
 
       <footer className="foot">

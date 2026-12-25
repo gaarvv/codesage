@@ -1,15 +1,41 @@
 import { useState } from 'react'
 import { Editor } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
-import { DataTable, Docs, Logs, Problem } from '../components/Output.jsx'
+import { DataTable, Docs, Logs, Problem, Trace } from '../components/Output.jsx'
 import { SageReview } from '../components/Sage.jsx'
 import { TABLES } from '../content/railway.js'
 import { run } from '../engine/client.js'
+import { countSandbox } from '../game/store.js'
 
 const MODES = {
   sql: { name: 'Postgres', line: 'postgres', start: "-- The whole railway is here. Break anything you like: it resets on every run.\nSELECT s.city, COUNT(*) AS arrivals\nFROM trips t\nJOIN stations s ON s.id = t.destination_id\nGROUP BY s.city\nORDER BY arrivals DESC;\n" },
   mongo: { name: 'MongoDB', line: 'mongo', start: "// The last line is what gets printed.\ndb.passengers\n  .find({ points: { $gt: 500 } }, { name: 1, points: 1, _id: 0 })\n  .sort({ points: -1 })\n" },
   node: { name: 'Node.js', line: 'node', start: "// You can require 'express' and 'events' here.\nconst wait = ms => new Promise(r => setTimeout(r, ms))\n\nasync function main() {\n  console.log('Boarding')\n  await wait(200)\n  console.log('Departed')\n}\n\nmain()\n" },
+  spring: { name: 'Spring Boot', line: 'spring', start: `// Lines like these two are sent to your app as requests.
+// GET /trains/2
+// POST /trains {"name":"Linnet"}
+
+record Train(int id, String name) {}
+
+@RestController
+@RequestMapping("/trains")
+class TrainController {
+  private final List<Train> trains = new ArrayList<>(List.of(new Train(1, "Kestrel"), new Train(2, "Wren")));
+
+  @GetMapping("/{id}")
+  ResponseEntity<Train> one(@PathVariable int id) {
+    return ResponseEntity.of(trains.stream().filter(t -> t.id() == id).findFirst());
+  }
+
+  @PostMapping
+  @ResponseStatus(HttpStatus.CREATED)
+  Train add(@RequestBody Train train) {
+    Train saved = new Train(trains.size() + 1, train.name());
+    trains.add(saved);
+    return saved;
+  }
+}
+` },
 }
 const SCHEMA = Object.fromEntries(Object.entries(TABLES).map(([n, t]) => [n, t.columns.map(c => c[0])]))
 
@@ -26,6 +52,7 @@ export default function Sandbox() {
     const outcome = await run(mode, drafts[mode]).catch(e => ({ failure: e.message }))
     setResults(r => ({ ...r, [mode]: outcome }))
     setBusy(false)
+    countSandbox()
   }
 
   return (
@@ -39,7 +66,8 @@ export default function Sandbox() {
         {mode === 'sql' && <DataPeek key="sql" tables={Object.keys(TABLES)} />}
         {mode === 'mongo' && <DataPeek key="mongo" collections={['trains', 'trips', 'passengers']} />}
         {mode === 'mongo' && <p className="quiet">This runs Mongo’s query language on data in your browser, so server features such as indexes and transactions aren’t available.</p>}
-        {mode === 'node' && <p className="quiet">This is Node-style JavaScript in your browser. `express` and `events` are small versions of the real ones, and there are no files or network ports.</p>}
+        {mode === 'node' && <p className="quiet">This is Node-style JavaScript in your browser. <code>express</code> and <code>events</code> are small versions of the real ones, and there are no files or network ports.</p>}
+        {mode === 'spring' && <p className="quiet">This is a small version of Java and Spring Boot, written for these lessons. It knows the parts taught here. Imports are added for you.</p>}
         <SageReview key={mode} language={mode} code={drafts[mode]} disabled={!drafts[mode].trim()} />
       </article>
       <div className="bench">
@@ -59,6 +87,7 @@ export default function Sandbox() {
               {mode === 'sql' && (result.table ? <DataTable table={result.table} caption="Result" /> : <p className="quiet">Done. {result.affected} {result.affected === 1 ? 'row' : 'rows'} changed.</p>)}
               {mode === 'mongo' && <Docs docs={result.docs} />}
               {mode === 'node' && (result.logs.length ? <Logs logs={result.logs} /> : <p className="quiet">Finished without printing anything. Use console.log() to see a value.</p>)}
+              {mode === 'spring' && <>{result.trace.length ? <Trace trace={result.trace} /> : <p className="quiet">The app started. To send it a request, add a comment such as <code>// GET /trains/1</code>.</p>}<Logs logs={result.logs} /></>}
             </>
           )}
         </section>

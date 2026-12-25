@@ -9,6 +9,7 @@ export const RANKS = [
   { name: 'Shift controller', from: 900 },
   { name: 'Line manager', from: 1300 },
   { name: 'Network architect', from: 1800 },
+  { name: 'Network director', from: 2250 },
 ]
 
 export function rankFor(xp) {
@@ -25,6 +26,11 @@ const SHARE = { 1: 0.4, 2: 0.8, 3: 1 }
 /** XP for a result, minus what this level already paid out. */
 export const xpGain = (level, stars, before = 0) =>
   Math.max(0, Math.round(level.xp * SHARE[stars]) - (before ? Math.round(level.xp * SHARE[before]) : 0))
+
+export const COINS = { star: 10, terminus: 40, promotion: 25, job: 20, allJobs: 30 }
+
+/** The train grows as you finish stops. */
+export const carriages = finished => Math.min(5, 1 + Math.floor(finished / 8))
 
 /** Local calendar day, e.g. "2026-03-02". */
 export const dayKey = (date = new Date()) =>
@@ -44,14 +50,48 @@ export function streakFor(days, today = dayKey()) {
   return count
 }
 
+/** Spare tickets cover days you missed, if you have enough of them for the whole gap. */
+export function coverGap(days, spares, today = dayKey()) {
+  const active = new Set(days)
+  const missed = []
+  let day = shift(today, -1)
+  while (!active.has(day) && missed.length <= spares) { missed.push(day); day = shift(day, -1) }
+  return missed.length > 0 && missed.length <= spares && active.has(day) ? missed.reverse() : []
+}
+
 export const lastDays = (n, today = dayKey()) => Array.from({ length: n }, (_, i) => shift(today, i - n + 1))
+
+const seedOf = (day, from = 7) => [...day].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, from)
 
 /** Everyone gets the same daily level, chosen by the date. */
 export function dailyLevel(levels, day = dayKey()) {
-  const seed = [...day].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+  const seed = seedOf(day)
   const pool = levels.filter(l => !l.boss)
   return pool[seed % pool.length]
 }
+
+// Three jobs a day: one on the map, one in the arcade and one of the rest.
+// `count` reads the day's tally, which the store keeps.
+const JOBS = [
+  [
+    { id: 'two', text: 'Finish 2 stops', goal: 2, count: t => t.stops, to: '/map' },
+    { id: 'three', text: 'Finish 3 stops', goal: 3, count: t => t.stops, to: '/map' },
+    { id: 'lines', text: 'Finish stops on 2 different lines', goal: 2, count: t => t.lines.length, to: '/map' },
+  ],
+  [
+    { id: 'rush', text: 'Score 400 in Signal Rush', goal: 400, count: t => t.rush, to: '/arcade/rush' },
+    { id: 'switch', text: 'Route 10 requests in Switchyard', goal: 10, count: t => t.switch, to: '/arcade/switch' },
+    { id: 'loop', text: 'Finish a run of Loop Line', goal: 1, count: t => t.loop, to: '/arcade/loop' },
+    { id: 'yard', text: 'Finish a run of Coupling Yard', goal: 1, count: t => t.yard, to: '/arcade/yard' },
+  ],
+  [
+    { id: 'clean', text: 'Earn 3 stars on a stop', goal: 1, count: t => t.clean, to: '/map' },
+    { id: 'service', text: 'Finish today’s service', goal: 1, count: t => t.service, to: '/map' },
+    { id: 'sandbox', text: 'Run your own code in the sandbox', goal: 1, count: t => t.sandbox, to: '/sandbox' },
+  ],
+]
+export const EMPTY_DAY = { stops: 0, clean: 0, lines: [], service: 0, rush: 0, switch: 0, loop: 0, yard: 0, sandbox: 0 }
+export const dailyJobs = (day = dayKey()) => JOBS.map((group, i) => group[seedOf(day, 11 + i * 97) % group.length])
 
 export const STAMPS = [
   { id: 'first', name: 'First departure', how: 'Finish any stop', earned: s => s.finished >= 1 },
@@ -62,7 +102,11 @@ export const STAMPS = [
   { id: 'postgres', name: 'Postgres terminus', how: 'Finish the Postgres line', earned: s => s.linesDone.includes('postgres') },
   { id: 'mongo', name: 'MongoDB terminus', how: 'Finish the MongoDB line', earned: s => s.linesDone.includes('mongo') },
   { id: 'node', name: 'Node.js terminus', how: 'Finish the Node.js line', earned: s => s.linesDone.includes('node') },
-  { id: 'network', name: 'Whole network', how: 'Finish all four lines', earned: s => s.linesDone.length === 4 },
+  { id: 'spring', name: 'Spring terminus', how: 'Finish the Spring Boot line', earned: s => s.linesDone.includes('spring') },
+  { id: 'jobs', name: 'Full shift', how: 'Finish all three jobs in one day', earned: s => s.fullShift },
+  { id: 'switch', name: 'Points operator', how: 'Route 20 requests in one run of Switchyard', earned: s => s.best.switch >= 20 },
+  { id: 'paint', name: 'New paint', how: 'Buy something at the depot', earned: s => s.bought },
+  { id: 'network', name: 'Whole network', how: 'Finish every line', earned: s => s.allDone },
 ]
 
 export function shuffle(list, random = Math.random) {

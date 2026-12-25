@@ -1,50 +1,96 @@
 // Progress lives in this browser's localStorage. There are no accounts.
 import { useSyncExternalStore } from 'react'
+import { ENGINES, LIVERIES, SPARE } from '../content/depot.js'
 import { LINES, levelById } from '../content/lines.js'
-import { dayKey, STAMPS, starsFor, streakFor, xpGain } from './rules.js'
+import { carriages, COINS, coverGap, dailyJobs, dayKey, EMPTY_DAY, rankFor, STAMPS, starsFor, streakFor, xpGain } from './rules.js'
 
 const KEY = 'codesage.progress'
-const EMPTY = { xp: 0, done: {}, days: [], best: { rush: 0, loop: 0, yard: 0 }, daily: null, drafts: {}, stamps: [], sound: true, theme: null }
+const EMPTY = {
+  xp: 0, coins: 0, done: {}, days: [], covered: [], best: { rush: 0, loop: 0, yard: 0, switch: 0 }, daily: null, drafts: {}, stamps: [],
+  train: { engine: 'puffer', livery: 'moss' }, owned: [], spares: 0, today: { day: null, claimed: [], ...EMPTY_DAY }, fullShift: false, sound: true, theme: null,
+}
+const countStars = done => Object.values(done ?? {}).reduce((n, r) => n + r.stars, 0)
 
-function read() {
+export function load(text) {
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY)) ?? {}
-    return { ...EMPTY, ...saved, best: { ...EMPTY.best, ...saved.best } }
+    const saved = JSON.parse(text) ?? {}
+    return {
+      ...EMPTY, ...saved,
+      best: { ...EMPTY.best, ...saved.best }, train: { ...EMPTY.train, ...saved.train }, today: { ...EMPTY.today, ...saved.today },
+      // People who played before there were coins get them for the stars they have.
+      coins: saved.coins ?? countStars(saved.done) * COINS.star,
+    }
   } catch {
     return EMPTY
   }
 }
 
-let state = read()
+const storage = typeof localStorage === 'undefined' ? null : localStorage
+let state = load(storage?.getItem(KEY))
 const listeners = new Set()
 
 function set(change) {
   state = { ...state, ...change }
-  try { localStorage.setItem(KEY, JSON.stringify(state)) } catch { /* Private mode: play on without saving. */ }
+  try { storage?.setItem(KEY, JSON.stringify(state)) } catch { /* Private mode: play on without saving. */ }
   listeners.forEach(fn => fn())
 }
 
 // Keep two open tabs in step.
 if (typeof window !== 'undefined') {
-  window.addEventListener('storage', e => { if (e.key === KEY) { state = read(); listeners.forEach(fn => fn()) } })
+  window.addEventListener('storage', e => { if (e.key === KEY) { state = load(storage?.getItem(KEY)); listeners.forEach(fn => fn()) } })
 }
 
 const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn) }
 export const useProgress = () => useSyncExternalStore(subscribe, () => state)
+export const getProgress = () => state
 
 export function summary(s = state) {
   const results = Object.values(s.done)
+  const linesDone = LINES.filter(l => l.levels.every(v => s.done[v.id])).map(l => l.id)
   return {
     finished: results.length,
     perfect: results.filter(r => r.stars === 3).length,
-    stars: results.reduce((n, r) => n + r.stars, 0),
-    streak: streakFor(s.days),
+    stars: countStars(s.done),
+    streak: streakFor([...s.days, ...s.covered]),
     best: s.best,
-    linesDone: LINES.filter(l => l.levels.every(v => s.done[v.id])).map(l => l.id),
+    linesDone,
+    allDone: linesDone.length === LINES.length,
+    fullShift: s.fullShift,
+    bought: s.owned.length > 0,
+    train: { ...s.train, cars: carriages(results.length) },
   }
 }
 
+// ---- The day ----
+const tally = (s = state) => (s.today.day === dayKey() ? s.today : { ...EMPTY.today, day: dayKey() })
 const withToday = days => (days.includes(dayKey()) ? days : [...days, dayKey()])
+
+/** Uses spare tickets for days missed since the last visit. Returns how many were used. */
+export function spendSpares() {
+  const missed = coverGap([...state.days, ...state.covered], state.spares)
+  if (missed.length) set({ covered: [...state.covered, ...missed], spares: state.spares - missed.length })
+  return missed.length
+}
+
+/** Today's three jobs, with how far along each one is. */
+export function todaysJobs(s = state) {
+  const today = tally(s)
+  return dailyJobs().map(({ count, ...job }) => {
+    const have = Math.min(count(today), job.goal)
+    return { ...job, have, ready: have >= job.goal, claimed: today.claimed.includes(job.id) }
+  })
+}
+
+export function claimJob(id) {
+  const job = todaysJobs().find(j => j.id === id)
+  if (!job?.ready || job.claimed) return null
+  const today = tally()
+  const claimed = [...today.claimed, id]
+  const all = claimed.length === 3
+  const coins = COINS.job + (all ? COINS.allJobs : 0)
+  set({ coins: state.coins + coins, today: { ...today, claimed }, fullShift: state.fullShift || all })
+  return { coins, all, stamps: awardStamps() }
+}
 
 function awardStamps() {
   const now = summary()
@@ -53,6 +99,7 @@ function awardStamps() {
   return fresh
 }
 
+// ---- Playing ----
 export const DAILY_BONUS = 25
 
 export function finishLevel(id, { hints, revealed, isDaily }) {
@@ -61,24 +108,57 @@ export function finishLevel(id, { hints, revealed, isDaily }) {
   const stars = starsFor({ hints, revealed })
   const bonus = isDaily && state.daily !== dayKey() ? DAILY_BONUS : 0
   const gained = (stars > before ? xpGain(level, stars, before) : 0) + bonus
-  const xpBefore = state.xp
+  const was = summary()
+  const rankUp = rankFor(state.xp + gained).index > rankFor(state.xp).index
+  const coins = Math.max(0, stars - before) * COINS.star + (level.boss && !before ? COINS.terminus : 0) + (rankUp ? COINS.promotion : 0)
+  const today = tally()
   set({
     xp: state.xp + gained,
+    coins: state.coins + coins,
     done: { ...state.done, [id]: { stars: Math.max(stars, before), on: dayKey() } },
     days: withToday(state.days),
     daily: bonus ? dayKey() : state.daily,
+    today: { ...today, stops: today.stops + 1, clean: today.clean + (stars === 3 ? 1 : 0), service: isDaily ? 1 : today.service, lines: today.lines.includes(level.line) ? today.lines : [...today.lines, level.line] },
   })
-  return { stars, gained, bonus, xpBefore, stamps: awardStamps() }
+  const now = summary()
+  return {
+    stars, gained, bonus, coins, rank: rankUp ? rankFor(state.xp).name : null, newCar: now.train.cars > was.train.cars,
+    livery: now.linesDone.length > was.linesDone.length ? LIVERIES.find(l => l.line === level.line) : null, stamps: awardStamps(),
+  }
 }
 
 /** Arcade games pay a little XP, once per run. */
 export function finishGame(game, score) {
   const isBest = score > state.best[game]
-  const gained = Math.min(30, Math.round(score / 50))
-  set({ xp: state.xp + gained, best: { ...state.best, [game]: Math.max(score, state.best[game]) }, days: withToday(state.days) })
+  const gained = Math.min(30, Math.round(game === 'switch' ? score : score / 50))
+  const today = tally()
+  const counted = game === 'rush' ? Math.max(today.rush, score) : game === 'switch' ? today.switch + score : today[game] + 1
+  set({ xp: state.xp + gained, best: { ...state.best, [game]: Math.max(score, state.best[game]) }, days: withToday(state.days), today: { ...today, [game]: counted } })
   return { isBest, gained, stamps: awardStamps() }
 }
 
+export const countSandbox = () => { const today = tally(); if (!today.sandbox) set({ today: { ...today, sandbox: 1 } }) }
+
+// ---- The depot ----
+export function owns(item, s = state) {
+  if (item.line) return summary(s).linesDone.includes(item.line)
+  return item.price === 0 || s.owned.includes(item.id)
+}
+export function buy(item) {
+  if (item.line || state.coins < item.price) return null
+  if (item.id === SPARE.id) {
+    if (state.spares >= SPARE.max) return null
+    set({ coins: state.coins - item.price, spares: state.spares + 1 })
+    return { stamps: [] }
+  }
+  if (owns(item)) return null
+  const kind = ENGINES.includes(item) ? 'engine' : 'livery'
+  set({ coins: state.coins - item.price, owned: [...state.owned, item.id], train: { ...state.train, [kind]: item.id } })
+  return { stamps: awardStamps() }
+}
+export function fit(kind, item) { if (owns(item)) set({ train: { ...state.train, [kind]: item.id } }) }
+
+// ---- Everything else ----
 export const saveDraft = (id, code) => set({ drafts: { ...state.drafts, [id]: code } })
 export function clearDraft(id) {
   const { [id]: _, ...drafts } = state.drafts
@@ -87,4 +167,3 @@ export function clearDraft(id) {
 export const toggleSound = () => set({ sound: !state.sound })
 export const setTheme = theme => set({ theme })
 export const resetProgress = () => set({ ...EMPTY, sound: state.sound, theme: state.theme })
-export const getProgress = () => state

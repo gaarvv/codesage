@@ -5,6 +5,7 @@ import ErrorBoundary from './components/ErrorBoundary.jsx'
 import Home from './pages/Home.jsx'
 import MapPage from './pages/MapPage.jsx'
 import Logbook from './pages/Logbook.jsx'
+import Depot from './pages/Depot.jsx'
 import NotFound from './pages/NotFound.jsx'
 
 // These carry the code editor, so they load only when needed.
@@ -12,9 +13,10 @@ const Play = lazy(() => import('./pages/Play.jsx'))
 const Sandbox = lazy(() => import('./pages/Sandbox.jsx'))
 const Arcade = lazy(() => import('./pages/Arcade.jsx'))
 const Rush = lazy(() => import('./pages/Rush.jsx'))
+const Switchyard = lazy(() => import('./pages/Switchyard.jsx'))
 const Ordering = lazy(() => import('./pages/Ordering.jsx'))
 
-const TITLES = { '/map': 'Map', '/arcade': 'Arcade', '/sandbox': 'Sandbox', '/logbook': 'Logbook' }
+const TITLES = { '/map': 'Map', '/arcade': 'Arcade', '/depot': 'Depot', '/sandbox': 'Sandbox', '/logbook': 'Logbook' }
 
 function PageChange() {
   const { pathname } = useLocation()
@@ -37,12 +39,14 @@ export default function App() {
         <Suspense fallback={<p className="page-wait">Loading…</p>}>
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/map" element={<MapPage />} />
+            <Route path="/map/:line?" element={<MapPage />} />
+            <Route path="/depot" element={<Depot />} />
             <Route path="/play/:id" element={<Play />} />
             <Route path="/arcade" element={<Arcade />} />
             <Route path="/arcade/rush" element={<Rush />} />
             <Route path="/arcade/loop" element={<Ordering key="loop" game="loop" />} />
             <Route path="/arcade/yard" element={<Ordering key="yard" game="yard" />} />
+            <Route path="/arcade/switch" element={<Switchyard />} />
             <Route path="/sandbox" element={<Sandbox />} />
             <Route path="/logbook" element={<Logbook />} />
             <Route path="*" element={<NotFound />} />
