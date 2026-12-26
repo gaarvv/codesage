@@ -187,7 +187,7 @@ function Task({ task, attempt, change, grader }) {
     const outcome = await grader.check(task.id, code)
     if (outcome) setResult(outcome)
   }
-  const more = task.given || task.tables || task.collections || task.extraTables
+  const more = task.given || task.tables || task.collections || task.extraTables || task.data
   return (
     <div className="exam-task">
       <h1>{task.name}</h1>
@@ -195,7 +195,7 @@ function Task({ task, attempt, change, grader }) {
       {more && (
         <details>
           <summary>{task.given ? 'Files that are already there' : 'The data'}</summary>
-          <div className="exam-more">{task.given ? <GivenFiles files={task.given} kind={task.kind} /> : <DataPeek tables={task.tables} extra={task.extraTables} collections={task.collections} />}</div>
+          <div className="exam-more">{task.given ? <GivenFiles files={task.given} kind={task.kind} /> : <DataPeek tables={task.tables} extra={task.extraTables} collections={task.collections} data={task.data} />}</div>
         </details>
       )}
       <div className="exam-editor"><Editor kind={task.kind} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." /></div>

@@ -2,7 +2,7 @@
 import { JavaError } from './java/parser.js'
 import { Thrown } from './java/values.js'
 import { startApp } from './spring/app.js'
-import { assert } from './nodeEngine.js'
+import { assert } from './node/project.js'
 import { checkRules } from './compare.js'
 import { createSources, look, planted } from './sources.js'
 

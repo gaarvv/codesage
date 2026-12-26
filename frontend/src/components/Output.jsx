@@ -23,6 +23,7 @@ export function DataTable({ table, caption }) {
 }
 
 const compact = (v, depth = 0) => {
+  if (v instanceof Date) return `${v.toISOString().slice(0, 16).replace('T', ' ')}`
   if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'undefined'
   const flat = Array.isArray(v) ? `[${v.map(x => compact(x, depth + 1)).join(', ')}]` : `{ ${Object.entries(v).map(([k, x]) => `${k}: ${compact(x, depth + 1)}`).join(', ')} }`
   if (flat.length < 64 && !flat.includes('\n')) return flat

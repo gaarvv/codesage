@@ -1,0 +1,10 @@
+{
+  "name": "mongo-check",
+  "private": true,
+  "description": "The real driver and shell, for npm run check:mongo. The shell forgets to ask for tar.",
+  "dependencies": {
+    "mongodb": "^8.0.0",
+    "mongosh": "^2.14.4",
+    "tar": "^8.1.5"
+  }
+}

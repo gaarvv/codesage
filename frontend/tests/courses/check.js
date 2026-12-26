@@ -74,7 +74,7 @@ export async function checkCourse(id, wanted = () => true) {
     if (!/^node-\d+$/.test(level.id)) { // the first ten show parts of a program
       it('has an example that runs', async () => {
         if (level.id === 'pg-3' || level.exampleOnly) return // uses something that only exists in the example
-        const result = await engine.run({ code: level.example, setup: level.setup, level: { given: level.exampleGiven } })
+        const result = await engine.run({ code: level.example, setup: level.setup, level: { ...level, given: level.exampleGiven } })
         expect(result.error, show(result.error)).toBeUndefined()
       })
     }

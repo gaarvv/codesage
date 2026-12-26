@@ -1,131 +1,170 @@
-// MongoDB's query language running on in-memory documents (mingo), behind a
-// small `db` object that behaves like the Mongo shell.
-import * as mingo from 'mingo'
-import { updateMany, updateOne } from 'mingo/updater'
+// A MongoDB in the browser. The stops talk to it like the MongoDB shell does, and
+// the builds like the `mongodb` package of Node.js. `npm run check:mongo` compares
+// all of it with the real thing.
 import { seedCollections } from '../content/railway.js'
 import { checkRules, compareDocs } from './compare.js'
+import { driver } from './mongo/driver.js'
+import { Collection, Cursor, GLOBALS, shell } from './mongo/shell.js'
+import { createStore } from './mongo/store.js'
+import { ObjectId, shown } from './mongo/values.js'
+import { startProgram, syntaxError } from './node/program.js'
+import { assert, complaint, explain as explainFile, projectOf, wait, withLimit } from './node/project.js'
+import { look } from './sources.js'
 
-const clone = v => structuredClone(v)
-
-function assertPlain(value, what) {
-  if (value === null || typeof value !== 'object') throw new TypeError(`${what} must be an object, like { status: 'arrived' }`)
-}
-
-class Cursor {
-  constructor(docs, filter, projection, options) {
-    this.inner = mingo.find(docs, filter, projection, options)
-  }
-  sort(spec) { assertPlain(spec, 'sort()'); this.inner.sort(spec); return this }
-  limit(n) { this.inner.limit(n); return this }
-  skip(n) { this.inner.skip(n); return this }
-  toArray() { return clone(this.inner.all()) }
-  map(fn) { return this.toArray().map(fn) }
-  forEach(fn) { this.toArray().forEach(fn) }
-  count() { return this.toArray().length }
-}
-
-class Collection {
-  constructor(name, store) {
-    this.name = name
-    this.store = store
-    this.options = { collectionResolver: other => store[other] ?? [] }
-  }
-  get docs() { return (this.store[this.name] ??= []) }
-  find(filter = {}, projection = {}) {
-    assertPlain(filter, 'The filter')
-    return new Cursor(this.docs, filter, projection, this.options)
-  }
-  findOne(filter = {}, projection = {}) { return this.find(filter, projection).limit(1).toArray()[0] ?? null }
-  aggregate(pipeline = []) {
-    if (!Array.isArray(pipeline)) throw new TypeError('aggregate() takes a list of stages: [ { $match: … }, { $group: … } ]')
-    return clone(mingo.aggregate(clone(this.docs), pipeline, this.options))
-  }
-  countDocuments(filter = {}) { return this.find(filter).count() }
-  distinct(field) {
-    return this.aggregate([{ $unwind: `$${field}` }, { $group: { _id: `$${field}` } }]).map(d => d._id)
-  }
-  insertOne(doc) {
-    assertPlain(doc, 'The document')
-    const _id = doc._id ?? `id-${this.docs.length + 1}`
-    if (this.docs.some(d => d._id === _id)) throw new Error(`Duplicate key: a document with _id ${_id} already exists in ${this.name}`)
-    this.docs.push(clone({ _id, ...doc }))
-    return { acknowledged: true, insertedId: _id }
-  }
-  insertMany(docs) {
-    if (!Array.isArray(docs)) throw new TypeError('insertMany() takes a list of documents')
-    return { acknowledged: true, insertedIds: docs.map(d => this.insertOne(d).insertedId) }
-  }
-  #update(run, filter, change, options = {}) {
-    assertPlain(filter, 'The filter')
-    assertPlain(change, 'The update')
-    if (!Array.isArray(change) && !Object.keys(change).every(k => k.startsWith('$'))) {
-      throw new Error('An update needs an operator such as $set, $inc or $push')
-    }
-    const { matchedCount, modifiedCount } = run(this.docs, filter, change, {}, this.options)
-    if (matchedCount === 0 && options.upsert) {
-      const { insertedId } = this.insertOne(filter)
-      updateOne(this.docs, { _id: insertedId }, change, {}, this.options)
-      return { acknowledged: true, matchedCount: 0, modifiedCount: 0, upsertedId: insertedId }
-    }
-    return { acknowledged: true, matchedCount, modifiedCount }
-  }
-  updateOne(filter, change, options) { return this.#update(updateOne, filter, change, options) }
-  updateMany(filter, change, options) { return this.#update(updateMany, filter, change, options) }
-  deleteOne(filter) { return this.#remove(this.find(filter).limit(1).toArray()) }
-  deleteMany(filter) { return this.#remove(this.find(filter).toArray()) }
-  #remove(found) {
-    const ids = new Set(found.map(d => d._id))
-    this.store[this.name] = this.docs.filter(d => !ids.has(d._id))
-    return { acknowledged: true, deletedCount: ids.size }
-  }
-}
-
-function shell() {
-  const store = seedCollections()
-  return new Proxy({}, {
-    get: (_, name) => (typeof name === 'string' ? new Collection(name, store) : undefined),
-  })
-}
+/** The collections of a level: those of the railway, and its own. */
+export const dataOf = level => ({ ...(!level?.onlyOwnData && seedCollections()), ...(typeof level?.data === 'function' ? level.data() : level?.data) })
 
 function evaluate(db, code) {
-  const before = globalThis.db
-  globalThis.db = db
+  const names = { db, ...GLOBALS }
+  const before = Object.keys(names).map(n => [n, globalThis[n]])
+  Object.assign(globalThis, names)
   try {
-    // Indirect eval returns the value of the last line, as the Mongo shell does.
+    // Indirect eval returns the value of the last line, as the MongoDB shell does.
     const value = (0, eval)(`'use strict';\n${code}`)
     return value instanceof Cursor ? value.toArray() : value instanceof Collection ? value.find().toArray() : value
   } finally {
-    globalThis.db = before
+    for (const [n, v] of before) if (v === undefined) delete globalThis[n]; else globalThis[n] = v
   }
 }
 
-const explain = e => ({ message: `${e.name === 'Error' ? '' : `${e.name}: `}${e.message}`, hint: null })
-const plain = v => (v === undefined ? undefined : clone(v))
+const explain = e => ({ message: `${/^(Error|MongoServerError)$/.test(e.name) ? '' : `${e.name}: `}${e.message}`, hint: e.hint ?? null })
+/** A new run starts from the same data and the same ids. */
+const start = (level, change) => { ObjectId.restart(); return createStore({ ...dataOf(level), ...change }) }
 
 export const warm = async () => true
 
-export async function run({ code }) {
+export async function run({ code, level }) {
   try {
-    return { docs: plain(evaluate(shell(), code)) }
+    const db = shell(start(level))
+    if (level?.setup) evaluate(db, level.setup)
+    return { docs: shown(evaluate(db, code)) }
   } catch (e) {
     return { error: explain(e) }
   }
 }
 
-export async function grade({ level, code }) {
-  const attempt = source => {
-    const db = shell()
-    const value = evaluate(db, source)
-    return level.verify ? evaluate(db, level.verify) : value
+/** Checks a stop, a test task or a build. `beat` tells the page that we're still busy. */
+export async function grade({ level, code, files, beat = () => {} }) {
+  if (files || level.file) return judgeFiles(level, projectOf(level, code, files), beat)
+  return level.tests ? judge(level, code) : compare(level, code)
+}
+
+/** Runs the learner's code and the model solution on the same data, then compares. */
+function compare(level, code) {
+  let mine, expected
+  // Some tasks run again on other data, so that a lucky answer doesn't pass.
+  for (const change of [null, ...(level.also ?? [])]) {
+    const attempt = source => {
+      const db = shell(start(level, change))
+      if (level.setup) evaluate(db, level.setup)
+      const value = evaluate(db, source)
+      return shown(level.verify ? evaluate(db, level.verify) : value)
+    }
+    let got
+    try { got = attempt(code) } catch (e) { return { ok: false, error: explain(e) } }
+    const wanted = attempt(level.solution)
+    if (!change) { mine = got; expected = wanted }
+    const result = compareDocs(got, wanted, level.ordered)
+    if (!result.ok) return change
+      ? { ok: false, message: `That’s right for this data, but not when the data changes. ${result.message}`, docs: got, expected: wanted }
+      : { ok: false, message: result.message, docs: mine, expected }
   }
-  let mine
-  try {
-    mine = plain(attempt(code))
-  } catch (e) {
-    return { ok: false, error: explain(e) }
+  const rule = checkRules(code, level.rules)
+  return { ok: rule.ok, message: rule.message ?? null, docs: mine, expected }
+}
+
+/** What a check of a stop gets to work with. `run` takes code for the shell, and `check:mongo` gives one that runs it in the real shell. */
+export const shellHelpers = ({ code, returned, run: ask }) => ({
+  assert, code, returned, run: ask,
+  /** MongoDB has to refuse this. Gives back its error. */
+  async refuses(source, message) { try { await ask(source) } catch (e) { if (/is not (a function|defined)|Unexpected/.test(e.message)) throw e; return e } throw new Error(message) },
+  async accepts(source, message) { try { return await ask(source) } catch (e) { throw new Error(`${message} MongoDB said: ${explain(e).message}${e.hint ? ` (${e.hint})` : ''}`) } },
+  /** Runs the learner's code once more. */
+  again: () => ask(code),
+})
+
+/** For tasks where looking at one result isn't enough. */
+async function judge(level, code) {
+  const open = change => {
+    const db = shell(start(level, change))
+    if (level.setup) evaluate(db, level.setup)
+    return { db, returned: shown(evaluate(db, code)) }
   }
-  const expected = plain(attempt(level.solution))
-  const result = compareDocs(mine, expected, level.ordered)
-  const verdict = result.ok ? checkRules(code, level.rules) : result
-  return { ok: verdict.ok, message: verdict.message ?? null, docs: mine, expected }
+  let docs
+  try { docs = open().returned } catch (e) { return { ok: false, error: explain(e) } }
+  const tests = []
+  for (const test of level.tests.filter(c => !c.look)) {
+    try {
+      const { db, returned } = open(test.data)
+      await test.run(shellHelpers({ code, returned, run: source => shown(evaluate(db, source)) }))
+      tests.push({ name: test.name, ok: true })
+    } catch (e) { tests.push({ name: test.name, ok: false, message: `${e.message}${e.hint ? ` (${e.hint})` : ''}` }) }
+  }
+  tests.push(...look(level.tests, [{ name: 'code', code }]))
+  const failed = tests.filter(t => !t.ok)
+  const rule = checkRules(code, level.rules)
+  return { ok: failed.length === 0 && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null, tests, docs }
+}
+
+// ---- Files for Node.js: the builds ----
+const ENV = { NODE_ENV: 'development', MONGODB_URL: 'mongodb://localhost:27017/app' }
+
+/** What a check gets to work with. */
+export function helpers({ program, db, store }) {
+  const t = {
+    assert, wait, db, load: program.load, logs: program.logs,
+    /** Calls a function of a file, as in t.call('trips.js lateTrips', 10). It gets the database first. */
+    async call(name, ...args) {
+      const [file, called] = name.split(' ')
+      const work = program.load(file)?.[called]
+      if (typeof work !== 'function') throw new Error(`${file} should export a function called ${called}: module.exports = { ${called} }`)
+      const answer = await work(db, ...args)
+      if (answer && typeof answer.toArray === 'function') throw new Error(`${called} returns a cursor, not the documents. Finish with .toArray()`)
+      if (answer?.collectionName) throw new Error(`${called} returns a collection, not documents.`)
+      return shown(answer)
+    },
+    /** Everything in a collection, without asking the learner's code. */
+    all: async (name, filter = {}) => shown(await db.collection(name).find(filter).toArray()),
+    one: async (name, filter) => shown(await db.collection(name).findOne(filter)),
+    insert: (name, ...docs) => db.collection(name).insertMany(docs),
+    clear: name => db.collection(name).deleteMany({}),
+    /** What was asked of the database while this ran. */
+    asked: store && (async work => { const from = store.log.length; await work(); return store.log.slice(from).filter(l => l.op !== '$lookup') }),
+  }
+  return t
+}
+
+async function judgeFiles(level, project, beat) {
+  for (const [name, text] of Object.entries(project.mine)) {
+    const wrong = name.endsWith('.js') && syntaxError(name, text)
+    if (wrong) return { ok: false, error: explainFile(Object.assign(wrong, { file: name }), project), logs: [] }
+  }
+  const open = test => {
+    const store = start(level, test?.data)
+    const db = driver(store)
+    return { store, db, program: startProgram(project.all, { env: ENV, modules: { mongodb: () => ({ ObjectId, MongoClient: class { constructor() { throw new Error('You don’t have to connect here: every function gets the database as `db`.') } } }) } }) }
+  }
+  const first = open().program
+  try { for (const name of Object.keys(project.mine)) if (/\.js$/.test(name)) first.load(name) } catch (e) { return { ok: false, error: explainFile(e, project), logs: first.logs } } finally { first.stop() }
+
+  const checks = level.checks ?? level.tests
+  const tests = []
+  let said = null
+  for (const test of checks.filter(c => !c.look)) {
+    const { name, group } = test
+    beat()
+    const opened = open(test)
+    try {
+      await withLimit(async () => test.run(helpers(opened)), 4000)
+      tests.push({ name, group, ok: true })
+      said ??= { ok: true, logs: opened.program.logs }
+    } catch (e) {
+      tests.push({ name, group, ok: false, message: `${complaint(e, project)}${e?.hint ? ` (${e.hint})` : ''}` })
+      if (said?.ok !== false) said = { ok: false, logs: opened.program.logs }
+    } finally { opened.program.stop() }
+  }
+  tests.push(...look(checks, Object.entries(project.mine).map(([name, text]) => ({ name, code: text }))))
+  const failed = tests.filter(t => !t.ok)
+  const rule = checkRules(Object.values(project.mine).join('\n'), level.rules)
+  return { ok: failed.length === 0 && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null, tests, logs: said?.logs.length ? said.logs : first.logs }
 }

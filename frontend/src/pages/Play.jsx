@@ -120,7 +120,7 @@ function Level({ level }) {
   ), [level])
   const effort = { hints: help.hints + (help.asked ? 1 : 0), revealed: help.revealed }
 
-  const hasData = level.tables?.length || level.collections?.length || level.extraTables
+  const hasData = level.tables?.length || level.collections?.length || level.extraTables || level.data
   const TABS = [['learn', 'Learn'], hasData && ['data', 'Data'], level.given && ['files', 'Files'], ['help', 'Help']].filter(Boolean)
 
   useEffect(() => { document.title = `${level.name} | CodeSage` }, [level])
@@ -178,7 +178,7 @@ function Level({ level }) {
         <div className="lesson" id="lesson" role="tabpanel" aria-labelledby={`tab-${tab}`}>
           {/* Kept mounted, so the explainer stays on its step while you look at the data. */}
           <div className="lesson-part" hidden={tab !== 'learn'}><Learn level={level} onDone={yourTurn} /></div>
-          {tab === 'data' && <DataPeek tables={level.tables} extra={level.extraTables} collections={level.collections} />}
+          {tab === 'data' && <DataPeek tables={level.tables} extra={level.extraTables} collections={level.collections} data={level.data} />}
           {tab === 'files' && <GivenFiles files={level.given} kind={level.kind} />}
           <div className="lesson-part" hidden={tab !== 'help'}><Help level={level} code={source} problem={problem} help={help} setHelp={setHelp} onReveal={() => setHelp(h => ({ ...h, revealed: true }))} /></div>
         </div>

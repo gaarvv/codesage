@@ -1,0 +1,46 @@
+// What the engines that run Node.js files share: the learner's files, and how
+// an error is told in plain words.
+import { normalise } from '../compare.js'
+import { inspect } from './inspect.js'
+import { NodeProblem, placeOf } from './program.js'
+
+export const wait = ms => new Promise(r => setTimeout(r, ms))
+
+export function withLimit(work, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Took longer than ${ms / 1000} seconds. Is something never resolving?`)), ms)
+    work().then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
+
+/** The helpers each test receives. Failures explain themselves in plain words. */
+export const assert = {
+  equal(actual, expected, what = 'value') {
+    if (JSON.stringify(normalise(actual)) !== JSON.stringify(normalise(expected))) {
+      throw new Error(`Expected ${what} to be ${show(expected)}, but got ${show(actual)}`)
+    }
+  },
+  ok(value, message) { if (!value) throw new Error(message) },
+  isFunction(value, name) {
+    if (typeof value !== 'function') throw new Error(`Export a function called ${name}: module.exports = { ${name} }`)
+  },
+}
+const show = v => (typeof v === 'string' ? v : v !== null && typeof v === 'object' && !(v instanceof Error) ? JSON.stringify(v, null, 1).replace(/\n\s*/g, ' ') : inspect(v))
+
+// ---- Files and errors ----
+const LESSON_FILE = 'app.js'
+/** `mine` is what the learner wrote. `all` has the files that came with it too. */
+export const projectOf = (level, code, files) => {
+  const mine = files ?? { [level?.file ?? LESSON_FILE]: code }
+  return { mine, main: level?.file ?? LESSON_FILE, alone: !files, all: { ...Object.fromEntries((level?.given ?? []).map(f => [f.name, f.code])), ...mine } }
+}
+
+export function explain(e, { mine, all, alone }) {
+  const at = e instanceof NodeProblem ? (e.cause?.line ? { name: e.file, line: e.cause.line } : placeOf(e, all)) : placeOf(e, all)
+  const own = at && at.name in mine
+  const where = !at ? '' : !own ? `In ${at.name}, which you were given: ` : alone ? `Line ${at.line}: ` : `${at.name}, line ${at.line}: `
+  const what = e instanceof NodeProblem ? e.message : `${e?.name ?? 'Error'}: ${e?.message ?? e}`
+  return { message: `${where}${what}`, hint: null, ...(own && { line: at.line, file: at.name }) }
+}
+/** Messages of the checks stand on their own. Errors out of the learner's code also say where. */
+export const complaint = (e, project) => (e && !(e instanceof NodeProblem) && !placeOf(e, project.all) ? e.message ?? String(e) : explain(e, project).message)

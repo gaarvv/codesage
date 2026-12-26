@@ -51,7 +51,7 @@ const manifest = (project, scripts, packages) => `${JSON.stringify({
 }, null, 2)}\n`
 
 /** What each file is for. Its first comment says so. */
-const contents = files => ['## What’s inside', `| File | What it’s for |\n| --- | --- |\n${Object.entries(files).filter(([name]) => name.endsWith('.sql')).map(([name, text]) => `| [\`${name}\`](${name}) | ${(/^\s*--\s*(.+)/.exec(text)?.[1] ?? '').replaceAll('|', '\\|')} |`).join('\n')}`]
+const contents = files => ['## What’s inside', `| File | What it’s for |\n| --- | --- |\n${Object.entries(files).filter(([name]) => name.endsWith('.sql')).sort().map(([name, text]) => `| [\`${name}\`](${name}) | ${(/^\s*--\s*(.+)/.exec(text)?.[1] ?? '').replaceAll('|', '\\|')} |`).join('\n')}`]
 const starting = (files, folder) => Object.keys(files).filter(name => name.startsWith(folder)).sort()
 
 // ---- SQL: reports about the railway ----

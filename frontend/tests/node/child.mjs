@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { format } from 'node:util'
 import { joinCourse } from '../../src/content/course.js'
 import { node } from '../../src/content/courses/node/index.js'
-import { assert } from '../../src/engine/nodeEngine.js'
+import { assert } from '../../src/engine/node/project.js'
 import { planted } from '../../src/engine/sources.js'
 import { PROBES, probe } from './probes.mjs'
 

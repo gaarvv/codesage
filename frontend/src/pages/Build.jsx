@@ -172,7 +172,7 @@ function Workshop({ build, m }) {
     : passed ? { mood: 'happy', text: 'It works, so this build is done. There are still points to win below.' }
     : { mood: 'worried', text: 'Not finished yet. Everything under “It works” has to pass.' }
 
-  const TABS = [['job', 'The job'], build.given && ['files', 'Files'], (build.tables || build.collections) && ['data', 'Data'], ['help', 'Help'], (shown || best) && ['answer', 'Sage’s answer']].filter(Boolean)
+  const TABS = [['job', 'The job'], build.given && ['files', 'Files'], (build.tables || build.data) && ['data', 'Data'], ['help', 'Help'], (shown || best) && ['answer', 'Sage’s answer']].filter(Boolean)
 
   return (
     <div className="play build" data-line={build.line}>
@@ -198,7 +198,7 @@ function Workshop({ build, m }) {
             </>
           )}
           {tab === 'files' && <GivenFiles files={build.given} kind={build.kind} />}
-          {tab === 'data' && <DataPeek tables={build.tables} extra={build.extraTables} collections={build.collections} />}
+          {tab === 'data' && <DataPeek tables={build.tables} extra={build.extraTables} data={build.data} />}
           <div className="lesson-part" hidden={tab !== 'help'}><Help build={build} code={files[open] ?? ''} file={open} problem={problem} shown={shown} onShow={() => { markShown(build); setTab('answer') }} onRestart={restart} /></div>
           {tab === 'answer' && <Answer build={build} />}
         </div>

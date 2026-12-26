@@ -49,7 +49,7 @@ export function placeOf(error, files) {
  * @param env    what process.env holds
  * @param db     a Postgres, if the code needs one
  */
-export function startProgram(files, { env = {}, db } = {}) {
+export function startProgram(files, { env = {}, db, modules = {} } = {}) {
   const logs = []
   const timers = new Set()
   const servers = new Map()
@@ -135,6 +135,7 @@ export function startProgram(files, { env = {}, db } = {}) {
     assert: () => assertLoose,
     'assert/strict': () => assertStrict,
     test: () => { const last = suites.at(-1) ?? (suites.push(createTests()), suites[0]); return last.module },
+    ...modules,
     ...(pg && { pg: () => pg.module, '@electric-sql/pglite': () => createPglite(db) }),
   }
 

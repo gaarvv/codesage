@@ -58,7 +58,7 @@ describe('explainers', () => {
     const visual = pictureOf(level)
     const { cols, rows } = visual.frames.at(-1)
     const only = Object.entries(visual.only ?? {}).map(([c, ids]) => `db.${c}.deleteMany({ _id: { $nin: [${ids}] } });\n`).join('')
-    const { docs, error } = await mongo.run({ code: `${only}${level.example}${visual.check ? `\n;${visual.check}` : ''}` })
+    const { docs, error } = await mongo.run({ level, code: `${only}${level.example}${visual.check ? `\n;${visual.check}` : ''}` })
     expect(error).toBeUndefined()
     const pick = d => JSON.stringify(cols.map(c => d[c] ?? null))
     const sort = list => (/sort/.test(level.example) ? list : [...list].sort())
