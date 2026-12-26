@@ -94,7 +94,7 @@ function Workshop({ build, m }) {
   const progress = useProgress()
   const [start] = useState(() => openBuild(build, projectOf(build.line)))
   const [files, setFiles] = useState(() => (start.practice && readPractice(build.id)) || start.files)
-  const fixed = useMemo(() => Object.keys({ ...build.before, ...build.adds }), [build])
+  const fixed = useMemo(() => Object.keys(build.solution), [build]) // Other files may go.
   const [open, setOpen] = useState(() => Object.keys(build.adds ?? {})[0] ?? Object.keys(start.files)[0])
   const [tab, setTab] = useState('job')
   const [result, setResult] = useState(null)

@@ -79,7 +79,6 @@ describe.each(stops)('$id $name', level => {
 describe.each(builds)('$id $name', build => {
   const engine = engines[build.kind]
   const start = { ...build.before, ...build.adds }
-  for (const gone of build.drops ?? []) delete start[gone]
 
   it('is finished by its solution, with full marks', async () => {
     const result = await engine.grade({ level: build, files: build.solution })
@@ -90,7 +89,8 @@ describe.each(builds)('$id $name', build => {
     expect(result.error || result.tests.some(t => t.group === 'works' && !t.ok)).toBeTruthy()
   })
   it('keeps every file the learner has, and says what to do', () => {
-    expect(Object.keys(build.solution).sort()).toEqual(expect.arrayContaining(Object.keys(start)))
+    // Files that a build tells you to delete are listed in `drops`.
+    expect(Object.keys(start).filter(f => !(f in build.solution))).toEqual(build.drops ?? [])
     expect(build.hints).toHaveLength(3)
     expect(build.steps.length).toBeGreaterThan(1)
     expect(new Set(build.checks.map(c => c.group)).has('works')).toBe(true)

@@ -3,7 +3,6 @@
 /** The files a build begins with: what was there before, plus its own new files. */
 export function setOut(build, before) {
   const files = { ...before }
-  for (const gone of build.drops ?? []) delete files[gone]
   for (const [name, code] of Object.entries(build.adds ?? {})) files[name] ??= code
   return files
 }

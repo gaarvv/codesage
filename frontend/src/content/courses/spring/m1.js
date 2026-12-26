@@ -2,8 +2,8 @@
 // learner's plain classes, so every check can still be a real request.
 import { ask, careful, gives, status, tidy, works } from '../../checks.js'
 import { watch } from '../../film.js'
+import { desk } from './parts.js'
 
-const desk = (...methods) => [{ name: 'Desk.java', code: `@RestController\nclass Desk {\n${methods.map(m => `  ${m}`).join('\n')}\n}\n` }]
 
 const lessons = {
   'spring-values': {
