@@ -19,6 +19,17 @@ const EXPRESS = `const express = require('express')\nconst app = express()\nmodu
 
 export const PROBES = [
   {
+    name: 'what finish knows',
+    code: `${EXPRESS}app.use((req, res, next) => { res.on('finish', () => console.log(req.method, req.originalUrl, req.path, res.statusCode)); next() })
+      const inner = express.Router(); inner.get('/ok', (req, res) => res.status(201).json({})); inner.get('/bad', () => { throw Object.assign(new Error('x'), { status: 418 }) }); app.use('/in', inner)`,
+    requests: [['GET', '/in/ok?a=1'], ['GET', '/nowhere?b=2'], ['GET', '/in/bad'], ['POST', '/in/ok']],
+  },
+  ...[0, 1, 2, true].map(hops => ({
+    name: `trust proxy ${hops}`,
+    code: `${EXPRESS}app.set('trust proxy', ${hops})\napp.get('/', (req, res) => res.json({ ip: req.ip }))`,
+    requests: [['GET', '/', {}], ['GET', '/', { headers: { 'X-Forwarded-For': '1.1.1.1' } }], ['GET', '/', { headers: { 'X-Forwarded-For': '3.3.3.3, 2.2.2.2, 1.1.1.1' }, ip: '127.0.0.9' }]],
+  })),
+  {
     name: 'console',
     code: `
       console.log('a', 1, true, null, undefined, 2n, -0, NaN)

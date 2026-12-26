@@ -140,14 +140,19 @@ export function dispatch(app, { method, url, headers = {}, rawBody, ip = '127.0.
     const timer = setTimeout(() => reject(new Error(`${method} ${url} never got a response. Send one with res.json(), or call next().`)), patience)
     const sent = {}
     const events = new EventEmitter()
+    // `trust proxy` says how many machines in front of us we believe when they name the visitor.
+    const hops = app.get?.('trust proxy')
+    const between = [ip, ...(lower(headers)['x-forwarded-for'] ?? '').split(',').map(a => a.trim()).filter(Boolean).reverse()]
+    const visitor = hops === true ? between.at(-1) : between[Math.min(Number(hops) || 0, between.length - 1)]
     const req = Object.assign(new EventEmitter(), {
-      method, url, path, baseUrl: '', params: {}, headers: lower(headers), originalUrl: url, query: readQuery(search), rawBody, ip, ips: [], protocol: 'http', secure: false, hostname: 'localhost', body: undefined, app,
+      method, url, path, baseUrl: '', params: {}, headers: lower(headers), originalUrl: url, query: readQuery(search), rawBody, ip: visitor, ips: [], protocol: 'http', secure: false, hostname: 'localhost', body: undefined, app,
       get: name => (/^referr?er$/i.test(name) ? req.headers.referrer ?? req.headers.referer : req.headers[name.toLowerCase()]),
       is: type => (rawBody !== undefined && (req.headers['content-type'] ?? '').includes(type) ? type : false),
     })
     req.header = req.get
     const finish = (status, text) => {
       clearTimeout(timer)
+      res.statusCode = status
       res.headersSent = true
       res.writableEnded = true
       const empty = status === 204 || status === 304

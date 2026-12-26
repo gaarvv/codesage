@@ -69,7 +69,7 @@ function helpers(level, main) {
   const request = async (app, ...args) => send(await portOf(app), ...args)
   let app
   const t = {
-    assert, wait, request, logs: said, load, fetch, exits, express: require('express'), signal: name => process.emit(name, name),
+    assert, wait, request, logs: said, load, fetch, exits, env: process.env, express: require('express'), signal: name => process.emit(name, name),
     get exports() { return load(main) },
     http: async (...args) => request(await (app ??= level.open ? level.open(t) : t.exports), ...args),
     sql: async (text, params) => (await database.query(text, params)).rows,

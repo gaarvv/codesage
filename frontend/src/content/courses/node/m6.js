@@ -441,11 +441,15 @@ async function create({ email, password }) {
   }
 }
 
+// For an email that nobody has, we compare with this one. It takes just as long,
+// so the time doesn't tell who has an account either.
+const nobody = passwords.hash('nobody')
+
 /** The account with this email and password, or null. */
 async function check({ email, password }) {
   const { rows } = await db.query('SELECT id, password_hash FROM accounts WHERE email = $1', [email])
-  if (rows.length === 0) return null
-  return await passwords.matches(password, rows[0].password_hash) ? rows[0] : null
+  const fits = await passwords.matches(password, rows[0]?.password_hash ?? await nobody)
+  return fits && rows.length > 0 ? { id: rows[0].id } : null
 }
 
 module.exports = { create, check }

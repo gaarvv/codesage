@@ -7,7 +7,7 @@ import { VISUALS } from '../src/content/visuals.js'
 import * as sql from '../src/engine/sqlEngine.js'
 import * as mongo from '../src/engine/mongoEngine.js'
 
-// Stops whose picture lives in visuals.js. Newer lessons carry their own, which levels.test.js checks.
+// Stops whose picture lives in visuals.js. Newer lessons carry their own, which courses/check.js checks.
 const ALL_LEVELS = (await Promise.all(LINES.map(l => loadCourse(l.id)))).flatMap(c => [...c.values()]).filter(l => VISUALS[l.id])
 
 const plain = v => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)))

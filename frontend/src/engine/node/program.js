@@ -110,7 +110,7 @@ export function startProgram(files, { env = {}, db } = {}) {
 
   // ---- What can be required ----
   const unhandled = []
-  const express = makeExpress(network, (e, text) => { unhandled.push(e); write('error')(text) })
+  const express = makeExpress(network, (e, text) => { unhandled.push(e); queueMicrotask(() => queueMicrotask(() => write('error')(text))) }) // after 'finish', like the real one
   const events = Object.assign(EventEmitter, { default: EventEmitter })
   const tooMuch = (what, name) => { throw new Error(`${what} doesn’t work on CodeSage. ${name}`) }
   const read = (path, encoding) => {
@@ -146,6 +146,7 @@ export function startProgram(files, { env = {}, db } = {}) {
     stdout: { write: text => { write('log')(String(text).replace(/\n$/, '')); return true } }, stderr: { write: text => { write('error')(String(text).replace(/\n$/, '')); return true } },
     exit: (code = process.exitCode ?? 0) => { exits.push(code); throw new Exit(code) },
     on: (name, fn) => { signals.on(name, fn); return process }, once: (name, fn) => { signals.once(name, fn); return process }, off: (name, fn) => { signals.off(name, fn); return process },
+    emit: (name, ...args) => signals.emit(name, ...args),
   }
 
   // ---- Modules ----

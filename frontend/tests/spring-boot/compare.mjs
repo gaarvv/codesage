@@ -55,6 +55,7 @@ const classpath = `${here}target/classes:${readFileSync(`${here}target/classpath
 
 function host() {
   const java = spawn('java', ['-XX:TieredStopAtLevel=1', '-cp', classpath, 'host.Host'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  process.on('exit', () => java.kill()) // The apps in it would keep it running for ever.
   const waiting = []
   const lines = []
   createInterface(java.stdout).on('line', l => { if (l.startsWith('HOST ')) (waiting.shift() ?? (x => lines.push(x)))(l.slice(5)) })

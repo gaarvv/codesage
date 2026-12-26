@@ -73,7 +73,7 @@ function helpers(program, level, project, db) {
   }
   let app
   const t = {
-    assert, wait, request, logs: program.logs, load: program.load, fetch: program.fetch, signal: program.signal, exits: program.exits, express: program.express,
+    assert, wait, request, logs: program.logs, load: program.load, fetch: program.fetch, signal: program.signal, env: program.env, exits: program.exits, express: program.express,
     get exports() { return program.load(project.main) },
     /** One app for the whole check, opened with the first request. */
     http: async (...args) => request(await (app ??= level.open ? level.open(t) : t.exports), ...args),
