@@ -40,7 +40,7 @@ function inOrder(out, doc, spec) {
 }
 
 // ---- Stages ----
-const HOW_MANY = '__how_many'
+const OTHERS = Symbol('default')
 const stages = {
   $project: (docs, e, options) => { const all = docs.collect(); return lazily(() => pipeline.$project(Lazy(all), e, options).collect().map((d, i) => inOrder(d, all[i], e))) },
   $sort: (docs, e, options) => lazily(() => sortDocs(docs.collect(), e, options?.collation)),
@@ -48,16 +48,28 @@ const stages = {
   $skip: (docs, n, options) => (Number.isInteger(n) && n >= 0 ? pipeline.$skip(docs, n, options) : refuse('$skip needs a number that isn’t negative', 5107200)),
   /** Nothing in means nothing out, not a count of 0. */
   $count: (docs, name, options) => lazily(() => pipeline.$count(docs, name, options).collect().filter(d => d[name] > 0)),
-  /** Groups without documents aren't shown. */
+  /** A boundary belongs to the bucket that starts there. Buckets without documents aren't shown. */
   $bucket(docs, e, options) {
-    const all = docs.collect()
-    const output = { ...(e.output ?? { count: { $sum: 1 } }), [HOW_MANY]: { $sum: 1 } }
-    return lazily(() => pipeline.$bucket(Lazy(all), { ...e, output }, options).collect().filter(d => d[HOW_MANY] > 0).map(({ [HOW_MANY]: _, ...d }) => idFirst(d)))
+    pipeline.$bucket(Lazy([]), e, options) // refuses boundaries that make no sense
+    const piles = new Map(e.boundaries.slice(0, -1).map(b => [b, []])).set(OTHERS, [])
+    for (const doc of docs.collect()) {
+      const value = evalExpr(doc, e.groupBy, options)
+      const next = e.boundaries.findIndex(b => compareValues(value, b) < 0)
+      if (next < 1 && !('default' in e)) refuse('$switch could not find a matching branch for an input, and no default was specified. Add a default to $bucket for values outside of the boundaries', 40066)
+      piles.get(next < 1 ? OTHERS : e.boundaries[next - 1]).push(doc)
+    }
+    const output = e.output ?? { count: { $sum: 1 } }
+    const buckets = [...piles].filter(([, pile]) => pile.length).map(([start, pile]) => ({ ...stages.$group(Lazy(pile), { _id: null, ...output }, options).collect()[0], _id: start === OTHERS ? e.default : start }))
+    return Lazy(buckets.map(idFirst).sort((a, b) => compareValues(a._id, b._id)))
   },
   $group(docs, e, options) {
     if (!('_id' in e)) refuse('a group specification must include an _id', 15955)
     for (const [f, v] of Object.entries(e)) if (f !== '_id' && !(isDoc(v) && Object.keys(v)[0]?.startsWith('$'))) refuse(`The field '${f}' must be an accumulator object, like { $sum: 1 }`, 40234)
     return pipeline.$group(docs, e, options).map(idFirst)
+  },
+  $facet(docs, e, options) {
+    for (const [name, steps] of Object.entries(e)) if (!Array.isArray(steps)) refuse(`arguments to $facet must be arrays, ${name} is type ${bsonType(steps)}`, 40169)
+    return pipeline.$facet(docs, e, options)
   },
   $lookup(docs, e, options) {
     for (const k of Object.keys(e)) if (!['from', 'as', 'localField', 'foreignField', 'let', 'pipeline'].includes(k)) refuse(`unknown argument to $lookup: ${k}`, 9)
@@ -140,10 +152,10 @@ const optionsFor = (resolve, more) => ({ context, collectionResolver: resolve, j
 
 /** Mingo's words, in those of MongoDB. */
 const TRANSLATIONS = [
+  [/\$concat expression must resolve/, () => '$concat only supports strings. Turn a number into text with $toString'],
   [/unregistered pipeline operator (\S+?)\.$/, (_, op) => `Unrecognized pipeline stage name: '${op}'`],
   [/unknown query operator (\S+)/, (_, op) => `unknown operator: ${op}`],
   [/accumulator '(\S+)' is not registered/, (_, op) => `Unrecognized expression '${op}'`],
-  [/\$bucket require a default/, () => '$switch could not find a matching branch for an input, and no default was specified. Add a default to $bucket for values outside of the boundaries'],
   [/aggregation stage must have single operator, got (.*)\.$/, (_, ops) => `A pipeline stage specification object must contain exactly one field, but this one has ${ops.replaceAll(',', ', ')}`],
 ]
 function speaking(work) {
