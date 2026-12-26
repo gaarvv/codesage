@@ -3,15 +3,15 @@
 //
 //   npm run check:exports                 every course
 //   npm run check:exports -- spring       one course (Spring needs Java 21 and Maven)
+//   npm run check:exports -- node         Node.js needs Postgres' own programs
 //   npm run check:exports -- spring-m8    one module
-import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { LINES } from '../../src/content/lines.js'
 import { loadCourse } from '../../src/content/load.js'
 import { takeHome } from '../../src/export/index.js'
-import { TOOLS } from './tools.mjs'
+import { run, stopTools, TOOLS } from './tools.mjs'
 
 const only = process.argv.slice(2)
 const root = mkdtempSync(join(tmpdir(), 'codesage-exports-'))
@@ -30,24 +30,20 @@ for (const line of LINES) {
   }
 }
 
-const run = (command, folder) => new Promise(done => {
-  const child = spawn('sh', ['-c', command], { cwd: folder, env: { ...process.env, CI: '1' } })
-  let said = ''
-  child.stdout.on('data', d => { said += d })
-  child.stderr.on('data', d => { said += d })
-  child.on('close', code => done({ ok: code === 0, said }))
-})
-
 let bad = 0
 await Promise.all(Array.from({ length: 3 }, async () => {
   while (jobs.length) {
     const { id, folder, tools } = jobs.shift()
     const { ok, said } = await run(tools.test, folder)
     const count = tools.count(said)
-    if (ok && count) console.log(`✓ ${id}: ${count}`)
+    let live = ''
+    if (ok && count && tools.live) try { live = `, ${await tools.live(folder, id, 45000 + Math.floor(Math.random() * 5000))}` } catch (e) { live = null; bad++; console.log(`✗ ${id}: ${e.message}`) }
+    if (live === null) continue
+    if (ok && count) console.log(`✓ ${id}: ${count}${live}`)
     else { bad++; console.log(`✗ ${id}\n${said.split('\n').filter(l => !/^\s+at |Picked up/.test(l)).slice(-45).join('\n')}`) }
   }
 }))
+stopTools()
 if (process.env.KEEP) console.log(`The projects are in ${root}`)
 else rmSync(root, { recursive: true, force: true })
 process.exit(bad ? 1 : 0)

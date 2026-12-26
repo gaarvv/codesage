@@ -7,13 +7,14 @@
 // 1. The checks of every stop, build and test task must pass with real Node, Express and Postgres.
 // 2. For the programs in probes.mjs, both must print and answer the same.
 import { fork, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
-import { availableParallelism, tmpdir } from 'node:os'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { joinCourse } from '../../src/content/course.js'
 import { node } from '../../src/content/courses/node/index.js'
 import * as engine from '../../src/engine/nodeEngine.js'
+import { startPostgres } from '../postgres.mjs'
 import { PROBES, probe } from './probes.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -21,21 +22,6 @@ const only = process.argv.slice(2)
 const wanted = x => !only.length || only.some(o => x.id === o || x.module === o)
 
 if (!existsSync(join(here, 'node_modules/express'))) spawnSync('npm', ['install', '--no-package-lock', '--no-audit', '--no-fund'], { cwd: here, stdio: 'inherit' })
-
-// ---- A Postgres of our own, in a temporary folder ----
-function startPostgres() {
-  const versions = existsSync('/usr/lib/postgresql') ? readdirSync('/usr/lib/postgresql').sort((a, b) => b - a) : []
-  const bin = versions.length ? `/usr/lib/postgresql/${versions[0]}/bin/` : ''
-  const data = mkdtempSync(join(tmpdir(), 'codesage-pg-'))
-  const port = 5500 + Math.floor(Math.random() * 400)
-  // Postgres refuses to run as root, so then it runs as the user that came with it.
-  const root = process.getuid?.() === 0
-  const as = (...command) => { const r = root ? spawnSync('su', ['postgres', '-s', '/bin/sh', '-c', command.map(c => `'${c}'`).join(' ')], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }) : spawnSync(command[0], command.slice(1), { encoding: 'utf8' }); if (r.status !== 0) throw new Error(`${command.join(' ')}\n${r.stdout}${r.stderr}`) }
-  if (root) spawnSync('chown', ['postgres', data])
-  as(`${bin}initdb`, '-D', `${data}/db`, '-U', 'postgres', '-A', 'trust', '--no-sync')
-  as(`${bin}pg_ctl`, '-D', `${data}/db`, '-o', `-p ${port} -k ${data} -c fsync=off`, '-l', `${data}/log`, '-w', 'start')
-  return { url: name => `postgres://postgres@127.0.0.1:${port}/${name}`, stop() { as(`${bin}pg_ctl`, '-D', `${data}/db`, '-m', 'immediate', 'stop'); rmSync(data, { recursive: true, force: true }) } }
-}
 
 // ---- What to check ----
 const programs = []

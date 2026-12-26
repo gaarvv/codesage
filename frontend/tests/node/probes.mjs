@@ -106,7 +106,7 @@ export const PROBES = [
       sleep(10, 'value').then(v => console.log(v))
       const c = new AbortController(); setTimeout(() => c.abort(), 5)
       fetch('http://localhost:1/').catch(e => console.log(e.name, e.message))
-      const s = AbortSignal.timeout(5); s.addEventListener('abort', () => console.log(s.reason.name, c.signal.aborted))
+      const s = AbortSignal.timeout(45); s.addEventListener('abort', () => console.log(s.reason.name, c.signal.aborted))
       setTimeout(() => { c.signal.throwIfAborted }, 1); setImmediate(() => console.log('immediate'))`,
   },
   {

@@ -7,7 +7,7 @@ export function readme({ project, stage, site, run, settings = [], test, api = [
     `# ${project.name}`,
     project.about,
     '## Run it', ...run,
-    ...(settings.length ? ['These settings come from environment variables:', `| Name | If it isn’t set |\n| --- | --- |\n${settings.map(([name, otherwise]) => `| \`${name}\` | ${otherwise ? `\`${otherwise}\`` : 'the app doesn’t start'} |`).join('\n')}`] : []),
+    ...(settings.length ? ['These settings come from environment variables:', `| Name | If it isn’t set |\n| --- | --- |\n${settings.map(([name, otherwise]) => `| \`${name}\` | ${otherwise?.text ?? (otherwise ? `\`${otherwise}\`` : 'the app doesn’t start')} |`).join('\n')}`] : []),
     '## Test it', code(test),
     ...(api.length ? ['## What it answers', `| Method | Address |\n| --- | --- |\n${api.map(r => `| ${r.verb} | \`${r.path}\` |`).join('\n')}`] : []),
     ...more,
