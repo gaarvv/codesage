@@ -48,7 +48,10 @@ describe('explainers', () => {
     const { table, error } = await sql.run({ setup, code: `${level.example.trim().replace(/;?$/, ';')} ${check}` })
     expect(error).toBeUndefined()
     const rows = plain(table.rows)
-    const sort = list => (/ORDER BY/.test(level.example) && !/OVER/.test(level.example) ? list : [...list].map(r => JSON.stringify(r)).sort())
+    // An ORDER BY inside brackets sorts a window or a list, not the result.
+    let outside = level.example
+    while (/\([^()]*\)/.test(outside)) outside = outside.replace(/\([^()]*\)/g, '')
+    const sort = list => (/ORDER BY/.test(outside) ? list : [...list].map(r => JSON.stringify(r)).sort())
     expect(sort(plain(shown(visual)))).toEqual(sort(rows))
   })
   it.each(tables.filter(l => l.kind === 'mongo').map(l => [l.id, l]))('%s ends with what MongoDB returns', async (id, level) => {
