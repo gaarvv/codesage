@@ -67,7 +67,7 @@ describe.each(stops)('$id $name', level => {
     })
   }
 
-  if (level.kind !== 'node') {
+  if (!/^node-\d+$/.test(level.id)) { // the first ten show parts of a program
     it('has an example that runs', async () => {
       if (level.id === 'pg-3' || level.exampleOnly) return // uses something that only exists in the example
       const result = await engine.run({ code: level.example, setup: level.setup, level: { given: level.exampleGiven } })

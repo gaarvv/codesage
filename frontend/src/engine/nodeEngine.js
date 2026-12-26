@@ -92,8 +92,8 @@ export const warm = async () => true
 export const ready = async ({ level, code }) => { if (usesDatabase(level) || /require\(['"]pg['"]\)/.test(code ?? '')) await openDatabase(); return true }
 
 /** Sandbox. With `pg`, the whole railway is in the database. */
-export async function run({ code }) {
-  const project = projectOf(null, code)
+export async function run({ code, level }) {
+  const project = projectOf(level, code)
   let program
   try {
     let db
