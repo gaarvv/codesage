@@ -39,10 +39,10 @@
 .note { padding: 13px 18px 10px; border-radius: 14px; background: var(--code-lit); }
 .confirm { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 16px 18px; border-radius: 16px; background: var(--panel); }
 .confirm p { flex: 1 0 100%; }
-.build .bench, .build .bench[data-result] { grid-template-rows: auto minmax(260px, 1.1fr) minmax(0, 1fr); }
+.build .bench, .build .bench[data-result] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(260px, 1.1fr) minmax(0, 1fr); }
 .build .rails { height: 104px; }
 .files { background: var(--sign); padding: 10px 14px 0; }
-.files-list { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.files-list { position: relative; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
 .files-tab { flex: none; display: flex; align-items: center; border-radius: 12px 12px 0 0; color: #d5e2dc; }
 .files-tab button { min-height: 44px; padding: 6px 14px 3px; font: 600 0.92rem var(--mono); }
 .files-tab[data-on] { background: var(--panel); color: var(--ink); }

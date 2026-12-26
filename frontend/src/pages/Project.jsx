@@ -1,7 +1,7 @@
 import { use, useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Bullet, Meter } from '../components/Bits.jsx'
-import { CodeBlock } from '../components/Code.jsx'
+import { CodeBlock, languageOf } from '../components/Code.jsx'
 import Publish from '../components/Publish.jsx'
 import { lineOf } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
@@ -23,7 +23,7 @@ function Files({ files, kind }) {
   return (
     <section className="proj-files" aria-label="Files">
       <ul>{names.map(name => <li key={name}><button aria-current={name === shown ? 'true' : undefined} onClick={() => setOpen(name)}>{name}</button></li>)}</ul>
-      <div className="file"><h2>{shown}</h2><CodeBlock kind={kind}>{files[shown] || ' '}</CodeBlock></div>
+      <div className="file"><h2>{shown}</h2><CodeBlock kind={languageOf(shown, kind)}>{files[shown] || ' '}</CodeBlock></div>
     </section>
   )
 }

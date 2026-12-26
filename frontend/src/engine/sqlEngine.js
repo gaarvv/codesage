@@ -18,7 +18,7 @@ export const warm = () => open().then(() => true)
 async function reset(db, setup = '', railway = true) {
   // A learner's script may end mid-transaction; clear that before rebuilding.
   await db.exec('rollback').catch(() => {})
-  await db.exec(`reset all; drop schema if exists public cascade; create schema public; ${railway ? seedSql() : ''} ${setup}`)
+  await db.exec(`reset all; set timezone = 'UTC'; drop schema if exists public cascade; create schema public; ${railway ? seedSql() : ''} ${setup}`)
 }
 
 async function execute(db, sql) {
@@ -125,12 +125,12 @@ class FileProblem extends Error {
 async function judge(level, code, files, beat) {
   const db = await open()
   const mine = files ?? {}
-  /** The files that make up the database, in the order they're needed. */
-  const parts = (level.order ?? []).filter(name => name in mine)
+  /** The files that make up the database, in the order of their number. The others are run one by one. */
+  const parts = Object.keys(mine).filter(name => name.startsWith('db/')).sort()
   let problem = null
   let shown = null
-  const start = async () => {
-    await reset(db, level.setup, level.railway)
+  const start = async (before = '') => {
+    await reset(db, `${level.setup ?? ''} ${before}`, level.railway)
     problem = null
     if (!files) { shown = (await execute(db, code)).table; return }
     for (const name of parts) {
@@ -143,7 +143,8 @@ async function judge(level, code, files, beat) {
   }
   const outputs = {}
   for (const name of Object.keys(mine).filter(n => !parts.includes(n) && /\.sql$/.test(n) && !isEmpty(mine[n]))) {
-    try { await db.exec('begin'); outputs[name] = printable((await execute(db, mine[name])).table) } catch { /* The checks say what's wrong. */ }
+    await db.exec('begin')
+    try { outputs[name] = { table: printable((await execute(db, mine[name])).table) } } catch (e) { outputs[name] = { error: { message: new FileProblem(name, mine[name], e).message, hint: null } } }
     await db.exec('rollback').catch(() => {})
   }
 
@@ -153,6 +154,8 @@ async function judge(level, code, files, beat) {
     const tables = []
     const t = {
       assert, files: mine, code,
+      /** What the learner's own code returned. */
+      get returned() { return objects(shown) },
       table: async sql => (await execute(db, sql)).table,
       sql: async sql => objects((await execute(db, sql)).table),
       /** Runs one of the learner's files, and gives back what its last query returned. */
@@ -163,15 +166,21 @@ async function judge(level, code, files, beat) {
       /** Postgres has to refuse this. Gives back its error. */
       refuses: async (sql, message) => {
         await db.exec('begin')
-        try { await db.exec(sql) } catch (e) { await db.exec('rollback'); return e }
+        try { await db.exec(sql) } catch (e) {
+          await db.exec('rollback')
+          if (/^42/.test(e.code)) throw e // A missing table or a typo isn't a rule.
+          return e
+        }
         await db.exec('rollback')
         throw new Error(message)
       },
+      /** How Postgres would find the answer. */
+      plan: async sql => (await execute(db, `EXPLAIN ${sql}`)).table.rows.flat().join('\n'),
       /** Tables to show next to a check that failed. */
       show: (caption, table) => { tables.push({ caption, table: printable(table) }) },
     }
     try {
-      await start()
+      await start(test.before)
       await test.run(t)
       tests.push({ name, group, ok: true })
     } catch (e) {

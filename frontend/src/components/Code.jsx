@@ -71,6 +71,10 @@ export function Editor({ kind, schema, value, onChange, onRun, label }) {
   )
 }
 
+const ENDINGS = { sql: 'sql', java: 'spring', js: 'node', json: 'node' }
+/** The language of a file. A Node.js project has SQL in it too. */
+export const languageOf = (file, kind) => ENDINGS[file?.split('.').at(-1)] ?? kind
+
 const PARSERS = { sql: railwaySql.language.parser, spring: javaLanguage.parser }
 
 /** Coloured code that can't be edited, without the weight of an editor. `lit` lists line numbers to light up. */

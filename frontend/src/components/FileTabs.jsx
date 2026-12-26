@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Cross } from './Icons.jsx'
 
 /** The project's files, as tabs above the editor. */
@@ -6,6 +6,13 @@ export default function FileTabs({ files, open, onOpen, onAdd, onRemove, fixed, 
   const [name, setName] = useState(null)
   const wanted = (name ?? '').trim().replace(new RegExp(`(\\${ending})?$`), ending)
   const wrong = name !== null && (!/^[A-Za-z][\w-]*(\/[A-Za-z][\w-]*)*\.\w+$/.test(wanted) ? 'Use letters and numbers only.' : files.includes(wanted) ? 'You already have that file.' : null)
+  const list = useRef(null)
+  useEffect(() => { // Brings the open tab into view, without moving the page.
+    const tab = list.current?.querySelector('[data-on]')
+    if (!tab) return
+    const { scrollLeft: from, clientWidth: width } = list.current
+    if (tab.offsetLeft < from || tab.offsetLeft + tab.offsetWidth > from + width) list.current.scrollTo({ left: tab.offsetLeft - 40 })
+  }, [open])
   const add = e => {
     e.preventDefault()
     if (wrong) return
@@ -14,7 +21,7 @@ export default function FileTabs({ files, open, onOpen, onAdd, onRemove, fixed, 
   }
   return (
     <div className="files">
-      <div className="files-list" role="tablist" aria-label="Your files">
+      <div className="files-list" ref={list} role="tablist" aria-label="Your files">
         {files.map(f => (
           <span key={f} className="files-tab" data-on={f === open || undefined} data-marked={f === marked || undefined}>
             <button role="tab" aria-selected={f === open} onClick={() => onOpen(f)}>{f}</button>

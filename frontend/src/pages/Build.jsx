@@ -2,18 +2,19 @@ import { use, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bullet, Rich } from '../components/Bits.jsx'
 import Celebrate from '../components/Celebrate.jsx'
-import { CodeBlock, Editor } from '../components/Code.jsx'
+import { CodeBlock, Editor, languageOf } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
 import FileTabs from '../components/FileTabs.jsx'
 import { Strip } from '../components/Lesson.jsx'
-import { Checks, Logs, Problem } from '../components/Output.jsx'
+import { Checks, DataTable, Logs, Problem } from '../components/Output.jsx'
 import Owl from '../components/Owl.jsx'
 import Rails from '../components/Rails.jsx'
 import { AskSage } from '../components/Sage.jsx'
 import Tabs from '../components/Tabs.jsx'
 import { after, lineOf, moduleById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
+import { TABLES } from '../content/railway.js'
 import { useGrader, waiting } from '../engine/useGrader.js'
 import { openBuild, setOut, SHOWN_LIMIT } from '../game/project.js'
 import { GROUPS, scoreBuild } from '../game/scores.js'
@@ -51,6 +52,17 @@ function Report({ result, limited }) {
   )
 }
 
+/** What the open file gave back, if it's a query. */
+const Returned = ({ file, outputs }) => outputs?.[file] !== undefined && (
+  <section>
+    <h3>What {file} returns</h3>
+    {outputs[file].error ? <Problem error={outputs[file].error} /> : outputs[file].table ? <DataTable table={outputs[file].table} caption={file} /> : <p className="quiet">It ran, but gave nothing back. That’s fine for a file that only changes data.</p>}
+  </section>
+)
+
+/** The columns of the railway, for suggestions while typing SQL. */
+const SCHEMA = Object.fromEntries(Object.entries(TABLES).map(([name, t]) => [name, t.columns.map(c => c[0])]))
+
 const PRACTICE = {
   later: 'Your project has already moved on from this build, so this is a practice copy. Your score counts, and your project stays as it is.',
   gap: 'You haven’t done the builds before this one yet, so this is a practice copy that starts from Sage’s files. Do the builds in order to grow your own project.',
@@ -85,7 +97,7 @@ function Help({ build, code, file, problem, shown, onShow, onRestart }) {
 const Answer = ({ build }) => (
   <>
     <p className="quiet">This is one good way to do it. If yours works and reads well, there’s no need to change it.</p>
-    {Object.entries(build.solution).filter(([name, code]) => build.before[name] !== code).map(([name, code]) => <section key={name} className="file"><h2>{name}</h2><CodeBlock kind={build.kind}>{code}</CodeBlock></section>)}
+    {Object.entries(build.solution).filter(([name, code]) => build.before[name] !== code).map(([name, code]) => <section key={name} className="file"><h2>{name}</h2><CodeBlock kind={languageOf(name, build.kind)}>{code}</CodeBlock></section>)}
   </>
 )
 
@@ -114,6 +126,9 @@ function Workshop({ build, m }) {
     if (!start.practice) saveFiles(build.line, now, build.number)
     else try { sessionStorage.setItem(DRAFT(build.id), JSON.stringify(now)) } catch { /* A full disk only costs the practice copy. */ }
   }
+  // The files this build is about come first. A late build has a dozen others.
+  const order = useMemo(() => { const now = Object.keys(build.solution).filter(f => build.solution[f] !== build.before[f]); return f => (now.includes(f) ? 0 : f in build.solution ? 2 : 1) }, [build])
+  const names = Object.keys(files).sort((a, b) => order(a) - order(b))
   const add = name => { keep({ ...files, [name]: '' }); setOpen(name) }
   const remove = name => {
     const { [name]: _, ...rest } = files
@@ -190,9 +205,9 @@ function Workshop({ build, m }) {
       </article>
 
       <div className="bench" ref={bench} data-result={result ? (passed ? 'go' : 'stop') : undefined}>
-        <FileTabs files={Object.keys(files)} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]} />
+        <FileTabs files={names} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]} />
         <section className="bench-code" aria-label={open}>
-          <Editor key={open} kind={build.kind} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} label={`${open}. Press Escape then Tab to leave the editor.`} />
+          <Editor key={open} kind={languageOf(open, build.kind)} schema={SCHEMA} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} label={`${open}. Press Escape then Tab to leave the editor.`} />
           <div className="bench-bar">
             <button className="btn btn-main btn-big" onClick={run} disabled={busy}>{busy ? 'Checking…' : 'Check my build'}</button>
             {reward && !party && next && <Link className="btn btn-line" to={next.to}>Take the module test</Link>}
@@ -203,7 +218,7 @@ function Workshop({ build, m }) {
           <div className="sage-line" role="status"><Owl size={58} mood={says.mood} /><p className="bubble">{says.text}</p></div>
           {result && !busy && !result.failure && (
             <div className="details">
-              {result.error ? <Problem error={result.error} /> : <Report result={result} limited={shown} />}
+              {result.error ? <Problem error={result.error} /> : <><Returned file={open} outputs={result.outputs} /><Report result={result} limited={shown} /></>}
               <Logs logs={result.logs} />
             </div>
           )}
