@@ -84,6 +84,23 @@ Without these steps the game works, but the sign-in button stays hidden.
 3. On the **Audience** page, press **Publish app**, so anyone can sign in
 4. Put the client ID in `frontend/src/config.js` and deploy. It isn't a secret. The client *secret* isn't used, so don't copy it anywhere
 
+### Upload to GitHub
+
+Without these steps learners can download their project as a ZIP, but the upload button stays hidden.
+
+1. Open [Register new GitHub App](https://github.com/settings/apps/new). Give it a name and your site's address as **Homepage URL**
+2. **Callback URL:** `https://your-site/api/github`. Leave **Expire user authorization tokens** on, and turn on **Request user authorization (OAuth) during installation**
+3. Under **Webhook**, turn off **Active**
+4. **Repository permissions:** set **Administration** and **Contents** to **Read and write**. Administration is what lets it create a repository. Nothing else is needed
+5. **Where can this GitHub App be installed?** Choose **Any account**, then create it
+6. On the app's page, copy the **Client ID**, and press **Generate a new client secret**
+7. In Vercel, open **Settings → Environment Variables** and add `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`. The secret belongs only there, never in the code
+8. Put the app's name, as in `github.com/apps/NAME`, in `GITHUB_APP` in `frontend/src/config.js`, and deploy
+
+Changing the secret later disconnects everyone. They only have to connect again.
+
+### What accounts cost
+
 Neon's free plan gives 100 compute-hours a month. The database sleeps after five quiet minutes and uses the least when awake, which comes to about 400 hours of someone playing while signed in. After that it stops until the next month. The game carries on in the browser and saves when the database is back.
 
 ---
@@ -136,4 +153,5 @@ Frontend runs at http://localhost:5173
 | "No text found" on PDF | PDF is image-based (scanned). Use a text-based PDF |
 | Google says "origin isn't allowed" | Add the exact address, with `https://` and no slash at the end, to the client's JavaScript origins. It can take a few minutes |
 | Signing in fails with "on our side" | Check that `DATABASE_URL` is set in Vercel, then deploy again so the tables are created |
+| GitHub answers "redirect_uri is not associated" | The app's callback URL must be your site's address followed by `/api/github` |
 | Render service sleeping | Free tier sleeps after 15 min — first request is slow |

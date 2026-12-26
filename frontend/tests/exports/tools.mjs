@@ -7,7 +7,7 @@ import { startPostgres } from '../postgres.mjs'
 
 let postgres
 let mongo
-export const stopTools = () => { postgres?.stop(); mongo?.stop() }
+export const stopTools = async () => { postgres?.stop(); await (await mongo)?.stop() }
 // The projects would download a MongoDB. Here they take the one that's installed.
 if (process.env.MONGOD) Object.assign(process.env, { MONGOMS_SYSTEM_BINARY: process.env.MONGOD, MONGOMS_SYSTEM_BINARY_VERSION_CHECK: 'false' })
 
@@ -56,8 +56,8 @@ async function runOffice(folder, id) {
 async function runApp(folder, id) {
   const demo = await run('npm run -s demo', folder)
   must(demo.ok && demo.said.includes('Dev Malhotra'), `npm run demo: ${demo.said}`)
-  mongo ??= await startMongo()
-  const env = { MONGODB_URL: mongo.url(id) }
+  mongo ??= startMongo() // The promise, so projects that run at the same time share one.
+  const env = { MONGODB_URL: (await mongo).url(id) }
   const first = await run('npm run -s fill', folder, env)
   must(first.ok && /is in/.test(first.said), `npm run fill: ${first.said}`)
   const second = await run('npm run -s fill', folder, env)

@@ -44,7 +44,7 @@ await Promise.all(Array.from({ length: 3 }, async () => {
     else { bad++; console.log(`✗ ${id}\n${said.split('\n').filter(l => !/^\s+at |Picked up/.test(l)).slice(-45).join('\n')}`) }
   }
 }))
-stopTools()
+await stopTools()
 if (process.env.KEEP) console.log(`The projects are in ${root}`)
 else rmSync(root, { recursive: true, force: true })
 process.exit(bad ? 1 : 0)

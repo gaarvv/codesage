@@ -27,6 +27,8 @@ const report = (what, ok, detail) => { total++; if (!ok) { bad++; console.log(`â
 const text = v => JSON.stringify(plain(v))
 /** Without a sort, any order is right. */
 const loose = v => (Array.isArray(v) ? JSON.stringify(v.map(text).sort()) : text(v))
+/** An upsert takes fields from its filter. In which order depends on when the real server was started. */
+const byName = v => (Array.isArray(v) ? v.map(byName) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, byName(x)])) : v)
 
 const real = await openReal()
 try {
@@ -91,7 +93,8 @@ try {
         if (item.verify) theirs = await real.run(item.verify)
       } catch (e) { report(item.id, false, `real MongoDB refused it: ${e.message}`); continue }
       const mine = (await grade({ level: change ? { ...item, data: { ...(typeof item.data === 'function' ? item.data() : item.data), ...change }, also: undefined } : item, code: item.solution })).docs
-      const as = item.ordered ? text : loose
+      const inOrder = item.ordered ? text : loose
+      const as = /upsert/.test(item.solution) ? v => inOrder(byName(plain(v))) : inOrder
       report(`${item.id}${change ? ' (other data)' : ''}`, as(mine) === as(theirs), `real: ${text(theirs)}\n    ours: ${text(mine)}`)
     }
     if (item.example && !item.exampleOnly) {

@@ -2,23 +2,42 @@
 
 # CodeSage
 
-A game that teaches backend development. You run a railway, and the trains only move when your SQL, Postgres, MongoDB, Node.js and Spring Boot code works.
+Learn backend development by building it. You run a railway, and the trains only move when your SQL, Postgres, MongoDB, Node.js and Spring Boot code works. Each course ends with a project of your own that you can put on GitHub.
 
 **Play it:** https://codesage-gaarvv.vercel.app
 
-![The map: one line winding through its own country, where each stop is a level](docs/map.png)
+![A course: its modules on the left, your score and your project on the right](docs/map.png)
 
 ## What's in it
 
-- **49 levels on five lines.** SQL, Postgres, MongoDB, Node.js and Spring Boot. Each line crosses its own country. Early levels give you tiles to put in order, later ones ask you to type, and each line ends with a harder "terminus" job.
-- **See it, then do it.** Every level starts with a short explainer you click through. It plays an example one line at a time and shows what each line does to the data or the request.
-- **Feedback on every run.** Your result is shown next to the expected one, with a sentence on what differs. Any correct solution passes, not only ours.
-- **Help when you're stuck.** Three written hints per level, the full answer, and Sage, an AI tutor that gives a nudge based on your code.
-- **A train of your own.** Stars and daily jobs earn coins. Spend them in the depot on engines, paint and spare tickets, which save your streak if you miss a day. Every eight stops add a carriage.
-- **An arcade.** Switchyard (send each request down the right track), Signal Rush (a 60-second quiz), Loop Line (predict what Node prints) and Coupling Yard (put broken code back together).
-- **A sandbox** for every engine, and a **logbook** with ranks, streaks and stamps.
+Five courses, 31 modules and 159 lessons:
 
-![A level: the explainer on the left, the code, the train and the checks on the right](docs/level.png)
+| Course | Modules | What you build |
+|---|---|---|
+| SQL | 4 | A set of reports for the railway's managers |
+| Postgres | 5 | The database behind a ticket office: tables, rules, functions, migrations |
+| MongoDB | 6 | The data layer of a passenger app |
+| Node.js | 8 | A ticket shop's API with Express and Postgres: accounts, bookings, tests |
+| Spring Boot | 8 | The same kind of API, in Java |
+
+Every module has three parts:
+
+1. **Lessons.** Short ones, with one idea each. A lesson starts with an explainer you click through, which shows what each line does to the data or the request. Then you write the code. You see your result next to the expected one, with a sentence on what differs, and any correct solution passes, not only ours.
+2. **A build.** You add a real feature to your own project, using what the lessons taught. It's judged out of 100: 60 for whether it works, 25 for how it handles bad input and 15 for how it's organised. You see every check and why it failed.
+3. **A test.** Five questions and two pieces of code, without hints. 70 of 100 points open the next module. You can take it again as often as you like, and get questions you haven't seen.
+
+The score of a course is half builds, half tests.
+
+**Your project is real.** Download it as a ZIP, or send it to a GitHub repository. It comes with a README, tests, and everything needed to run it on your own computer, with nothing of CodeSage inside.
+
+There's also:
+
+- **Help when you're stuck.** Three written hints per lesson, the full answer, and Sage, an AI tutor that gives a nudge based on your code.
+- **A train of your own.** Stars and daily jobs earn coins for engines, paint and spare tickets, which save your streak if you miss a day.
+- **An arcade.** Switchyard (send each request down the right track), Signal Rush (a 60-second quiz), Loop Line (predict what Node prints) and Coupling Yard (put broken code back together).
+- **A sandbox** for every engine, and a **logbook** with scores, ranks, streaks and stamps.
+
+![A build: the job on the left, the project's files and the checks on the right](docs/build.png)
 
 ## How it works
 
@@ -27,23 +46,29 @@ Learner code runs in the browser, inside Web Workers, so an endless loop can be 
 | Line | Engine |
 |---|---|
 | SQL, Postgres | [PGlite](https://pglite.dev): real Postgres compiled to WebAssembly (about 5 MB on the first visit) |
-| MongoDB | [mingo](https://github.com/kofrasa/mingo), which implements Mongo's query language in memory. It isn't a MongoDB server, so indexes and transactions aren't available |
-| Node.js | A small CommonJS loader with compact versions of `express` and `events`. There are no files or network ports |
-| Spring Boot | A small Java interpreter and a stand-in for the parts of Spring the levels teach. See below |
+| MongoDB | A small store with rules, unique indexes and query plans, on top of [mingo](https://github.com/kofrasa/mingo), which implements Mongo's query language. There are no transactions |
+| Node.js | A small CommonJS loader with compact versions of `express`, `pg` and the parts of Node's own library that the lessons teach. The database behind `pg` is PGlite. There are no files or network ports |
+| Spring Boot | A small Java interpreter and a stand-in for the parts of Spring the lessons teach. See below |
 
-To grade a level, the engine runs your code and the level's model solution on identical fresh data and compares the two. Node and Spring levels run a list of checks instead.
+To grade a lesson, the engine runs your code and the lesson's own solution on identical fresh data and compares the two, or runs a list of checks. Builds and tests always run checks.
 
-### Spring Boot without a JVM
+### Kept honest by the real thing
 
-Java and Spring don't run in a browser, so `frontend/src/engine/java` parses and runs a subset of Java, and `frontend/src/engine/spring` does the work Spring would do: creating beans, injecting them, matching routes, reading JSON, validating it, saving entities and rolling back transactions.
+Most of these engines are imitations, and an imitation that's wrong teaches something wrong. So each one is compared with what it stands for:
 
-To keep it honest, `npm run check:spring` starts a real Spring Boot app, sends the same requests to both, and compares every status and body. It covers all ten levels, their examples and a set of extra programs.
+| Command | What it does |
+|---|---|
+| `npm run check:sql` | Runs every SQL and Postgres solution in a real Postgres server |
+| `npm run check:mongo` | Runs every MongoDB solution, and 292 tricky pieces of code, in a real MongoDB with the real shell and driver |
+| `npm run check:node` | Runs every Node.js solution with real Node, Express and Postgres |
+| `npm run check:spring` | Starts real Spring Boot apps, sends the same requests to both, and compares every status and body |
+| `npm run check:exports` | Takes every project home after each module, installs it and runs its tests, as a learner would |
 
-It isn't a Java compiler, and three differences are worth knowing:
+The Spring engine isn't a Java compiler, and three differences are worth knowing:
 
 - Wrong types and unhandled checked exceptions aren't reported up front. A wrong type shows up when that line runs.
 - `HashMap` and `HashSet` keep the order you added things in. Real Java doesn't promise any order.
-- Classes the levels don't use are mostly missing. You get a message saying so, not a wrong answer.
+- Classes the lessons don't use are mostly missing. You get a message saying so, not a wrong answer.
 
 ### Accounts
 
@@ -55,21 +80,26 @@ Signing in is optional. It keeps progress in Postgres, so it follows you to othe
 
 The API is a handful of plain functions in `frontend/server/api.js` that take a web `Request` and return a `Response`. The tests run it on a real Postgres with several simulated browsers. The [design notes](docs/superpowers/specs/2026-12-26-google-sign-in-design.md) explain the choices.
 
+### Putting a project on GitHub
+
+`frontend/src/export` adds a README, tests and the build files to a learner's code. For the upload, the learner connects a GitHub App, which only reaches the repositories they allow. `frontend/server/github.js` keeps GitHub's key in an encrypted cookie that scripts can't read, for eight hours at most. It's never stored. An upload is one normal commit on top of what's there, and files that the learner added on GitHub stay.
+
 ### Where things are
 
 ```
-frontend/src/content/     Levels, explainers, countries, quiz questions, puzzles and depot prices
+frontend/src/content/     Courses, explainers, countries, quiz questions, puzzles and depot prices
 frontend/src/engine/      Runs and grades learner code
-frontend/src/game/        XP, coins, ranks, streaks, daily jobs, saved progress, accounts, sound
+frontend/src/export/      Turns a learner's files into a project that runs anywhere
+frontend/src/game/        Scores, XP, coins, ranks, streaks, daily jobs, saved progress, accounts, sound
 frontend/src/components/  Scenery, trains, the explainer player, the editor
 frontend/src/pages/       One file per screen
-frontend/server/          Sign-in and saved progress: the API, its tables and the local version
+frontend/server/          Sign-in, saved progress and uploads: the API, its tables and the local version
 frontend/api/             The addresses Vercel serves that API at
-frontend/tests/           Solves every level, checks every puzzle and explainer
+frontend/tests/           Solves every lesson, build and test, and checks every puzzle and explainer
 backend/                  FastAPI service that talks to the AI model on Groq
 ```
 
-To add a level, add an object to one of the `content/*Levels.js` files and an explainer with the same id to `content/visuals.js`. The tests then check that the solution passes, that the starting code doesn't, and that a SQL or MongoDB explainer ends with what its example really returns.
+A course is a list of modules in `content/outline.js`, and each module is one file in `content/courses/<course>/`, with its lessons, build and test. The tests check that every solution passes with full marks, that the starting code doesn't, and that every explainer shows what its example really returns.
 
 ## Run it locally
 
@@ -104,10 +134,10 @@ cd frontend && npm test
 cd backend && python -m unittest
 ```
 
-This one compares the Spring line with real Spring Boot. It needs Java 21 and Maven:
+The comparisons with the real thing need the real thing: Postgres' own programs for `check:sql` and `check:node`, `mongod` for `check:mongo` (in your `PATH`, or its place in `MONGOD`), and Java 21 with Maven for `check:spring`. `check:exports` needs all of them. Each takes the name of a course or module, if you don't want to wait for everything:
 
 ```bash
-cd frontend && npm run check:spring
+cd frontend && npm run check:exports -- mongo-m6
 ```
 
 ## API
@@ -128,11 +158,14 @@ The game uses `/mentor` and `/analyze`. Sign-in runs on the site itself:
 | `DELETE /api/session` | Signs out |
 | `PUT /api/progress` | Saves `progress`, if `version` is still the latest |
 | `DELETE /api/account` | Deletes the account and everything in it |
+| `GET /api/github` | Connects GitHub (`?go=<course>`), or says who is connected |
+| `POST /api/github` | Creates a repository with a project in it, or updates it |
+| `DELETE /api/github` | Forgets the connection |
 
 ## Limits
 
 - Without signing in, progress stays in one browser.
-- Progress is worked out in the browser, so people can fake their own. Don't build a leaderboard or a certificate on it.
+- Scores and progress are worked out in the browser, so people can fake their own. Don't build a leaderboard or a certificate on them.
 - Sage uses a small language model and can be wrong.
 - The solutions ship with the page, so anyone who looks can find them. Fine for learning, not for exams.
 

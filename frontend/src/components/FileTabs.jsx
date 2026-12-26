@@ -21,10 +21,10 @@ export default function FileTabs({ files, open, onOpen, onAdd, onRemove, fixed, 
   }
   return (
     <div className="files">
-      <div className="files-list" ref={list} role="tablist" aria-label="Your files">
+      <div className="files-list" ref={list} role="group" aria-label="Your files">
         {files.map(f => (
           <span key={f} className="files-tab" data-on={f === open || undefined} data-marked={f === marked || undefined}>
-            <button role="tab" aria-selected={f === open} onClick={() => onOpen(f)}>{f}</button>
+            <button aria-pressed={f === open} onClick={() => onOpen(f)}>{f}</button>
             {f === open && !fixed.includes(f) && <button className="files-drop" aria-label={`Delete ${f}`} onClick={() => onRemove(f)}><Cross size={15} /></button>}
           </span>
         ))}

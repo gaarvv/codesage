@@ -9,5 +9,5 @@ export default defineConfig({
   // PGlite ships its own WebAssembly files, so Vite must not pre-bundle it.
   optimizeDeps: { exclude: ['@electric-sql/pglite'] },
   worker: { format: 'es' },
-  test: { include: ['tests/**/*.test.js'], exclude: ['tests/node/run/**', 'tests/node/node_modules/**'], testTimeout: 30000, hookTimeout: 30000 },
+  test: { include: ['tests/**/*.test.js'], exclude: ['tests/node/run/**', '**/node_modules/**'], testTimeout: 30000, hookTimeout: 30000 },
 })
