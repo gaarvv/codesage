@@ -9,7 +9,7 @@ export function film(title, cols, rows, as = 'table') {
     step(on, say, change = {}) {
       const { title: t, cols: c, rows: r, ...marks } = typeof change === 'function' ? change(now) : change
       now = { title: t ?? now.title, cols: c ?? now.cols, rows: r ?? now.rows }
-      frames.push({ on, say, ...now, ...marks })
+      frames.push({ on: [on].flat(), say, ...now, ...marks })
       return api
     },
     done: extra => ({ kind: 'table', as, frames, ...extra }),
