@@ -20,6 +20,7 @@ const MAX_DRAFT = 10_000
 const MAX_FILE = 20_000
 const FILE = /^[\w-]+(\/[\w-]+)*(\.[\w-]+)+$/
 const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/
+const PATH = /^[\w.-]+(\/[\w.-]+)*$/
 
 const score = v => Math.min(100, count(v))
 // Postgres can't store the character U+0000 in JSON.
@@ -27,6 +28,7 @@ const code = (v, most) => v.replaceAll('\u0000', '').slice(0, most)
 const project = p => ({
   files: Object.fromEntries(entries(p.files).filter(([file, text]) => file.length <= 80 && FILE.test(file) && typeof text === 'string').slice(0, 40).map(([file, text]) => [file, code(text, MAX_FILE)])),
   repo: typeof p.repo === 'string' && REPO.test(p.repo) ? p.repo : null,
+  sent: list(p.sent).filter(path => typeof path === 'string' && path.length <= 160 && PATH.test(path)).slice(0, 100),
   at: Math.min(20, count(p.at)),
   shown: names(p.shown),
 })

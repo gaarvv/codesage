@@ -27,7 +27,8 @@ export const serve = api => async (req, res, next) => {
 
 async function build() {
   const live = await import('./live.js')
-  return process.env.DATABASE_URL ? live.api : createApi({ query: await localDatabase('.dev-database'), keys: live.googleKeys, clientId: GOOGLE_CLIENT_ID })
+  const accounts = process.env.DATABASE_URL ? live.api : createApi({ query: await localDatabase('.dev-database'), keys: live.googleKeys, clientId: GOOGLE_CLIENT_ID })
+  return { ...accounts, github: live.github }
 }
 
 export default function devApi() {

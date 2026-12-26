@@ -3,6 +3,7 @@
 // all of this without either.
 import { createHash, randomBytes } from 'node:crypto'
 import { errors, jwtVerify } from 'jose'
+import { guard, isLocal, readJson, Refusal, reply } from './http.js'
 import { cleanProgress } from './progress.js'
 
 const SESSION_DAYS = 180
@@ -10,16 +11,6 @@ const SESSION = 'codesage_session'
 // The page can read this one. It holds no secret: it only says there is a
 // session worth asking about, so visitors without one never call the API.
 const HINT = 'codesage_signed_in'
-const MAX_BODY = 1_500_000
-
-class Refusal extends Error {
-  constructor(status, message, headers) { super(message); this.status = status; this.headers = headers }
-}
-
-const reply = (body, status = 200, headers = new Headers()) => {
-  headers.set('Cache-Control', 'no-store')
-  return Response.json(body, { status, headers })
-}
 
 // ---- Cookies ----
 const hash = token => createHash('sha256').update(token).digest('hex')
@@ -27,35 +18,13 @@ const tokenIn = request => request.headers.get('cookie')?.split(/;\s*/).find(c =
 
 /** `Strict` means other sites can't make requests with this cookie. */
 function cookies(request, token) {
-  const local = ['localhost', '127.0.0.1'].includes(new URL(request.url).hostname)
-  const shared = `Path=/; SameSite=Strict; Max-Age=${token ? SESSION_DAYS * 86400 : 0}${local ? '' : '; Secure'}`
+  const shared = `Path=/; SameSite=Strict; Max-Age=${token ? SESSION_DAYS * 86400 : 0}${isLocal(request) ? '' : '; Secure'}`
   const headers = new Headers()
   headers.append('Set-Cookie', `${SESSION}=${token}; HttpOnly; ${shared}`)
   headers.append('Set-Cookie', `${HINT}=${token ? 1 : ''}; ${shared}`)
   return headers
 }
 const signedOut = request => new Refusal(401, 'You’re signed out. Sign in again to keep saving.', cookies(request, ''))
-
-// ---- Requests ----
-async function readJson(request) {
-  // A form on another site can't send this type, so it can't sign anyone in.
-  if (!request.headers.get('content-type')?.startsWith('application/json')) throw new Refusal(415, 'Send JSON.')
-  const text = await request.text()
-  if (text.length > MAX_BODY) throw new Refusal(413, 'That’s too much to save.')
-  try { return JSON.parse(text) ?? {} } catch { throw new Refusal(400, 'That isn’t valid JSON.') }
-}
-
-const guard = handler => async request => {
-  try {
-    const from = request.headers.get('sec-fetch-site')
-    if (from && from !== 'same-origin') throw new Refusal(403, 'This can only be used from CodeSage.')
-    return await handler(request)
-  } catch (error) {
-    if (error instanceof Refusal) return reply({ error: error.message }, error.status, error.headers)
-    console.error(error)
-    return reply({ error: 'Something went wrong on our side. Try again in a moment.' }, 500)
-  }
-}
 
 /**
  * @param query     (text, params) => Promise<rows>

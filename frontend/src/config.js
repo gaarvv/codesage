@@ -1,3 +1,7 @@
 // Google's ID for this app. It isn't a secret: every visitor's browser sees it.
 // While it's empty, sign-in is hidden and the game works as before.
 export const GOOGLE_CLIENT_ID = ''
+
+// The name of the GitHub App, as in github.com/apps/NAME. While it's empty,
+// learners download their project instead of uploading it.
+export const GITHUB_APP = ''

@@ -31,13 +31,13 @@ function joinDay(a, b) {
 }
 
 const joinTests = (a, b) => ({ best: max(a.best, b.best), tries: max(a.tries, b.tries), seen: [...new Set([...a.seen, ...b.seen])], on: later(a.on, b.on) })
-const NONE = { files: {}, repo: null, at: 0, shown: [] }
+const NONE = { files: {}, repo: null, sent: [], at: 0, shown: [] }
 /** File by file, so working on two builds on two devices loses neither. */
 function joinProjects(base, mine, theirs) {
   const lines = [...new Set([...Object.keys(theirs), ...Object.keys(mine)])]
   return Object.fromEntries(lines.map(l => {
     const [b, m, t] = [base, mine, theirs].map(s => ({ ...NONE, ...s[l] }))
-    return [l, { files: settleEach(b.files, m.files, t.files, a => a), repo: settle(b.repo, m.repo, t.repo, (x, y) => x ?? y), at: settle(b.at, m.at, t.at, max), shown: settleList(b.shown, m.shown, t.shown) }]
+    return [l, { files: settleEach(b.files, m.files, t.files, a => a), ...settle({ repo: b.repo, sent: b.sent }, { repo: m.repo, sent: m.sent }, { repo: t.repo, sent: t.sent }, (x, y) => (x.repo ? x : y)), at: settle(b.at, m.at, t.at, max), shown: settleList(b.shown, m.shown, t.shown) }]
   }))
 }
 

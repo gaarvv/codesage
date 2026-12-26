@@ -1,0 +1,128 @@
+import { useEffect, useState } from 'react'
+import { canUpload, connectLink, disconnect, readRepo, upload, whoAmI } from '../export/github.js'
+import { takeHome } from '../export/index.js'
+import { zip } from '../export/zip.js'
+import { play } from '../game/sound.js'
+import { published } from '../game/store.js'
+
+const ANSWERS = { no: 'GitHub said no, or you closed the page there. You can try again.', yes: 'Connected. Now pick a name for your repository.' }
+const link = repo => `https://github.com/${repo}`
+
+function save(blob, name) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name })
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}
+
+/** For when CodeSage can't upload by itself: how to do it by hand, and where to note the address. */
+function ByHand({ line, project }) {
+  const [text, setText] = useState('')
+  const [wrong, setWrong] = useState(false)
+  const { repo } = line.project
+  const note = e => {
+    e.preventDefault()
+    const found = readRepo(text)
+    setWrong(!found)
+    if (found) { published(line.id, found, []); play('depart'); setText('') }
+  }
+  return (
+    <details className="by-hand">
+      <summary>Put it on GitHub</summary>
+      <ol>
+        <li>Download the ZIP file, and unpack it.</li>
+        <li>Make a repository at <a href={`https://github.com/new?name=${repo}`} target="_blank" rel="noreferrer">github.com/new</a>. Leave everything else as it is.</li>
+        <li>Open a terminal in the folder and type these lines, with your own name in the address:
+          <pre tabIndex={0}><code>{`git init -b main\ngit add .\ngit commit -m "${line.project.name}"\ngit remote add origin https://github.com/YOU/${repo}.git\ngit push -u origin main`}</code></pre>
+        </li>
+      </ol>
+      <p>No Git on your computer? Choose “uploading an existing file” on the page of your new repository, and drag everything from the folder into it.</p>
+      <form onSubmit={note}>
+        <label>{project.repo ? 'New address' : 'Its address'} <input value={text} onChange={e => { setText(e.target.value); setWrong(false) }} placeholder={`github.com/you/${repo}`} autoCapitalize="none" spellCheck={false} maxLength={200} /></label>
+        <button className="btn btn-quiet" disabled={!text.trim()}>Save it</button>
+        {wrong && <p role="alert">That should look like github.com/you/{repo}.</p>}
+      </form>
+    </details>
+  )
+}
+
+function Uploader({ line, build, project, answer, pack }) {
+  const [login, setLogin] = useState(undefined)
+  const [name, setName] = useState(line.project.repo)
+  const [isPrivate, setPrivate] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [news, setNews] = useState(ANSWERS[answer] ? { text: ANSWERS[answer] } : null)
+  const [fresh, setFresh] = useState(false) // A new repository, though there's one already.
+  const repo = fresh ? null : project.repo
+
+  useEffect(() => { whoAmI().then(setLogin, () => setLogin(null)) }, [])
+
+  const send = async e => {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setNews(null)
+    const files = pack()
+    try {
+      const { repo: at, same } = await upload({ name: name.trim(), repo, isPrivate, about: line.project.about, message: `Module ${build.number}: ${build.name}`, files, gone: repo ? project.sent : [] })
+      published(line.id, at, Object.keys(files))
+      setFresh(false)
+      setNews({ text: same ? 'Your repository already had all of this.' : 'Everything is uploaded.', good: true })
+      play('depart')
+    } catch (error) {
+      if (error.status === 401) setLogin(null)
+      if (error.repo) { published(line.id, error.repo, Object.keys(files)); setFresh(false) }
+      if (error.lost) setFresh(true)
+      setNews({ text: error.message })
+    }
+    setBusy(false)
+  }
+  const leave = async () => {
+    try { await disconnect(); setLogin(null); setNews(null) } catch (error) { setNews({ text: error.message }) }
+  }
+
+  if (login === undefined) return <p className="quiet">Asking GitHub…</p>
+  return (
+    <>
+      {login === null
+        ? <a className="btn btn-line" href={connectLink(line.id)}>Connect GitHub</a>
+        : (
+          <form className="publish-form" onSubmit={send}>
+            {!repo && (
+              <>
+                <label className="publish-name">Name <input value={name} onChange={e => setName(e.target.value.replace(/\s/g, '-'))} maxLength={100} pattern="[A-Za-z0-9._\-]+" required autoCapitalize="none" spellCheck={false} /></label>
+                <fieldset>
+                  <legend className="sr-only">Who can see it?</legend>
+                  <label><input type="radio" name="who" checked={isPrivate} onChange={() => setPrivate(true)} /><span><b>Private</b> Only you can see it.</span></label>
+                  <label><input type="radio" name="who" checked={!isPrivate} onChange={() => setPrivate(false)} /><span><b>Public</b> Anyone can see it. Good for showing your work.</span></label>
+                </fieldset>
+              </>
+            )}
+            <button className="btn btn-line" disabled={busy}>{busy ? 'Uploading…' : repo ? 'Upload my latest changes' : 'Upload to GitHub'}</button>
+          </form>
+        )}
+      {news && <p role="status" className={news.good ? 'publish-news is-good' : 'publish-news'}>{news.text}</p>}
+      {login && <p className="quiet">Connected as {login}. <button className="link" onClick={leave}>Disconnect</button></p>}
+      {login === null && <p className="quiet">CodeSage asks to create repositories and add files to them. It keeps no key: the connection ends after 8 hours.</p>}
+    </>
+  )
+}
+
+/** Take the project home, as a ZIP file or into a repository. */
+export default function Publish({ line, build, project, done, answer }) {
+  const pack = () => takeHome({ line, build, files: project.files, site: location.origin })
+  const download = () => save(zip(pack(), line.project.repo), `${line.project.repo}.zip`)
+  return (
+    <section className="card publish">
+      <div className="card-head">
+        <h2>{project.repo ? 'It’s on GitHub' : 'Take it with you'}</h2>
+        {project.repo
+          ? <p><a href={link(project.repo)} target="_blank" rel="noreferrer">{project.repo}</a></p>
+          : <p className="quiet">You get your code, a README, tests and everything needed to run it on your own computer.</p>}
+      </div>
+      {!done && <p className="note">Build {build.number} isn’t finished, so the project may not run yet.</p>}
+      {canUpload && <Uploader line={line} build={build} project={project} answer={answer} pack={pack} />}
+      <button className={canUpload ? 'btn btn-quiet' : 'btn btn-line'} onClick={download}>Download as ZIP</button>
+      {!canUpload && <ByHand line={line} project={project} />}
+    </section>
+  )
+}

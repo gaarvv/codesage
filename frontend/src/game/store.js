@@ -161,15 +161,18 @@ export function finishBuild(build, score) {
 
 // ---- Projects ----
 // `at` is the build the files belong to. `shown` lists builds whose answer was looked at.
-const NO_PROJECT = { files: {}, repo: null, at: 0, shown: [] }
+// `repo` is where it is on GitHub, and `sent` lists the paths that were uploaded.
+const NO_PROJECT = { files: {}, repo: null, sent: [], at: 0, shown: [] }
 export const projectOf = (line, s = state) => ({ ...NO_PROJECT, ...s.projects[line] })
 const change = (line, part) => set({ projects: { ...state.projects, [line]: { ...projectOf(line), ...part } } })
 export const saveFiles = (line, files, at) => change(line, { files, at })
 export const markShown = build => change(build.line, { shown: [...new Set([...projectOf(build.line).shown, build.id])] })
-export function published(line, repo) {
-  change(line, { repo })
+export function published(line, repo, sent) {
+  change(line, { repo, sent })
   return awardStamps()
 }
+/** Back to an empty project. Scores and the repository on GitHub stay. */
+export const restartProject = line => change(line, { files: {}, at: 0 })
 
 /** Arcade games pay a little XP, once per run. */
 export function finishGame(game, score) {

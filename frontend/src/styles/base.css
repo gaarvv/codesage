@@ -194,3 +194,5 @@ dialog::backdrop { background: rgb(8 20 17 / 65%); }
 .job-bar .meter { --line: var(--line-sql); background: var(--rule); height: 8px; }
 .job-pay, .job-done { display: inline-flex; gap: 5px; align-items: center; font-variant-numeric: tabular-nums; }
 .jobs .btn { padding-inline: 14px; }
+/* In code, every letter stands on its own. */
+code, pre, .cm-editor, input { font-variant-ligatures: none; }
