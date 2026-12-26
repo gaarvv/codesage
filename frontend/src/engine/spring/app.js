@@ -170,7 +170,9 @@ export function startApp(code, { settings = {} } = {}) {
   /** @Value("${fare.per-zone:4}"): a setting, and what to use without it. */
   function setting(a, type, line) {
     const text = constant(a.args.value) ?? ''
-    const value = text.replace(/\$\{([^:}]+)(?::([^}]*))?\}/g, (all, name, fallback) => settings[name] ?? fallback ?? (() => { throw new JavaError(`Could not resolve placeholder '${name}' in value "${text}"`, line, 'Add it to application.properties, or give it a default after a colon.') })())
+    // A setting can point to another one, such as ${STAFF_PASSWORD:secret}, which the machine it runs on may set.
+    const fill = t => t.replace(/\$\{([^:}]+)(?::([^}]*))?\}/g, (all, name, fallback) => (name in settings ? fill(settings[name]) : fallback ?? (() => { throw new JavaError(`Could not resolve placeholder '${name}' in value "${t}"`, line, 'Add it to application.properties, or give it a default after a colon.') })()))
+    const value = fill(text)
     try { return fromText(value, type) } catch { throw new JavaError(`Failed to convert '${value}' to ${showType(type)} for ${text}`, line) }
   }
   const beanName = s => s.method ?? constant(mark(s.cls, ...BEANS)?.args.value) ?? low(s.id)
