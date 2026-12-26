@@ -1,0 +1,210 @@
+// Turns the learner's files into a Spring Boot project that Maven can build.
+import { bare } from '../engine/sources.js'
+import { address, code, readme } from './readme.js'
+
+const SPRING_BOOT = '4.2.1'
+const HOME = 'ticketoffice'
+
+/** Where every name comes from that a learner may use without an import on CodeSage. */
+export const PACKAGES = {
+  'java.net': 'URI',
+  'java.security': 'Principal',
+  'java.time': 'LocalDate LocalTime LocalDateTime Instant Duration Clock ZoneId ZoneOffset DayOfWeek DateTimeException',
+  'java.time.format': 'DateTimeParseException',
+  'java.util': 'UUID Collection List Set Map Optional ArrayList LinkedList HashSet LinkedHashSet TreeSet HashMap LinkedHashMap TreeMap Arrays Collections Comparator Objects NoSuchElementException',
+  'java.util.concurrent': 'ConcurrentHashMap ConcurrentMap CopyOnWriteArrayList Callable',
+  'java.util.concurrent.atomic': 'AtomicLong AtomicInteger',
+  'java.util.function': 'Function BiFunction Supplier Consumer BiConsumer Predicate UnaryOperator BinaryOperator',
+  'java.util.stream': 'Stream IntStream LongStream DoubleStream Collectors',
+  'jakarta.persistence': 'Entity Table Id GeneratedValue GenerationType Column Enumerated EnumType ManyToOne OneToOne JoinColumn FetchType Version Transient',
+  'jakarta.validation': 'Valid',
+  'jakarta.validation.constraints': 'NotNull NotBlank NotEmpty Min Max Positive PositiveOrZero Negative NegativeOrZero DecimalMin DecimalMax Size Email Pattern Future FutureOrPresent Past PastOrPresent AssertTrue AssertFalse',
+  'com.fasterxml.jackson.annotation': 'JsonIgnore JsonProperty',
+  'org.junit.jupiter.api': 'Test BeforeEach DisplayName',
+  'org.slf4j': 'Logger LoggerFactory',
+  'org.springframework.beans.factory.annotation': 'Autowired Qualifier Value',
+  'org.springframework.boot': 'CommandLineRunner',
+  'org.springframework.boot.autoconfigure': 'SpringBootApplication',
+  'org.springframework.cache.annotation': 'EnableCaching Cacheable CacheEvict CachePut',
+  'org.springframework.context.annotation': 'Bean Configuration Primary',
+  'org.springframework.core.annotation': 'Order',
+  'org.springframework.dao': 'DataAccessException DataIntegrityViolationException EmptyResultDataAccessException IncorrectResultSizeDataAccessException InvalidDataAccessApiUsageException OptimisticLockingFailureException',
+  'org.springframework.data.domain': 'Page Pageable PageRequest Sort Slice',
+  'org.springframework.data.jpa.repository': 'JpaRepository',
+  'org.springframework.data.repository': 'CrudRepository ListCrudRepository',
+  'org.springframework.http': 'ResponseEntity HttpStatus HttpHeaders HttpMethod ProblemDetail',
+  'org.springframework.http.converter': 'HttpMessageNotReadableException',
+  'org.springframework.orm': 'ObjectOptimisticLockingFailureException',
+  'org.springframework.security.access': 'AccessDeniedException',
+  'org.springframework.security.config': 'Customizer',
+  'org.springframework.security.config.annotation.web.builders': 'HttpSecurity',
+  'org.springframework.security.config.annotation.web.configuration': 'EnableWebSecurity',
+  'org.springframework.security.config.annotation.web.configurers': 'AbstractHttpConfigurer',
+  'org.springframework.security.config.http': 'SessionCreationPolicy',
+  'org.springframework.security.core': 'Authentication AuthenticationException GrantedAuthority',
+  'org.springframework.security.core.authority': 'SimpleGrantedAuthority',
+  'org.springframework.security.core.userdetails': 'User UserDetails UserDetailsService UsernameNotFoundException',
+  'org.springframework.security.crypto.bcrypt': 'BCryptPasswordEncoder',
+  'org.springframework.security.crypto.factory': 'PasswordEncoderFactories',
+  'org.springframework.security.crypto.password': 'PasswordEncoder',
+  'org.springframework.security.provisioning': 'InMemoryUserDetailsManager',
+  'org.springframework.security.web': 'SecurityFilterChain',
+  'org.springframework.stereotype': 'Component Service Repository Controller',
+  'org.springframework.transaction.annotation': 'Transactional Propagation',
+  'org.springframework.validation': 'FieldError BindingResult',
+  'org.springframework.validation.annotation': 'Validated',
+  'org.springframework.web.bind': 'MethodArgumentNotValidException MissingServletRequestParameterException',
+  'org.springframework.web.bind.annotation': 'RestController RestControllerAdvice ControllerAdvice RequestMapping GetMapping PostMapping PutMapping PatchMapping DeleteMapping PathVariable RequestParam RequestBody RequestHeader ResponseStatus ResponseBody ExceptionHandler',
+  'org.springframework.web.method.annotation': 'MethodArgumentTypeMismatchException',
+  'org.springframework.web.server': 'ResponseStatusException',
+}
+const HOME_OF = Object.fromEntries(Object.entries(PACKAGES).flatMap(([home, names]) => names.split(' ').map(n => [n, `${home}.${n}`])))
+const ASSERT = /(?<![.\w])(assert(?:Equals|NotEquals|True|False|Null|NotNull|Throws)|fail)(?=\s*\()/g
+
+/** The code without its texts and comments, so that a word in a message doesn't count. */
+const words = text => bare(text).replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\])*"/g, '""')
+const declared = text => [...words(text).matchAll(/\b(?:class|interface|record|enum)\s+([A-Z]\w*)/g)].map(m => m[1])
+
+/** Adds the package and the imports, and leaves the rest as the learner wrote it. */
+export function javaFile(name, text, own) {
+  const body = text.replace(/^\s*package .*;\s*$/m, '').replace(/^\s*import .*;[ \t]*\n?/gm, '').trim()
+  const plain = words(body)
+  const used = new Set([...plain.matchAll(/(?<![.\w])[A-Z]\w*/g)].map(m => m[0]).filter(n => HOME_OF[n] && !own.has(n)).map(n => HOME_OF[n]))
+  // Their own imports stay, unless they name a file of this project.
+  for (const [, , path] of text.matchAll(/^\s*import (static )?([\w.*]+);/gm)) if (/^(java|jakarta|org|com)\./.test(path) && !Object.values(HOME_OF).includes(path) && !path.endsWith('*')) used.add(path)
+  const checks = [...new Set([...plain.matchAll(ASSERT)].map(m => m[1]))].sort()
+  const imports = [...[...used].sort().map(i => `import ${i};`), ...(checks.length ? ['', ...checks.map(c => `import static org.junit.jupiter.api.Assertions.${c};`)] : [])]
+  // Java wants a public type to be in a file of its own name.
+  const main = name.replace(/\.java$/, '').split('/').pop()
+  const visible = body.replace(/^public (?=(?:final |abstract |sealed )*(?:class|interface|record|enum)\s+(\w+))/gm, (all, type) => (type === main ? all : ''))
+  return `package ${HOME};\n\n${imports.length ? `${imports.join('\n').trim()}\n\n` : ''}${visible}\n`
+}
+
+const starter = (id, scope) => `    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-${id}</artifactId>${scope ? `\n      <scope>${scope}</scope>` : ''}
+    </dependency>`
+
+function pom(all, { repo, about }) {
+  const parts = [
+    starter('webmvc'),
+    /jakarta\.validation/.test(all) && starter('validation'),
+    /jakarta\.persistence|springframework\.data/.test(all) && `${starter('data-jpa')}
+    <dependency>
+      <groupId>com.h2database</groupId>
+      <artifactId>h2</artifactId>
+      <scope>runtime</scope>
+    </dependency>`,
+    /springframework\.security/.test(all) && starter('security'),
+    /springframework\.cache/.test(all) && starter('cache'),
+    starter('test', 'test'),
+  ]
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>${SPRING_BOOT}</version>
+  </parent>
+
+  <groupId>com.example</groupId>
+  <artifactId>${repo}</artifactId>
+  <version>1.0.0</version>
+  <description>${about.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</description>
+
+  <properties>
+    <java.version>21</java.version>
+  </properties>
+
+  <dependencies>
+${parts.filter(Boolean).join('\n')}
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+`
+}
+
+const APPLICATION = `package ${HOME};
+
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+
+@SpringBootApplication
+public class Application {
+  public static void main(String[] args) {
+    SpringApplication.run(Application.class, args);
+  }
+}
+`
+const STARTS = `package ${HOME};
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+/** Starts the whole app once. If a setting or a bean is missing, this fails. */
+@SpringBootTest
+class ApplicationTest {
+
+  @Test
+  void theAppStarts() {}
+}
+`
+const DATABASE = `
+# The data lives in memory, and is gone when the app stops. To keep it in a file,
+# remove the # from the next two lines. The Seed classes then have to look first
+# whether their data is already there.
+# spring.datasource.url=jdbc:h2:file:./data/office
+# spring.jpa.hibernate.ddl-auto=update
+`
+
+function routes(files) {
+  return Object.values(files).flatMap(text => {
+    const plain = bare(text)
+    const at = plain.search(/\bclass\s/)
+    const path = args => /"([^"]*)"/.exec(args ?? '')?.[1] ?? ''
+    const base = path(/@RequestMapping\(([^)]*)\)/.exec(plain.slice(0, Math.max(at, 0)))?.[1])
+    return [...plain.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping(?:\(([^)]*)\))?/g)].map(([, verb, args]) => address(verb.toUpperCase(), base + path(args)))
+  })
+}
+
+/** @param files the learner's files. @param given what came with the build. */
+export function springProject({ files, given, project, stage, site }) {
+  const all = { ...Object.fromEntries(given.map(g => [g.name, g.code])), ...files }
+  const java = Object.fromEntries(Object.entries(all).filter(([name, text]) => name.endsWith('.java') && text.trim()))
+  const own = new Set(Object.values(java).flatMap(declared))
+  const out = {}
+  for (const [name, text] of Object.entries(java)) {
+    const isTest = /@Test\b/.test(bare(text)) || /Tests?\.java$/.test(name)
+    out[`src/${isTest ? 'test' : 'main'}/java/${HOME}/${name.split('/').pop()}`] = javaFile(name, text, own)
+  }
+  const written = Object.values(out).join('\n')
+  if (!own.has('Application')) out[`src/main/java/${HOME}/Application.java`] = APPLICATION
+  if (!own.has('ApplicationTest')) out[`src/test/java/${HOME}/ApplicationTest.java`] = STARTS
+  const settings = Object.entries(all).filter(([name]) => name.endsWith('.properties')).map(([, text]) => text.trim()).join('\n')
+  const stored = /jakarta\.persistence/.test(written)
+  if (settings || stored) out['src/main/resources/application.properties'] = `${settings}\n${stored && !/spring\.datasource/.test(settings) ? DATABASE : ''}`.trimStart()
+  const variables = [...settings.matchAll(/\$\{([A-Z][A-Z0-9_]*):?([^}]*)\}/g)]
+  const api = routes(java)
+  const open = api.find(r => r.verb === 'GET' && !r.path.includes('{'))
+  return {
+    'README.md': readme({
+      project, stage, site,
+      run: ['You need Java 21 and [Maven](https://maven.apache.org).', code('mvn spring-boot:run'), `The app then listens on http://localhost:8080${open ? `. Try http://localhost:8080${open.path}` : ''}`],
+      settings: variables.map(([, name, otherwise]) => [name, otherwise]),
+      test: 'mvn test',
+      api,
+    }),
+    '.gitignore': 'target/\ndata/\n.env\n.idea/\n.vscode/\n',
+    'pom.xml': pom(written, project),
+    ...out,
+  }
+}

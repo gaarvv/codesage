@@ -9,7 +9,8 @@
     "vercel-build": "node server/migrate.js && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "check:spring": "node tests/spring-boot/compare.mjs"
+    "check:spring": "node tests/spring-boot/compare.mjs",
+    "check:exports": "node tests/exports/run.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
