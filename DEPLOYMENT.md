@@ -99,6 +99,19 @@ Without these steps learners can download their project as a ZIP, but the upload
 
 Changing the secret later disconnects everyone. They only have to connect again.
 
+### Protect the AI tutor
+
+Each visitor can ask Sage 5 questions a minute and 50 a day. That works by itself. To change the numbers, edit `LIMITS` in `backend/services/guard.py`. They're counted in the server's memory, so they start again when it restarts, and everyone behind one address, such as a school, shares them.
+
+A bot check on top of that keeps programs out. It's Cloudflare Turnstile, which is free and doesn't need a domain at Cloudflare:
+
+1. Make a [Cloudflare account](https://dash.cloudflare.com/sign-up), open **Turnstile** and press **Add widget**
+2. **Hostnames:** your site's address without `https://`, such as `codesage-gaarvv.vercel.app`. **Widget mode:** **Managed**
+3. Put the **site key** in `TURNSTILE_SITE_KEY` in `frontend/src/config.js`, and deploy the site. It isn't a secret
+4. When the site is live, open the backend on Render, go to **Environment** and add the **secret key** as `TURNSTILE_SECRET_KEY`. Render restarts the backend by itself
+
+Keep to that order. With the secret in place first, the live site can't ask Sage anything. To turn the check off again, remove `TURNSTILE_SECRET_KEY`.
+
 ### What accounts cost
 
 Neon's free plan gives 100 compute-hours a month. The database sleeps after five quiet minutes and uses the least when awake, which comes to about 400 hours of someone playing while signed in. After that it stops until the next month. The game carries on in the browser and saves when the database is back.
@@ -154,4 +167,5 @@ Frontend runs at http://localhost:5173
 | Google says "origin isn't allowed" | Add the exact address, with `https://` and no slash at the end, to the client's JavaScript origins. It can take a few minutes |
 | Signing in fails with "on our side" | Check that `DATABASE_URL` is set in Vercel, then deploy again so the tables are created |
 | GitHub answers "redirect_uri is not associated" | The app's callback URL must be your site's address followed by `/api/github` |
+| Sage says it couldn't check that you're a person | The site's address must be in the widget's hostnames, and both keys must be from the same widget. The backend's log says if Cloudflare refuses the secret |
 | Render service sleeping | Free tier sleeps after 15 min — first request is slow |

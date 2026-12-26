@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { TURNSTILE_SITE_KEY } from '../config.js'
 
 export default function Privacy() {
   return (
@@ -29,6 +30,8 @@ export default function Privacy() {
 
       <h2>If you ask Sage for help</h2>
       <p>The code in your editor and the task go to our tutor server, and from there to Groq, the company that runs the AI model. We don’t send your name or anything else from your account.</p>
+      <p>So that Sage has time for everyone, the tutor server counts how many questions come from each internet address. It keeps that in memory for a day at most, and never saves it.</p>
+      {TURNSTILE_SITE_KEY && <p>Before Sage answers, Cloudflare Turnstile checks that you’re a person. For that, Cloudflare gets your internet address and technical details of your browser, but not your code. It loads only when you ask Sage. Cloudflare explains <a href="https://www.cloudflare.com/turnstile-privacy-policy/">what it does with them</a>.</p>}
 
       <h2>Where it’s kept</h2>
       <p>The site runs on Vercel, the tutor on Render, and accounts are in a Neon Postgres database. Like most hosts, they keep technical logs for a while, such as IP addresses.</p>

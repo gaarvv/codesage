@@ -149,6 +149,8 @@ cd frontend && npm run check:exports -- mongo-m6
 | `POST /explain` | `code`, `language` |
 | `POST /convert` | `code`, `from_language`, `to_language` |
 
+They share one limit: 5 requests a minute and 50 a day for each visitor, then the answer is 429. With a [Cloudflare Turnstile](DEPLOYMENT.md#protect-the-ai-tutor) key they also want an `X-Turnstile-Token` header, and answer 403 without a good one.
+
 The game uses `/mentor` and `/analyze`. Sign-in runs on the site itself:
 
 | Endpoint | What it does |

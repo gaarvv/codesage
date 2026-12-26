@@ -1,9 +1,10 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 import uvicorn
 
 from services.code_analyzer import analyze, explain, convert, mentor
+from services.guard import protect
 
 app = FastAPI(title="CodeSage API", version="1.0.0")
 
@@ -13,18 +14,23 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Retry-After"],
 )
+
+MOST_CODE = 12_000
+# For everything that costs AI time.
+GUARDED = [Depends(protect)]
 
 
 class CodeRequest(BaseModel):
-    code: str
-    language: str
+    code: str = Field(max_length=MOST_CODE)
+    language: str = Field(max_length=40)
 
 
 class ConvertRequest(BaseModel):
-    code: str
-    from_language: str
-    to_language: str
+    code: str = Field(max_length=MOST_CODE)
+    from_language: str = Field(max_length=40)
+    to_language: str = Field(max_length=40)
 
 
 class MentorRequest(BaseModel):
@@ -41,22 +47,22 @@ def root():
 
 # Plain `def`, not `async def`: the Groq client blocks, so FastAPI must run these
 # in its thread pool or one slow request would stall all the others.
-@app.post("/analyze")
+@app.post("/analyze", dependencies=GUARDED)
 def analyze_endpoint(req: CodeRequest):
     return analyze(req.code, req.language)
 
 
-@app.post("/explain")
+@app.post("/explain", dependencies=GUARDED)
 def explain_endpoint(req: CodeRequest):
     return explain(req.code, req.language)
 
 
-@app.post("/convert")
+@app.post("/convert", dependencies=GUARDED)
 def convert_endpoint(req: ConvertRequest):
     return convert(req.code, req.from_language, req.to_language)
 
 
-@app.post("/mentor")
+@app.post("/mentor", dependencies=GUARDED)
 def mentor_endpoint(req: MentorRequest):
     return mentor(req.language, req.task, req.code, req.problem)
 

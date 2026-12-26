@@ -69,6 +69,9 @@
 .hints li { counter-increment: hint; position: relative; padding: 12px 16px 9px 46px; border-radius: 14px; background: var(--panel); }
 .hints li::before { content: counter(hint); position: absolute; left: 18px; font-weight: 900; }
 .sage { display: grid; gap: 12px; justify-items: start; }
+/* Cloudflare’s tick box, which few people ever see. */
+.sage-check { width: min(100%, 340px); }
+.sage-check:empty { display: none; }
 .sage-says { background: var(--good-wash); border-radius: 18px; padding: 14px 18px; white-space: pre-line; }
 .sage-says ul { display: grid; gap: 8px; margin: 10px 0; }
 .sage-says li { padding-left: 18px; position: relative; }
