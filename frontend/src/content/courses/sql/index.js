@@ -5,6 +5,7 @@ import m3 from './m3.js'
 import m4 from './m4.js'
 import pg1 from '../postgres/m1.js'
 import pg2 from '../postgres/m2.js'
+import pg3 from '../postgres/m3.js'
 
 export const sql = { originals, modules: [m1, m2, m3, m4] }
-export const postgres = { originals, modules: [pg1, pg2] }
+export const postgres = { originals, modules: [pg1, pg2, pg3] }
