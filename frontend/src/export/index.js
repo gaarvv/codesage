@@ -1,10 +1,11 @@
 // What a learner takes home: their files, plus everything needed to run them
 // outside of CodeSage.
+import { mongoProject } from './mongo.js'
 import { nodeProject } from './node.js'
 import { springProject } from './spring.js'
 import { postgresProject, sqlProject } from './sql.js'
 
-const MAKERS = { node: nodeProject, spring: springProject, sql: sqlProject, postgres: postgresProject }
+const MAKERS = { node: nodeProject, spring: springProject, sql: sqlProject, postgres: postgresProject, mongo: mongoProject }
 
 /** Files of the build that aren't the learner's own, but that their code needs. */
 const partsOf = build => (build?.given ?? []).filter(g => !g.forChecks)

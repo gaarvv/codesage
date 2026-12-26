@@ -2,10 +2,14 @@
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { startMongo } from '../mongodb.mjs'
 import { startPostgres } from '../postgres.mjs'
 
 let postgres
-export const stopTools = () => postgres?.stop()
+let mongo
+export const stopTools = () => { postgres?.stop(); mongo?.stop() }
+// The projects would download a MongoDB. Here they take the one that's installed.
+if (process.env.MONGOD) Object.assign(process.env, { MONGOMS_SYSTEM_BINARY: process.env.MONGOD, MONGOMS_SYSTEM_BINARY_VERSION_CHECK: 'false' })
 
 /** Runs a command to its end. */
 export const run = (command, folder, env = {}) => new Promise(done => {
@@ -48,6 +52,21 @@ async function runOffice(folder, id) {
   return 'has its demo, and brings a real Postgres up to date'
 }
 
+/** Runs the demo, and fills a real MongoDB, but only when it's empty. */
+async function runApp(folder, id) {
+  const demo = await run('npm run -s demo', folder)
+  must(demo.ok && demo.said.includes('Dev Malhotra'), `npm run demo: ${demo.said}`)
+  mongo ??= await startMongo()
+  const env = { MONGODB_URL: mongo.url(id) }
+  const first = await run('npm run -s fill', folder, env)
+  must(first.ok && /is in/.test(first.said), `npm run fill: ${first.said}`)
+  const second = await run('npm run -s fill', folder, env)
+  must(!second.ok && /already: trains, trips, passengers, bookings/.test(second.said), `The second npm run fill should refuse: ${second.said}`)
+  const again = await run('npm run -s fill -- --reset', folder, env)
+  must(again.ok, `npm run fill -- --reset: ${again.said}`)
+  return 'has its demo, and fills a real MongoDB'
+}
+
 /** Follows the README of a Node.js project: creates the tables, starts it, asks it something, stops it. */
 async function startNode(folder, id, port) {
   if (!existsSync(join(folder, 'server.js'))) return 'no server yet'
@@ -80,4 +99,5 @@ export const TOOLS = {
   node: { ...NPM, live: startNode },
   sql: { ...NPM, live: runReports },
   postgres: { ...NPM, live: runOffice },
+  mongo: { ...NPM, live: runApp },
 }
