@@ -4,6 +4,9 @@ node_modules/
 # Build
 dist/
 
+# The local database of `npm run dev`
+.dev-database/
+
 # Environment
 .env
 .env.local

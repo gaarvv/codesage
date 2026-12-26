@@ -1,4 +1,5 @@
-// Progress lives in this browser's localStorage. There are no accounts.
+// Progress lives in this browser's localStorage. For people who sign in,
+// account.js also keeps a copy on the server.
 import { useSyncExternalStore } from 'react'
 import { ENGINES, LIVERIES, SPARE } from '../content/depot.js'
 import { LINES, levelById } from '../content/lines.js'
@@ -11,18 +12,15 @@ const EMPTY = {
 }
 const countStars = done => Object.values(done ?? {}).reduce((n, r) => n + r.stars, 0)
 
+/** Fills in whatever an older or empty save doesn't have. */
+const complete = saved => ({
+  ...EMPTY, ...saved,
+  best: { ...EMPTY.best, ...saved.best }, train: { ...EMPTY.train, ...saved.train }, today: { ...EMPTY.today, ...saved.today },
+  // People who played before there were coins get them for the stars they have.
+  coins: saved.coins ?? countStars(saved.done) * COINS.star,
+})
 export function load(text) {
-  try {
-    const saved = JSON.parse(text) ?? {}
-    return {
-      ...EMPTY, ...saved,
-      best: { ...EMPTY.best, ...saved.best }, train: { ...EMPTY.train, ...saved.train }, today: { ...EMPTY.today, ...saved.today },
-      // People who played before there were coins get them for the stars they have.
-      coins: saved.coins ?? countStars(saved.done) * COINS.star,
-    }
-  } catch {
-    return EMPTY
-  }
+  try { return complete(JSON.parse(text) ?? {}) } catch { return EMPTY }
 }
 
 const storage = typeof localStorage === 'undefined' ? null : localStorage
@@ -40,7 +38,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('storage', e => { if (e.key === KEY) { state = load(storage?.getItem(KEY)); listeners.forEach(fn => fn()) } })
 }
 
-const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn) }
+export const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn) }
 export const useProgress = () => useSyncExternalStore(subscribe, () => state)
 export const getProgress = () => state
 
@@ -166,4 +164,10 @@ export function clearDraft(id) {
 }
 export const toggleSound = () => set({ sound: !state.sound })
 export const setTheme = theme => set({ theme })
-export const resetProgress = () => set({ ...EMPTY, sound: state.sound, theme: state.theme })
+export const resetProgress = () => replaceProgress({})
+
+// ---- For account.js ----
+// Sound and theme belong to the device, so they stay out of the saved copy.
+export const portable = ({ sound: _, theme: __, ...progress } = state) => progress
+export const replaceProgress = progress => set({ ...complete(progress), sound: state.sound, theme: state.theme })
+export const completed = progress => portable(complete(progress))

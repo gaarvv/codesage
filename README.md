@@ -45,14 +45,26 @@ It isn't a Java compiler, and three differences are worth knowing:
 - `HashMap` and `HashSet` keep the order you added things in. Real Java doesn't promise any order.
 - Classes the levels don't use are mostly missing. You get a message saying so, not a wrong answer.
 
+### Accounts
+
+Signing in is optional. It keeps progress in Postgres, so it follows you to other devices.
+
+1. Google's button gives the browser a signed token. `POST /api/session` checks the signature and that the token was made for this app, then sets a session cookie that scripts can't read. The database holds only a hash of it.
+2. The game always saves in the browser first. A few seconds later, `game/sync.js` sends the change, along with the version it was based on.
+3. If another device saved in between, the server refuses and sends its copy. `game/merge.js` joins the two without paying for the same stop twice, and the browser tries again.
+
+The API is a handful of plain functions in `frontend/server/api.js` that take a web `Request` and return a `Response`. The tests run it on a real Postgres with several simulated browsers. The [design notes](docs/superpowers/specs/2026-12-26-google-sign-in-design.md) explain the choices.
+
 ### Where things are
 
 ```
 frontend/src/content/     Levels, explainers, countries, quiz questions, puzzles and depot prices
 frontend/src/engine/      Runs and grades learner code
-frontend/src/game/        XP, coins, ranks, streaks, daily jobs, saved progress, sound
+frontend/src/game/        XP, coins, ranks, streaks, daily jobs, saved progress, accounts, sound
 frontend/src/components/  Scenery, trains, the explainer player, the editor
 frontend/src/pages/       One file per screen
+frontend/server/          Sign-in and saved progress: the API, its tables and the local version
+frontend/api/             The addresses Vercel serves that API at
 frontend/tests/           Solves every level, checks every puzzle and explainer
 backend/                  FastAPI service that talks to the AI model on Groq
 ```
@@ -69,7 +81,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. The sign-in API runs there too, with its own small Postgres in `frontend/.dev-database`, so there's nothing to set up. The button shows once `src/config.js` has a [Google client ID](DEPLOYMENT.md#sign-in-with-google).
 
 For the AI tutor you also need Python 3.12 and a [Groq API key](https://console.groq.com). In a second terminal:
 
@@ -107,11 +119,20 @@ cd frontend && npm run check:spring
 | `POST /explain` | `code`, `language` |
 | `POST /convert` | `code`, `from_language`, `to_language` |
 
-The game uses `/mentor` and `/analyze`.
+The game uses `/mentor` and `/analyze`. Sign-in runs on the site itself:
+
+| Endpoint | What it does |
+|---|---|
+| `GET /api/session` | Who is signed in, and their progress |
+| `POST /api/session` | Signs in with a Google `credential` |
+| `DELETE /api/session` | Signs out |
+| `PUT /api/progress` | Saves `progress`, if `version` is still the latest |
+| `DELETE /api/account` | Deletes the account and everything in it |
 
 ## Limits
 
-- Progress is saved in one browser. There are no accounts, so it doesn't follow you to another device.
+- Without signing in, progress stays in one browser.
+- Progress is worked out in the browser, so people can fake their own. Don't build a leaderboard or a certificate on it.
 - Sage uses a small language model and can be wrong.
 - The solutions ship with the page, so anyone who looks can find them. Fine for learning, not for exams.
 

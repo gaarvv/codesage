@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "vercel-build": "node server/migrate.js && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "check:spring": "node tests/spring-boot/compare.mjs"
@@ -20,7 +21,9 @@
     "@fontsource-variable/overpass": "^6.0.0",
     "@fontsource-variable/overpass-mono": "^6.0.0",
     "@lezer/highlight": "^1.2.5",
+    "@neondatabase/serverless": "^1.2.2",
     "@uiw/react-codemirror": "^4.25.15",
+    "jose": "^6.3.1",
     "mingo": "^7.2.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

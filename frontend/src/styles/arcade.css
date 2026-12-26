@@ -146,7 +146,10 @@
 .stamps span { font-size: 0.93rem; }
 .stamps li[data-on='true'] { border: 4px double var(--bad); color: var(--bad); transform: rotate(-3deg); }
 .stamps li[data-on='true']:nth-child(even) { transform: rotate(2.500deg); border-color: var(--code-keyword); color: var(--code-keyword); }
-.log-reset { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; justify-content: space-between; border-top: 2px solid var(--rule); padding-top: 24px; color: var(--muted); }
+.log-account { display: grid; gap: 16px; border-top: 2px solid var(--rule); padding-top: 32px; }
+.log-account h2 { margin: 0; outline-offset: 6px; }
+.log-account p { max-width: 62ch; }
+.log-account [data-save='saved'] { color: var(--good); }
 
 @media (max-width: 900px) {
   .arcade-list { grid-template-columns: 1fr; }

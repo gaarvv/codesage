@@ -82,7 +82,8 @@ export default function Home() {
       </section>
 
       <footer className="foot">
-        <p>CodeSage is free and needs no account. Your progress is saved in this browser.</p>
+        <p>CodeSage is free, and you can play without an account.</p>
+        <Link to="/privacy">Privacy</Link>
         <a href="https://github.com/gaarvv/codesage">Source code on GitHub</a>
       </footer>
     </div>

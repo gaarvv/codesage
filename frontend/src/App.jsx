@@ -7,6 +7,7 @@ import MapPage from './pages/MapPage.jsx'
 import Logbook from './pages/Logbook.jsx'
 import Depot from './pages/Depot.jsx'
 import NotFound from './pages/NotFound.jsx'
+import Privacy from './pages/Privacy.jsx'
 
 // These carry the code editor, so they load only when needed.
 const Play = lazy(() => import('./pages/Play.jsx'))
@@ -16,7 +17,7 @@ const Rush = lazy(() => import('./pages/Rush.jsx'))
 const Switchyard = lazy(() => import('./pages/Switchyard.jsx'))
 const Ordering = lazy(() => import('./pages/Ordering.jsx'))
 
-const TITLES = { '/map': 'Map', '/arcade': 'Arcade', '/depot': 'Depot', '/sandbox': 'Sandbox', '/logbook': 'Logbook' }
+const TITLES = { '/map': 'Map', '/arcade': 'Arcade', '/depot': 'Depot', '/sandbox': 'Sandbox', '/logbook': 'Logbook', '/privacy': 'Privacy' }
 
 function PageChange() {
   const { pathname } = useLocation()
@@ -49,6 +50,7 @@ export default function App() {
             <Route path="/arcade/switch" element={<Switchyard />} />
             <Route path="/sandbox" element={<Sandbox />} />
             <Route path="/logbook" element={<Logbook />} />
+            <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

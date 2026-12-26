@@ -12,6 +12,7 @@ export const Cross = p => <Icon {...p}><path d="m6.500 6.500 11 11m0-11-11 11" /
 export const Star = ({ filled, size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m12 3.500 2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6L3.400 9.800l6-.8L12 3.500Z" /></svg>
 )
+export const Person = p => <Icon {...p}><circle cx="12" cy="8" r="4" /><path d="M4.500 20a7.500 7.500 0 0 1 15 0" /></Icon>
 export const Train = p => <Icon {...p}><rect x="5" y="3" width="14" height="14" rx="4" /><path d="M5 11h14M9 14.200h.01M15 14.200h.01M8.500 17 6 21M15.500 17l2.500 4" /></Icon>
 export const Coin = ({ size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#b27d00" /><circle cx="12" cy="11" r="9.500" fill="#f5b301" /><circle cx="12" cy="11" r="6.500" fill="#ffd766" /><path d="M12 7.200v7.600M9.500 9.200h5M9.500 12.800h5" stroke="#8a5f00" strokeWidth="1.800" strokeLinecap="round" /></svg>

@@ -168,6 +168,7 @@
 .celebrate-news { display: grid; gap: 8px; width: 100%; }
 .celebrate-news li { background: var(--wash); border-radius: 12px; padding: 11px 16px 8px; }
 .celebrate-learned { max-width: 34em; }
+.celebrate-save button { font-weight: 800; text-decoration: underline; text-underline-offset: 0.2em; }
 .celebrate .jobs { width: 100%; text-align: left; }
 .celebrate .actions { justify-content: center; margin-top: 4px; }
 .confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }

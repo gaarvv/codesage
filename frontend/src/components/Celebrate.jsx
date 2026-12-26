@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { lineOf, nextOnLine } from '../content/lines.js'
-import { todaysJobs, useProgress } from '../game/store.js'
+import { canSignIn, useAccount } from '../game/account.js'
+import { summary, todaysJobs, useProgress } from '../game/store.js'
 import { Rich } from './Bits.jsx'
 import { Coin, Star } from './Icons.jsx'
 import Jobs from './Jobs.jsx'
 import { Crossing } from './Rails.jsx'
+import { openSignIn } from './SignIn.jsx'
 
 const PAPER = ['#f5b301', '#e4472e', '#2563c9', '#12925a', '#c2307a', '#ffffff']
 
@@ -18,7 +20,10 @@ const Confetti = () => (
 /** Shown when a stop is finished: what you earned, what you learned, and where to go next. */
 export default function Celebrate({ level, reward, onClose }) {
   const dialog = useRef(null)
-  const jobsReady = todaysJobs(useProgress()).some(j => j.ready && !j.claimed)
+  const progress = useProgress()
+  const account = useAccount()
+  const firstStop = canSignIn && account.status === 'guest' && summary(progress).finished === 1
+  const jobsReady = todaysJobs(progress).some(j => j.ready && !j.claimed)
   const next = nextOnLine(level)
   const line = lineOf(level.line)
   useEffect(() => { if (!dialog.current.open) dialog.current.showModal() }, [])
@@ -49,6 +54,7 @@ export default function Celebrate({ level, reward, onClose }) {
           {next ? <Link autoFocus className="btn btn-main btn-big" to={`/play/${next.id}`}>Next stop: {next.boss ? 'Terminus' : next.name}</Link> : <Link autoFocus className="btn btn-main btn-big" to="/map">Choose another line</Link>}
           <button className="btn btn-quiet" onClick={() => dialog.current.close()}>Look at my result</button>
         </div>
+        {firstStop && <p className="celebrate-save">That’s your first stop. <button onClick={openSignIn}>Save my progress</button> to carry on from any device.</p>}
       </div>
     </dialog>
   )

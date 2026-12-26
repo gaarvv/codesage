@@ -1,9 +1,9 @@
-import { useRef } from 'react'
 import { Link } from 'react-router-dom'
+import Account from '../components/Account.jsx'
 import { Bullet, Meter } from '../components/Bits.jsx'
 import { ALL_LEVELS, LINES } from '../content/lines.js'
 import { dayKey, lastDays, rankFor, RANKS, STAMPS } from '../game/rules.js'
-import { resetProgress, summary, useProgress } from '../game/store.js'
+import { summary, useProgress } from '../game/store.js'
 
 const longDay = day => new Date(`${day}T12:00`).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })
 
@@ -11,7 +11,6 @@ export default function Logbook() {
   const progress = useProgress()
   const s = summary(progress)
   const rank = rankFor(progress.xp)
-  const dialog = useRef(null)
   const played = new Set(progress.days)
   const covered = new Set(progress.covered)
   const note = d => (played.has(d) ? 'played' : covered.has(d) ? 'covered by a spare ticket' : 'no play')
@@ -47,18 +46,7 @@ export default function Logbook() {
         <ul className="stamps">{STAMPS.map(b => <li key={b.id} data-on={progress.stamps.includes(b.id)}><b>{b.name}</b><span>{b.how}</span></li>)}</ul>
       </section>
 
-      <section className="log-reset">
-        <p>Your progress is saved in this browser only. Clearing site data removes it.</p>
-        <button className="btn btn-quiet" onClick={() => dialog.current.showModal()}>Erase my progress</button>
-        <dialog ref={dialog} aria-labelledby="erase-title">
-          <h2 id="erase-title">Erase all progress?</h2>
-          <p>This removes your XP, coins, stars, stamps, streak, train and saved code. It can’t be undone.</p>
-          <div className="actions">
-            <button className="btn btn-danger" onClick={() => { resetProgress(); dialog.current.close() }}>Erase my progress</button>
-            <button className="btn btn-quiet" onClick={() => dialog.current.close()}>Keep it</button>
-          </div>
-        </dialog>
-      </section>
+      <Account />
       {s.finished === 0 && <p><Link to="/play/sql-1">Start with the first stop</Link></p>}
     </div>
   )

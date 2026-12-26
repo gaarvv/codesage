@@ -75,6 +75,17 @@ Both projects follow the same pattern:
 
 The backend's address is in `frontend/.env.production`. Change it there if you host your own.
 
+### Sign in with Google
+
+Without these steps the game works, but the sign-in button stays hidden.
+
+1. **Database.** In the Vercel project, open **Storage → Create Database → Neon**. Pick the free plan and the region **Washington, D.C. (iad1)**, which is where the API runs, and connect it to the project. This adds `DATABASE_URL`. The build creates the tables
+2. **Google.** In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create a project and set the audience to **External**. Create a client of type **Web application** with your site's address and `http://localhost`, `http://localhost:5173` as **Authorized JavaScript origins**. Leave the redirect URIs empty
+3. On the **Audience** page, press **Publish app**, so anyone can sign in
+4. Put the client ID in `frontend/src/config.js` and deploy. It isn't a secret. The client *secret* isn't used, so don't copy it anywhere
+
+Neon's free plan gives 100 compute-hours a month. The database sleeps after five quiet minutes and uses the least when awake, which comes to about 400 hours of someone playing while signed in. After that it stops until the next month. The game carries on in the browser and saves when the database is back.
+
 ---
 
 ## After deploying both
@@ -123,4 +134,6 @@ Frontend runs at http://localhost:5173
 | First PaperMind request times out | Wait 90 seconds, try again (model loading) |
 | Vercel shows blank page | Check VITE_API_URL is set correctly in Vercel env |
 | "No text found" on PDF | PDF is image-based (scanned). Use a text-based PDF |
+| Google says "origin isn't allowed" | Add the exact address, with `https://` and no slash at the end, to the client's JavaScript origins. It can take a few minutes |
+| Signing in fails with "on our side" | Check that `DATABASE_URL` is set in Vercel, then deploy again so the tables are created |
 | Render service sleeping | Free tier sleeps after 15 min — first request is slow |

@@ -11,6 +11,9 @@ import './styles/visual.css'
 import './styles/play.css'
 import './styles/arcade.css'
 import App from './App.jsx'
+import { startAccount } from './game/account.js'
+
+startAccount()
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
