@@ -2,5 +2,6 @@ import originals from './originals.js'
 import m1 from './m1.js'
 import m2 from './m2.js'
 import m3 from './m3.js'
+import m4 from './m4.js'
 
-export const spring = { originals, modules: [m1, m2, m3] }
+export const spring = { originals, modules: [m1, m2, m3, m4] }

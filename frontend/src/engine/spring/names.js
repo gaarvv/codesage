@@ -21,7 +21,7 @@ export const KNOWN = {
     'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'JoinColumn', 'Version', 'Transient', 'Value', 'Qualifier', 'Order',
     'EnableWebSecurity', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation', 'FieldError', 'BindingResult']),
   calls: new Set(ASSERTIONS),
 }
 
@@ -36,6 +36,7 @@ export const IMPORTS = [
 /** Extra imports for the files that need them, by a word they use. */
 export const MORE_IMPORTS = [
   [/PasswordEncoder|SecurityFilterChain|HttpSecurity|UserDetails|Authentication\b|GrantedAuthority|SessionCreationPolicy|\bCustomizer/, ['org.springframework.security.config.Customizer', 'org.springframework.security.config.annotation.web.builders.HttpSecurity', 'org.springframework.security.config.annotation.web.configuration.EnableWebSecurity', 'org.springframework.security.config.http.SessionCreationPolicy', 'org.springframework.security.core.*', 'org.springframework.security.core.authority.SimpleGrantedAuthority', 'org.springframework.security.core.userdetails.*', 'org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder', 'org.springframework.security.crypto.password.PasswordEncoder', 'org.springframework.security.provisioning.InMemoryUserDetailsManager', 'org.springframework.security.web.SecurityFilterChain']],
+  [/\b(FieldError|BindingResult)\b/, ['org.springframework.validation.*']],
   [/@Order\b/, ['org.springframework.core.annotation.Order']],
   [/\bPrincipal\b/, ['java.security.Principal']],
   [/@Test\b/, ['org.junit.jupiter.api.*', 'static org.junit.jupiter.api.Assertions.*']],
