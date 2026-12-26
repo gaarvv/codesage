@@ -3,6 +3,8 @@ import { tidy } from '../../checks.js'
 import { seedCollections } from '../../railway.js'
 import { appData } from './sample.js'
 
+export { appData }
+
 /** Documents of the railway, ready for a picture. */
 export const docsOf = (name, ids) => seedCollections()[name].filter(d => !ids || ids.includes(d._id)).map(d => ({ key: d._id, ...d }))
 export const keyed = docs => docs.map((d, i) => ({ key: d._id ?? i + 1, ...d }))
