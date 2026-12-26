@@ -133,7 +133,7 @@ ALTER TABLE bookings ADD COLUMN extras jsonb NOT NULL DEFAULT '{}'
 
 -- Trips you can still catch, with all these words and all these features.
 CREATE FUNCTION search_trips(words text, needs text[]) RETURNS SETOF trips
-LANGUAGE sql AS $$
+LANGUAGE sql STABLE AS $$
   SELECT *
   FROM trips
   WHERE departs_at > now()
@@ -144,7 +144,7 @@ $$;
 
 -- Everything the screen about one trip needs, in one go.
 CREATE FUNCTION trip_page(trip int) RETURNS jsonb
-LANGUAGE sql AS $$
+LANGUAGE sql STABLE AS $$
   SELECT jsonb_build_object(
     'id', t.id,
     'origin', t.origin,
@@ -177,11 +177,11 @@ const build = {
     'In `db/4-extras.sql`, add to `trips`: `features`, a required list of text that starts empty, and `notes`, required text that starts as an empty text.',
     'Add to `bookings`: `extras`, required `jsonb` that starts as `{}`. It must be an object, never a list or a number.',
     'Give `trips` a generated column `search`, in `english`, made from the origin, the destination and the notes.',
-    'Write `search_trips(words text, needs text[])`, which returns `SETOF trips`: those that haven’t left yet, match the words, and have **all** the features in `needs`. Blank words match every trip. The first to leave comes first.',
+    'Write `search_trips(words text, needs text[])`, which returns `SETOF trips`: those that haven’t left yet, match the words, and have **all** the features in `needs`. Blank words match every trip. The first to leave comes first. `STABLE` in its first lines promises that it only reads, which helps Postgres to make it fast.',
     'Write `trip_page(trip int)`, which returns one `jsonb` object with `id`, `origin`, `destination`, `seatsLeft`, `features` and `passengers`. That’s a list of objects with `name` and `extras`, one for each open booking, in the order they were made.',
   ],
   railway: false,
-  adds: { [EXTRAS]: '-- Extras for trips and bookings, and a search over all of it.\n\n\n-- Trips you can still catch, with all these words and all these features.\nCREATE FUNCTION search_trips(words text, needs text[]) RETURNS SETOF trips\nLANGUAGE sql AS $$\n  SELECT *\n  FROM trips\n$$;\n' },
+  adds: { [EXTRAS]: '-- Extras for trips and bookings, and a search over all of it.\n\n\n-- Trips you can still catch, with all these words and all these features.\nCREATE FUNCTION search_trips(words text, needs text[]) RETURNS SETOF trips\nLANGUAGE sql STABLE AS $$\n  SELECT *\n  FROM trips\n$$;\n' },
   solution: { ...m3.build.solution, [EXTRAS]: SEARCH },
   checks: [
     ...works(
@@ -216,7 +216,7 @@ const build = {
     ),
     ...CLEAN(['The search column looks after itself', code => /generated\s+always\s+as\s*\([\s\S]*?to_tsvector/i.test(code), 'Make `search` a generated column, so that no app ever has to remember to update it.'], ['The first files are as they were', (code, files) => !/features/i.test(files['db/1-tables.sql'] ?? ''), 'Don’t change `db/1-tables.sql`. It has already run. A new file with `ALTER TABLE` brings every database up to date.']),
   ],
-  hints: ['The rule for the extras is `CHECK (jsonb_typeof(extras) = \'object\')`. The search column is like the one from the last stop, with `origin || \' \' || destination || \' \' || notes`.', 'In `search_trips`, combine three tests: `departs_at > now()`, `(trim(words) = \'\' OR search @@ websearch_to_tsquery(\'english\', words))` and `features @> needs`.', 'For `trip_page`, join bookings and customers with `LEFT JOIN`, group by the trip, and collect the people with `jsonb_agg(…) FILTER (WHERE b.id IS NOT NULL)` inside a `COALESCE(…, \'[]\')`. A function in `LANGUAGE sql` is just the query between the `$$`.'],
+  hints: ['The rule for the extras is `CHECK (jsonb_typeof(extras) = \'object\')`. The search column is like the one from the last stop, with `origin || \' \' || destination || \' \' || notes`.', 'In `search_trips`, combine three tests: `departs_at > now()`, `(trim(words) = \'\' OR search @@ websearch_to_tsquery(\'english\', words))` and `features @> needs`.', 'For `trip_page`, join bookings and customers with `LEFT JOIN`, group by the trip, and collect the people with `jsonb_agg(…) FILTER (WHERE b.id IS NOT NULL)` inside a `COALESCE(…, \'[]\')`. A function in `LANGUAGE sql STABLE` is just the query between the `$$`.'],
   takeaway: 'Fixed columns for what you always have, lists and JSON for what varies, and one search over everything.',
 }
 
