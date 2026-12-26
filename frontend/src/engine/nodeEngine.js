@@ -7,7 +7,7 @@ import { openDatabase, resetDatabase } from './node/pg.js'
 import { NodeProblem, placeOf, startProgram, syntaxError } from './node/program.js'
 import { look, planted } from './sources.js'
 
-const ENV = { NODE_ENV: 'development', API_KEY: 'signal-box-7' }
+const ENV = { NODE_ENV: 'development', API_KEY: 'signal-box-7', DATABASE_URL: 'postgres://localhost/railway' }
 const wait = ms => new Promise(r => setTimeout(r, ms))
 
 function withLimit(work, ms) {
@@ -84,6 +84,7 @@ function helpers(program, level, project, db) {
   return { t, trace }
 }
 
+const lineAt = (text, position) => (position ? text.slice(0, Number(position) - 1).split('\n').length : null)
 const usesDatabase = level => level?.database !== undefined
 const setupOf = (level, files) => (typeof level.database === 'function' ? level.database(files) : level.database)
 
@@ -139,11 +140,15 @@ export async function grade({ level, code, files }) {
     const wrong = name.endsWith('.js') && syntaxError(name, text)
     if (wrong) return { ok: false, error: explain(Object.assign(wrong, { file: name }), project), logs: [] }
   }
-  const { program: first } = await start(project.all)
+  let first
+  try { first = (await start(project.all)).program } catch (e) {
+    // The only thing that can go wrong this early is the learner's own schema.
+    return { ok: false, error: { message: `schema.sql: ${e.message}`, hint: null, ...('schema.sql' in project.mine && { file: 'schema.sql', line: lineAt(project.all['schema.sql'], e.position) }) }, logs: [] }
+  }
   try {
     if (!/\.test\.js$/.test(project.main)) {
       if (project.alone) first.load(project.main)
-      else await level.start?.({ load: first.load })
+      else await level.open?.({ load: first.load })
     }
   } catch (e) {
     return { ok: false, error: explain(e, project), logs: first.logs }

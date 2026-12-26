@@ -25,7 +25,8 @@ const shape = r => ({ command: r.command ?? null, rows: r.rows, rowCount: r.rowC
 
 export async function resetDatabase(db, setup = '') {
   await db.exec('rollback').catch(() => {})
-  await db.exec(`reset all; drop schema if exists public cascade; create schema public; ${setup}`)
+  await db.exec('reset all; drop schema if exists public cascade; create schema public')
+  await db.exec(setup) // on its own, so that an error's position fits the file
 }
 
 async function ask(db, query, values) {
