@@ -128,7 +128,7 @@ async function runSuite(test, level, project, start) {
 
 const TOO_SLOW = /never got a response|Took longer than|waited in vain|connections are taken|never ended/
 
-export async function grade({ level, code, files }) {
+export async function grade({ level, code, files, beat = () => {} }) {
   const project = projectOf(level, code, files)
   const db = usesDatabase(level) ? await openDatabase() : undefined
   const start = async (all, test) => {
@@ -160,6 +160,7 @@ export async function grade({ level, code, files }) {
   let slow = 0
   for (const test of checks.filter(c => !c.look)) {
     const { name, group } = test
+    beat()
     if (slow >= 4) { tests.push({ name, group, ok: false, message: 'Not checked yet, as too many checks before this one got no answer.' }); continue }
     if (test.suite) {
       try { await withLimit(() => runSuite(test, level, project, start), 9000); tests.push({ name, group, ok: true }) } catch (e) { tests.push({ name, group, ok: false, message: e.message }) }

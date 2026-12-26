@@ -11,6 +11,7 @@
     "test": "vitest run",
     "check:spring": "node tests/spring-boot/compare.mjs",
     "check:node": "node tests/node/compare.mjs",
+    "check:sql": "node tests/sql/compare.mjs",
     "check:exports": "node tests/exports/run.mjs"
   },
   "dependencies": {

@@ -19,12 +19,13 @@ export function createSources(files) {
 /** Code without its comments, for checks that look at how something was written. */
 export const bare = code => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:"'])\/\/.*$/gm, '$1')
 
-/** The checks on how well a build is organised. `find` gets all code, and each file by name. */
-export function look(checks, files) {
-  const own = Object.fromEntries(files.map(f => [f.name, bare(f.code)]))
+/** The checks on how well a build is organised. `look` gets all code, each file by name, and the same with comments. */
+export function look(checks, files, strip = bare) {
+  const own = Object.fromEntries(files.map(f => [f.name, strip(f.code)]))
+  const raw = Object.fromEntries(files.map(f => [f.name, f.code]))
   const all = Object.values(own).join('\n')
   return checks.filter(c => c.look).map(c => {
-    const ok = c.look instanceof RegExp ? c.look.test(all) : Boolean(c.look(all, own))
+    const ok = c.look instanceof RegExp ? c.look.test(all) : Boolean(c.look(all, own, raw))
     return { name: c.name, group: c.group, ok, message: ok ? undefined : c.tip }
   })
 }

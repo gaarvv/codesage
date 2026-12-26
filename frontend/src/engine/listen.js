@@ -5,7 +5,7 @@ const nothing = async () => true
 export function listen(engine, items) {
   self.onmessage = async ({ data: { id, action, levelId, ...input } }) => {
     try {
-      const result = await (engine[action] ?? nothing)({ ...input, level: items.get(levelId) })
+      const result = await (engine[action] ?? nothing)({ ...input, level: items.get(levelId), beat: () => self.postMessage({ id, beat: true }) })
       self.postMessage({ id, result })
     } catch (e) {
       self.postMessage({ id, failure: e?.message ?? String(e) })

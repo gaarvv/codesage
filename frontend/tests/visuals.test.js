@@ -7,8 +7,10 @@ import { VISUALS } from '../src/content/visuals.js'
 import * as sql from '../src/engine/sqlEngine.js'
 import * as mongo from '../src/engine/mongoEngine.js'
 
-// Stops whose picture lives in visuals.js. Newer lessons carry their own, which courses/check.js checks.
-const ALL_LEVELS = (await Promise.all(LINES.map(l => loadCourse(l.id)))).flatMap(c => [...c.values()]).filter(l => VISUALS[l.id])
+// Pictures live in visuals.js, or with the lesson itself. courses/check.js checks the pictures of
+// the Node.js and Spring lessons, which are mostly drawings. The ones of the databases show real results.
+const pictureOf = l => l.visual ?? VISUALS[l.id]
+const ALL_LEVELS = (await Promise.all(LINES.map(l => loadCourse(l.id)))).flatMap(c => [...c.values()]).filter(l => VISUALS[l.id] || (l.visual && ['sql', 'mongo'].includes(l.kind)))
 
 const plain = v => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)))
 /** What the last picture shows, in the shape a query result has. */
@@ -19,7 +21,7 @@ const shown = v => {
 
 describe('explainers', () => {
   it.each(ALL_LEVELS.map(l => [l.id, l]))('%s points at real lines of its example', (id, level) => {
-    const visual = VISUALS[id]
+    const visual = pictureOf(level)
     const code = level.example.split('\n')
     expect(visual.frames.length).toBeGreaterThan(2)
     for (const f of visual.frames) {
@@ -30,16 +32,16 @@ describe('explainers', () => {
     }
   })
   it('gives every row a place in every frame', () => {
-    for (const v of Object.values(VISUALS).filter(x => x.kind === 'table')) {
+    for (const v of ALL_LEVELS.map(pictureOf).filter(x => x.kind === 'table')) {
       for (const { key, places } of layRows(v.frames)) for (const p of places) expect(p.at, String(key)).toBeGreaterThanOrEqual(0)
     }
   })
 
   // The last picture has to match what the example really returns. Where an
   // explainer shows only some rows, the example runs against just those.
-  const tables = ALL_LEVELS.filter(l => VISUALS[l.id].kind === 'table' && !VISUALS[l.id].loose)
+  const tables = ALL_LEVELS.filter(l => pictureOf(l).kind === 'table' && !pictureOf(l).loose)
   it.each(tables.filter(l => l.kind === 'sql').map(l => [l.id, l]))('%s ends with what Postgres returns', async (id, level) => {
-    const visual = VISUALS[id]
+    const visual = pictureOf(level)
     const only = Object.entries(visual.only ?? {}).map(([t, ids]) => `ALTER TABLE ${t} DISABLE TRIGGER ALL; DELETE FROM ${t} WHERE id NOT IN (${ids}); ALTER TABLE ${t} ENABLE TRIGGER ALL;`).join(' ')
     const setup = [id === 'pg-3' ? "CREATE TABLE settings (key text primary key, value text); INSERT INTO settings VALUES ('theme','light'), ('language','en');" : level.setup, only].filter(Boolean).join(' ')
     const check = visual.check ?? (id === 'pg-3' ? 'SELECT key, value FROM settings' : '')
@@ -50,7 +52,7 @@ describe('explainers', () => {
     expect(sort(plain(shown(visual)))).toEqual(sort(rows))
   })
   it.each(tables.filter(l => l.kind === 'mongo').map(l => [l.id, l]))('%s ends with what MongoDB returns', async (id, level) => {
-    const visual = VISUALS[id]
+    const visual = pictureOf(level)
     const { cols, rows } = visual.frames.at(-1)
     const only = Object.entries(visual.only ?? {}).map(([c, ids]) => `db.${c}.deleteMany({ _id: { $nin: [${ids}] } });\n`).join('')
     const { docs, error } = await mongo.run({ code: `${only}${level.example}${visual.check ? `\n;${visual.check}` : ''}` })

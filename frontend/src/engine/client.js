@@ -6,7 +6,7 @@ const START = {
   node: () => new Worker(new URL('./node.worker.js', import.meta.url), { type: 'module' }),
   spring: () => new Worker(new URL('./spring.worker.js', import.meta.url), { type: 'module' }),
 }
-// Grading Node code runs several checks of up to 2 seconds each, so it gets longer.
+// How long an engine may be silent. It speaks up after every check, so a build with many checks has time.
 const GRADE_LIMIT = { sql: 10000, mongo: 5000, node: 15000, spring: 8000 }
 const RUN_LIMIT = { sql: 10000, mongo: 5000, node: 6000, spring: 6000 }
 const LOAD_LIMIT = 90000
@@ -22,6 +22,7 @@ function connect(kind) {
   worker.onmessage = ({ data }) => {
     const job = waiting.get(data.id)
     if (!job) return
+    if (data.beat) return job.wait() // Still busy, but getting somewhere.
     waiting.delete(data.id)
     clearTimeout(job.timer)
     if ('failure' in data) job.reject(new Error(data.failure))
@@ -43,8 +44,9 @@ function send(kind, message, limit, reason) {
   const entry = connect(kind)
   return new Promise((resolve, reject) => {
     const id = nextId++
-    const timer = setTimeout(() => stop(kind, reason), limit)
-    entry.waiting.set(id, { resolve, reject, timer })
+    const job = { resolve, reject, wait() { clearTimeout(job.timer); job.timer = setTimeout(() => stop(kind, reason), limit) } }
+    job.wait()
+    entry.waiting.set(id, job)
     entry.worker.postMessage({ id, ...message })
   })
 }
@@ -67,7 +69,7 @@ const TOO_LONG = 'Stopped: your code ran for too long. Look for a loop that neve
 export async function grade(kind, id, work) {
   await prepare(kind, id)
   const build = typeof work !== 'string'
-  return send(kind, { action: 'grade', levelId: id, [build ? 'files' : 'code']: work }, GRADE_LIMIT[kind] * (build ? 3 : 1), TOO_LONG)
+  return send(kind, { action: 'grade', levelId: id, [build ? 'files' : 'code']: work }, GRADE_LIMIT[kind], TOO_LONG)
 }
 
 export async function run(kind, code) {

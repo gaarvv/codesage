@@ -67,7 +67,7 @@ function runSuite(test, sources) {
   if (test.suite === 'fails' && !failed.length) throw new Error('All your tests still passed with this mistake in the code. Add one that notices it.')
 }
 
-export async function grade({ level, code, files }) {
+export async function grade({ level, code, files, beat = () => {} }) {
   const sources = sourcesOf(level, code, files)
   let logs
   try {
@@ -79,6 +79,7 @@ export async function grade({ level, code, files }) {
   const tests = []
   let said = null // what the first failing check printed, or else the first one
   for (const test of checks.filter(c => !c.look)) {
+    beat()
     const { name, group } = test
     let trace, app
     try {
