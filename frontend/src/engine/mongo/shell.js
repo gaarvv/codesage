@@ -12,7 +12,7 @@ export class Cursor {
   map(fn) { return this.toArray().map(fn) }
   forEach(fn) { this.toArray().forEach(fn) }
   count() { return this.store.count(this.name, this.filter) }
-  explain() { return this.store.explain(this.name, this.filter, this.options.sort, this.toArray().length) }
+  explain() { return this.store.explain(this.name, this.filter, this.options, this.toArray().length) }
 }
 
 export class Collection {

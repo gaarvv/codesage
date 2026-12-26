@@ -74,11 +74,12 @@ const FOUND = 137
 const JUMPS = [100, 150, FOUND]
 function Cells({ visual, step }) {
   const { read } = visual.frames[step]
+  const { title = 'scans, 100 rows in each square', all = '20,000 rows read', one = '1 row read' } = visual
   return (
     <div className="v-cells">
-      <p className="v-title">scans, 100 rows in each square</p>
+      <p className="v-title">{title}</p>
       <div key={read}>{Array.from({ length: CELLS }, (_, i) => <i key={i} data-read={read === 'all' || (read === 'index' && JUMPS.includes(i)) || undefined} data-found={(read && i === FOUND) || undefined} style={{ animationDelay: read === 'all' ? `${i * 6}ms` : `${JUMPS.indexOf(i) * 350}ms` }} />)}</div>
-      <p className="v-count">{read === 'all' ? '20,000 rows read' : read === 'index' ? '1 row read' : 'Nothing read yet'}</p>
+      <p className="v-count">{read === 'all' ? all : read === 'index' ? one : 'Nothing read yet'}</p>
     </div>
   )
 }

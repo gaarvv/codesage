@@ -12,7 +12,11 @@ import { assert, complaint, explain as explainFile, projectOf, wait, withLimit }
 import { look } from './sources.js'
 
 /** The collections of a level: those of the railway, and its own. */
-export const dataOf = level => ({ ...(!level?.onlyOwnData && seedCollections()), ...(typeof level?.data === 'function' ? level.data() : level?.data) })
+export const dataOf = (level, change) => {
+  const made = d => (typeof d === 'function' ? d() : d)
+  const all = { ...(!level?.onlyOwnData && seedCollections()), ...made(level?.data), ...made(change) }
+  return Object.fromEntries(Object.entries(all).filter(([, docs]) => docs !== null))
+}
 
 function evaluate(db, code) {
   const names = { db, ...GLOBALS }
@@ -29,7 +33,7 @@ function evaluate(db, code) {
 
 const explain = e => ({ message: `${/^(Error|MongoServerError)$/.test(e.name) ? '' : `${e.name}: `}${e.message}`, hint: e.hint ?? null })
 /** A new run starts from the same data and the same ids. */
-const start = (level, change) => { ObjectId.restart(); return createStore({ ...dataOf(level), ...change }) }
+const start = (level, change) => { ObjectId.restart(); return createStore(dataOf(level, change)) }
 
 export const warm = async () => true
 

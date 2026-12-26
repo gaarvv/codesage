@@ -51,7 +51,7 @@ try {
     if (item.checks || item.file) {
       const files = { ...Object.fromEntries((item.given ?? []).map(f => [f.name, f.code])), ...(item.checks ? item.solution : { [item.file]: item.solution }) }
       for (const check of (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly)) {
-        const db = await real.reset('app', { ...dataOf(item), ...check.data })
+        const db = await real.reset('app', dataOf(item, check.data))
         const program = startProgram(files, { modules: { mongodb: () => real.driver } })
         const asked = async work => {
           const list = []
@@ -66,7 +66,7 @@ try {
     }
     if (item.tests) {
       for (const test of item.tests.filter(c => !c.look && !c.hereOnly)) {
-        await real.reset('app', { ...dataOf(item), ...test.data })
+        await real.reset('app', dataOf(item, test.data))
         try {
           if (item.setup) await real.run(item.setup)
           const returned = plain(await real.run(item.solution))
@@ -77,7 +77,7 @@ try {
       continue
     }
     for (const change of [null, ...(item.also ?? [])]) {
-      await real.reset('app', { ...dataOf(item), ...change })
+      await real.reset('app', dataOf(item, change))
       let theirs
       try {
         if (item.setup) await real.run(item.setup)

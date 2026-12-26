@@ -11,6 +11,8 @@ export const keyed = docs => docs.map((d, i) => ({ key: d._id ?? i + 1, ...d }))
 
 /** All builds work on the data of the app, not on that of the stops. */
 export const APP = { onlyOwnData: true, data: appData }
+/** A database in which nothing has been created yet. */
+export const NOTHING = Object.fromEntries(Object.keys(appData()).map(name => [name, null]))
 /** The data of the app with some documents changed: { trips: { 101: { status: 'late' } } }, or null to leave one out. */
 export const appWith = changes => Object.fromEntries(Object.entries(changes).map(([name, edits]) => [name, [
   ...appData()[name].filter(d => edits[d._id] !== null).map(d => ({ ...d, ...edits[d._id] })),

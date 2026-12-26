@@ -42,7 +42,7 @@ class FindCursor extends Cursor {
       skip(n) { options.skip = wholeNumber(n, 'skip'); return this },
       project(p) { options.projection = p; return this },
       collation(c) { options.collation = c; return this },
-      async explain() { await later(); return store.explain(name, nulls(filter), options.sort, store.find(name, nulls(filter), options).length) },
+      async explain() { await later(); return store.explain(name, nulls(filter), options, store.find(name, nulls(filter), options).length) },
     })
   }
 }

@@ -1,7 +1,7 @@
 // A MongoDB in memory: collections with their documents, rules and indexes.
 // The shell and the driver are two ways to talk to it.
 import { sameDeep } from '../node/testing.js'
-import { aggregate, change, find, matches } from './language.js'
+import { aggregate, change, find, matches, sortDocs } from './language.js'
 import { problems } from './schema.js'
 import { at, bsonType, compareValues, copy, idFirst, isNumber, MongoError, ObjectId, same, seenAt } from './values.js'
 
@@ -54,7 +54,7 @@ export function createStore(seed = {}) {
 
   // ---- Reading ----
   /** Which index helps with this filter and this order, and how many documents have to be read. */
-  function plan(name, filter = {}, sort = {}) {
+  function plan(name, filter = {}, sort = {}, { limit = 0, skip = 0 } = {}) {
     const c = open(name)
     const parts = { ...filter, ...Object.assign({}, ...(filter.$and ?? [])) }
     /** How well an index on this field helps. A text that may be anywhere in the field means going through the whole index. */
@@ -86,16 +86,25 @@ export function createStore(seed = {}) {
       return { index, used, sorted, whole }
     }).filter(Boolean).sort((a, b) => a.whole - b.whole || b.used.length - a.used.length || b.sorted - a.sorted || Object.keys(a.index.key).length - Object.keys(b.index.key).length)
     const best = choices[0]
-    const read = best ? find(c.docs, Object.fromEntries(best.used.map(p => [p, parts[p]])), undefined).length : c.docs.length
+    const reach = best ? find(c.docs, Object.fromEntries(best.used.map(p => [p, parts[p]]))) : c.docs
+    // With a limit, the search stops as soon as it has enough. Sorting afterwards needs all of them.
+    const enough = limit && !(order.length && !best?.sorted) ? Math.abs(limit) + skip : Infinity
+    const inOrder = best ? sortDocs(reach, best.sorted ? sort : best.index.key) : reach
+    const wanted = enough === Infinity ? null : matches(filter)
+    let read = 0
+    for (let got = 0; read < inOrder.length && got < enough; read++) if (wanted?.(inOrder[read])) got++
+    // What an index can skip by itself is never fetched.
+    if (best && enough !== Infinity && Object.keys(parts).every(p => best.used.includes(p))) read = Math.max(0, read - skip)
     const source = best ? { stage: 'FETCH', inputStage: { stage: 'IXSCAN', keyPattern: best.index.key, indexName: best.index.name } } : { stage: 'COLLSCAN' }
-    return { stage: order.length && !best?.sorted ? { stage: 'SORT', sortPattern: sort, inputStage: source } : source, read, keys: !best ? 0 : best.whole ? c.docs.length : read }
+    const found = order.length && !best?.sorted ? { stage: 'SORT', sortPattern: sort, inputStage: source } : limit ? { stage: 'LIMIT', limitAmount: Math.abs(limit), inputStage: source } : source
+    return { stage: found, read, keys: !best ? 0 : best.whole ? c.docs.length : read }
   }
-  const note = (op, name, filter, sort) => { log.push({ op, collection: name, ...(collections.has(name) && docsOf(name).length ? plan(name, filter, sort) : { read: 0 }) }) }
+  const note = (op, name, filter, sort, options) => { log.push({ op, collection: name, ...(collections.has(name) && docsOf(name).length ? plan(name, filter, sort, options) : { read: 0 }) }) }
 
   function read(name, filter = {}, options = {}) {
     checkFilter(filter)
     if (options.skip < 0) throw new MongoError(`BSON field 'skip' value must be >= 0, actual value '${options.skip}'`)
-    note('find', name, filter, options.sort)
+    note('find', name, filter, options.sort, options)
     return find(docsOf(name), filter, options.projection, options).map(copy)
   }
   function flowThrough(name, stages) {
@@ -261,8 +270,8 @@ export function createStore(seed = {}) {
     if ('validator' in order) open(order.collMod).validator = rules(order.validator)
     return { ok: 1 }
   }
-  const explain = (name, filter, sort, returned) => {
-    const p = plan(name, filter, sort)
+  const explain = (name, filter, options, returned) => {
+    const p = plan(name, filter, options.sort, options)
     return { queryPlanner: { namespace: `${DATABASE}.${name}`, winningPlan: p.stage }, executionStats: { executionSuccess: true, nReturned: returned, totalKeysExamined: p.keys, totalDocsExamined: p.read } }
   }
   return {
