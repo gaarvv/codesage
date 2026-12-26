@@ -15,6 +15,7 @@ import { spring } from '../../src/content/courses/spring/index.js'
 import { assert } from '../../src/engine/nodeEngine.js'
 import { readSettings, startApp } from '../../src/engine/spring/app.js'
 import { IMPORTS, MORE_IMPORTS } from '../../src/engine/spring/names.js'
+import { planted } from '../../src/engine/sources.js'
 import { PROBES } from './probes.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -45,7 +46,7 @@ rmSync(generated, { recursive: true, force: true })
 rmSync(`${here}target/classes`, { recursive: true, force: true })
 for (const p of programs) {
   write(p.name, p.files)
-  p.checks?.forEach((c, i) => { if (c.suite) write(`${p.name}s${i}`, p.files.map(f => (c.swap && f.name in c.swap ? { ...f, code: c.swap[f.name] } : f))) })
+  p.checks?.forEach((c, i) => { if (c.suite) write(`${p.name}s${i}`, planted(c.swap, p.files)) })
 }
 console.log(`Compiling ${programs.length} programs with Spring Boot…`)
 const build = spawnSync('mvn', ['-q', '-B', 'compile', 'dependency:build-classpath', '-Dmdep.outputFile=target/classpath'], { cwd: here, encoding: 'utf8' })

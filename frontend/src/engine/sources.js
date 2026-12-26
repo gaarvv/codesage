@@ -29,6 +29,16 @@ export function look(checks, files) {
   })
 }
 
+/**
+ * The files with a planted mistake in them. `swap` holds the files to replace,
+ * or is a function that puts a mistake into the learner's own code.
+ */
+export function planted(swap, files) {
+  const own = Object.fromEntries(files.map(f => [f.name, f.code]))
+  const other = typeof swap === 'function' ? swap(own) : swap ?? {}
+  return files.map(f => (f.name in other ? { ...f, code: other[f.name] } : f))
+}
+
 /** Indents code by its braces, for solutions that are kept as a list of tiles. */
 export function indent(code) {
   let depth = 0

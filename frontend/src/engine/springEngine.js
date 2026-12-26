@@ -4,7 +4,7 @@ import { Thrown } from './java/values.js'
 import { startApp } from './spring/app.js'
 import { assert } from './nodeEngine.js'
 import { checkRules } from './compare.js'
-import { createSources, look } from './sources.js'
+import { createSources, look, planted } from './sources.js'
 
 /** The learner's code comes first, so its line numbers are the ones in the editor. */
 const sourcesOf = (level, code, files) => createSources([
@@ -56,11 +56,11 @@ export async function run({ code }) {
 
 /**
  * Runs the learner's own JUnit tests. `suite: 'passes'` means they must pass on this
- * code. `suite: 'fails'` swaps in a file with a mistake, and one of them must notice.
+ * code. `suite: 'fails'` plants a mistake in it, and one of them must notice.
  */
 function runSuite(test, sources) {
-  const list = sources.list.map(f => (test.swap && f.name in test.swap ? { ...f, code: test.swap[f.name] } : f))
-  const results = startApp(list).runTests()
+  if (test.suite === 'fails' && startApp(sources.list).runTests().some(r => !r.ok)) throw new Error('One of your tests fails on the right code. Repair that first.')
+  const results = startApp(planted(test.swap, sources.list)).runTests()
   if (!results.length) throw new Error('There are no tests yet. A test is a void method with @Test above it.')
   const failed = results.filter(r => !r.ok)
   if (test.suite === 'passes' && failed.length) throw new Error(`${failed[0].name}() fails, but the code it tests is right: ${failed[0].message}`)

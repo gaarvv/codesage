@@ -145,6 +145,7 @@ export function createLibrary(rt) {
     StringBuilder: { append: (b, v) => { b.text += str(v); return b }, toString: b => b.text, length: b => b.text.length, reverse: b => { b.text = [...b.text].reverse().join(''); return b } },
     PrintStream: { println: (o, v = '') => rt.log(o.level, str(v)), print: (o, v) => rt.log(o.level, str(v)), printf: (o, p, ...a) => rt.log(o.level, format(p, a).replace(/\n$/, '')) },
     Logger: Object.fromEntries([['info', 'log'], ['debug', 'log'], ['warn', 'warn'], ['error', 'error']].map(([name, level]) => [name, (_, text, ...a) => {
+      if (name === 'debug') return // hidden unless it's turned on, as in a real app
       let at = 0
       rt.log(level, str(text).replace(/\{\}/g, () => str(a[at++])))
     }])),
