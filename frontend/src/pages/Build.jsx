@@ -192,7 +192,7 @@ function Workshop({ build, m }) {
           {start.practice && tab === 'job' && <p className="note">{PRACTICE[start.practice]}</p>}
           {tab === 'job' && (
             <>
-              <div className="sage-story"><Owl size={76} /><p className="bubble">{build.intro}</p></div>
+              <div className="sage-story"><Owl size={76} /><p className="bubble"><Rich>{build.intro}</Rich></p></div>
               <ol className="steps">{build.steps.map(s => <li key={s}><Rich>{s}</Rich></li>)}</ol>
               <p className="judged">You’re judged on whether it works ({GROUPS.works.points} points), how it handles bad input ({GROUPS.careful.points}) and how well it’s organised ({GROUPS.tidy.points}).</p>
             </>

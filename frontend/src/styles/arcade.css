@@ -121,7 +121,7 @@
 .log-rank { background: var(--sign); color: #fff; border-radius: 26px; padding: clamp(24px, 4vw, 44px); display: grid; gap: 34px; }
 .log-rank h1 { font-size: clamp(2.4rem, 6vw, 4rem); font-weight: 850; letter-spacing: -0.03em; }
 .log-rank p { margin-top: 6px; color: #d5e2dc; }
-.ladder { display: grid; grid-template-columns: repeat(9, 1fr); position: relative; }
+.ladder { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 14px; position: relative; }
 .ladder li { position: relative; padding: 28px 8px 0 0; line-height: 1.25; font-size: 0.95rem; font-weight: 650; color: var(--sign-muted); }
 .ladder li::before { content: ''; position: absolute; top: 5px; left: 0; right: 0; height: 6px; background: var(--sign-soft); }
 .ladder li:last-child::before { right: auto; width: 0; }
@@ -132,9 +132,10 @@
 .ladder span, .ladder small { display: block; }
 .ladder small { font-weight: 500; }
 .log-lines { display: grid; gap: 14px; margin-bottom: 14px; }
-.log-lines li { display: grid; grid-template-columns: 34px 124px 1fr 84px; gap: 14px; align-items: center; }
+.log-lines li { display: grid; grid-template-columns: 34px 124px 1fr 128px 92px; gap: 14px; align-items: center; }
 .log-lines .meter { height: 12px; border-radius: 6px; }
-.log-lines li > span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.log-lines li > a { font-weight: 700; }
+.log-lines li > span:not([role]):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .days { display: grid; grid-template-columns: repeat(7, 38px); gap: 6px; margin-top: 14px; }
 .days li { position: relative; height: 38px; border-radius: 6px; background: var(--sunk); }
 .days li[data-on='true'] { background: var(--line-sql); }
@@ -153,7 +154,7 @@
 
 @media (max-width: 900px) {
   .arcade-list { grid-template-columns: 1fr; }
-  .ladder { grid-template-columns: 1fr; }
+  .ladder { grid-template-columns: 1fr; row-gap: 0; }
   .ladder li { padding: 0 0 16px 30px; }
   .ladder li::before { top: 6px; bottom: -6px; left: 5px; right: auto; width: 6px; height: auto; }
   .ladder li:last-child::before { display: none; }
@@ -165,6 +166,6 @@
   .yard-train { width: 78px; }
   .rush-options { grid-template-columns: 1fr; }
   .rush-options button { min-height: 56px; }
-  .log-lines li { grid-template-columns: 34px 1fr auto; }
+  .log-lines li { grid-template-columns: 34px 1fr auto auto; gap: 8px 14px; }
   .log-lines .meter { grid-column: 1 / -1; grid-row: 2; }
 }

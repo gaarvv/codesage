@@ -43,7 +43,7 @@ function Learn({ level, onDone }) {
     <>
       <div className="sage-story">
         <Owl size={76} />
-        <p className="bubble">{level.story}</p>
+        <p className="bubble"><Rich>{level.story}</Rich></p>
       </div>
       <Visual visual={level.visual ?? VISUALS[level.id]} code={level.example} kind={level.kind} onDone={onDone} />
       <section className="points">

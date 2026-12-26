@@ -66,7 +66,7 @@ export default function Sandbox() {
         </div>
         {mode === 'sql' && <DataPeek key="sql" tables={Object.keys(TABLES)} />}
         {mode === 'mongo' && <DataPeek key="mongo" collections={['trains', 'trips', 'passengers']} />}
-        {mode === 'mongo' && <p className="quiet">This runs Mongo’s query language on data in your browser, so server features such as indexes and transactions aren’t available.</p>}
+        {mode === 'mongo' && <p className="quiet">This is a small MongoDB in your browser. It knows queries, pipelines, rules and indexes, but it has no transactions, users or copies on other servers.</p>}
         {mode === 'node' && <p className="quiet">This is Node-style JavaScript in your browser. <code>express</code> and <code>events</code> are small versions of the real ones, and there are no files or network ports.</p>}
         {mode === 'spring' && <p className="quiet">This is a small version of Java and Spring Boot, written for these lessons. It knows the parts taught here. Imports are added for you.</p>}
         <SageReview key={mode} language={mode} code={drafts[mode]} disabled={!drafts[mode].trim()} />

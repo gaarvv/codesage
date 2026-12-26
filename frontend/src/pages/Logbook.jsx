@@ -3,9 +3,13 @@ import Account from '../components/Account.jsx'
 import { Bullet, Meter } from '../components/Bits.jsx'
 import { ALL_LEVELS, LINES } from '../content/lines.js'
 import { dayKey, lastDays, rankFor, RANKS, STAMPS } from '../game/rules.js'
+import { buildPassed, courseScore, moduleState, testPassed } from '../game/scores.js'
 import { summary, useProgress } from '../game/store.js'
 
 const longDay = day => new Date(`${day}T12:00`).toLocaleDateString('en', { weekday: 'long', day: 'numeric', month: 'long' })
+
+/** Lessons, builds and tests all count as one step each. */
+const stepsDone = (line, s) => (line.levels.filter(v => s.done[v.id]).length + line.modules.reduce((n, m) => n + buildPassed(m, s) + testPassed(m, s), 0)) / (line.levels.length + 2 * line.modules.length)
 
 export default function Logbook() {
   const progress = useProgress()
@@ -25,14 +29,20 @@ export default function Logbook() {
       </section>
 
       <section aria-labelledby="lines-title">
-        <h2 id="lines-title">Lines</h2>
+        <h2 id="lines-title">Courses</h2>
         <ul className="log-lines">
           {LINES.map(l => {
-            const count = l.levels.filter(v => progress.done[v.id]).length
-            return <li key={l.id} data-line={l.id}><Bullet line={l.id} /><b>{l.name}</b><Meter value={count / l.levels.length} label={`${l.name} progress`} /><span>{count} of {l.levels.length}</span></li>
+            const finished = l.modules.filter(m => moduleState(l, m, progress).finished).length
+            return (
+              <li key={l.id} data-line={l.id}>
+                <Bullet line={l.id} /><Link to={`/map/${l.id}`}>{l.name}</Link>
+                <Meter value={stepsDone(l, progress)} label={`${l.name} progress`} />
+                <span>{finished} of {l.modules.length} modules</span><span><b>{courseScore(l, progress)}</b> of 100</span>
+              </li>
+            )
           })}
         </ul>
-        <p className="quiet">{s.stars} of {ALL_LEVELS.length * 3} stars collected.</p>
+        <p className="quiet">Half of each score comes from the module tests, and half from your builds. {s.stars} of {ALL_LEVELS.length * 3} stars collected.</p>
       </section>
 
       <section aria-labelledby="days-title">

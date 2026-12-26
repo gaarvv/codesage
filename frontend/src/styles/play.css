@@ -12,9 +12,9 @@
 .strip::before { content: ''; position: absolute; top: 50%; left: calc(50% / var(--stops)); right: calc(50% / var(--stops)); height: 10px; margin-top: -5px; border-radius: 5px; background: var(--line); }
 .strip ol { position: relative; display: grid; grid-template-columns: repeat(var(--stops), 1fr); }
 .strip a { display: grid; place-items: center; height: 44px; }
-.strip a::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3.500px solid #10231f; transition: transform 0.12s; }
+.strip a::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--panel); border: 3.500px solid var(--ink); transition: transform 0.12s; }
 .strip a:hover::before { transform: scale(1.25); }
-.strip a.is-done::before { background: #10231f; }
+.strip a.is-done::before { background: var(--ink); }
 .strip-train { position: absolute; top: 50%; left: 0; width: calc(100% / var(--stops)); height: 0; transform: translateX(calc(var(--at) * 100%)); transition: transform 1s cubic-bezier(0.5, 0, 0.2, 1); pointer-events: none; }
 .strip-train::before { content: ''; position: absolute; left: 50%; top: -13px; width: 44px; height: 26px; margin-left: -22px; border-radius: 9px; background: linear-gradient(#cfe6f5, #cfe6f5) 8px 6px / 7px 8px no-repeat, linear-gradient(#cfe6f5, #cfe6f5) 18px 6px / 7px 8px no-repeat, linear-gradient(#cfe6f5, #cfe6f5) 28px 6px / 7px 8px no-repeat, var(--sign); border: 2.500px solid #fff; }
 

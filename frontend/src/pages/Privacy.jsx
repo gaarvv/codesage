@@ -14,11 +14,18 @@ export default function Privacy() {
       <ul>
         <li>Google’s ID for you, so we recognise you next time</li>
         <li>your first name, to greet you</li>
-        <li>your progress: stops, stars, XP, coins, streak, stamps, train, game scores, and the code you wrote in each stop</li>
+        <li>your progress: lessons, stars, build and test scores, XP, coins, streak, stamps, train and game scores</li>
+        <li>the code you wrote in lessons, and the files of your projects</li>
+        <li>which GitHub repositories you uploaded them to, if you did</li>
         <li>when your account was made and last saved</li>
       </ul>
       <p>Google also sends your email address and picture. We don’t keep them. Google’s sign-in script loads only when you open the sign-in ticket.</p>
-      <p>Signing in sets two cookies. One proves it’s you, and the other tells the page that you’re signed in. They last 180 days, or until you sign out. We don’t use any other cookies.</p>
+      <p>Signing in sets two cookies. One proves it’s you, and the other tells the page that you’re signed in. They last 180 days, or until you sign out.</p>
+
+      <h2>If you connect GitHub</h2>
+      <p>This is only for uploading a project, and works without a CodeSage account. On GitHub, you choose which repositories CodeSage may use. We then create the repository you ask for, and put your project’s files into it. We only do that when you press the button.</p>
+      <p>GitHub gives us a key for this. We don’t store it. It stays in an encrypted cookie in your browser, which is deleted after 8 hours at most, or when you disconnect. A second cookie protects the way to GitHub and back, for up to 30 minutes. To take away CodeSage’s access completely, open <a href="https://github.com/settings/installations">your GitHub settings</a> and uninstall it there.</p>
+      <p>These are all the cookies we use.</p>
 
       <h2>If you ask Sage for help</h2>
       <p>The code in your editor and the task go to our tutor server, and from there to Groq, the company that runs the AI model. We don’t send your name or anything else from your account.</p>
@@ -27,7 +34,7 @@ export default function Privacy() {
       <p>The site runs on Vercel, the tutor on Render, and accounts are in a Neon Postgres database. Like most hosts, they keep technical logs for a while, such as IP addresses.</p>
 
       <h2>Removing your data</h2>
-      <p>You can erase your progress or delete your account in the <Link to="/logbook#account">logbook</Link>. Deleting your account removes it from the database straight away. The database host’s own backups may hold a copy for a short time after that.</p>
+      <p>You can erase your progress or delete your account in the <Link to="/logbook#account">logbook</Link>. Deleting your account removes it from the database straight away. Repositories on GitHub are yours, so they stay until you delete them there. The database host’s own backups may hold a copy for a short time after that.</p>
       <p>Questions? <a href="https://github.com/gaarvv/codesage/issues">Open an issue on GitHub</a>. Issues are public, so leave out anything private.</p>
     </article>
   )

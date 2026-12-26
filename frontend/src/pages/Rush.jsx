@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bullet } from '../components/Bits.jsx'
+import { Bullet, Rich } from '../components/Bits.jsx'
 import { CodeBlock } from '../components/Code.jsx'
 import { QUESTIONS } from '../content/arcade.js'
 import { kindOf } from '../content/lines.js'
@@ -107,7 +107,7 @@ export default function Rush() {
         {missed.length > 0 && (
           <div className="missed">
             <h2>Worth another look</h2>
-            <ul>{missed.map(m => <li key={m.q}><Bullet line={m.line} size="s" /><div><b>{m.q}</b><p><strong>{m.right}.</strong> {m.why}</p></div></li>)}</ul>
+            <ul>{missed.map(m => <li key={m.q}><Bullet line={m.line} size="s" /><div><b>{m.q}</b><p><strong><Rich>{m.right}</Rich>.</strong> <Rich>{m.why}</Rich></p></div></li>)}</ul>
           </div>
         )}
       </section>
@@ -134,7 +134,7 @@ export default function Rush() {
           </button>
         ))}
       </div>
-      <p className="rush-why" aria-live="polite">{picked !== null && picked !== q.right ? q.why : '\u00a0'}</p>
+      <p className="rush-why" aria-live="polite">{picked !== null && picked !== q.right ? <Rich>{q.why}</Rich> : '\u00a0'}</p>
     </section>
   )
 }
