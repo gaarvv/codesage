@@ -120,6 +120,7 @@
 .exam-verdict .celebrate-pay { justify-content: start; font-size: 1.12rem; }
 .exam-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; width: min(100% - 2 * var(--pad), 800px); margin: 40px auto 0; padding-bottom: 80px; }
 .exam-review ol { display: grid; gap: 14px; }
+.exam-review h3 { line-height: 1.5; }
 .exam-review ol > li { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; padding: 18px 20px; border-radius: 16px; background: var(--panel); }
 .exam-review li > svg { color: var(--bad); }
 .exam-review li[data-ok='true'] > svg { color: var(--good); }
@@ -209,4 +210,3 @@
   .proj-files ul { max-height: 210px; }
 }
 .publish .link { text-decoration: underline; font-weight: 700; color: var(--ink); }
-.by-hand pre code { background: none; padding: 0; }

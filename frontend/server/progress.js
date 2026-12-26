@@ -18,17 +18,19 @@ const TALLIES = ['stops', 'clean', 'service', ...GAMES, 'sandbox']
 const LINES = ['sql', 'postgres', 'mongo', 'node', 'spring']
 const MAX_DRAFT = 10_000
 const MAX_FILE = 20_000
+const MAX_FILES = 150 // The finished Spring Boot project has 42, and learners add their own.
 const FILE = /^[\w-]+(\/[\w-]+)*(\.[\w-]+)+$/
 const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/
-const PATH = /^[\w.-]+(\/[\w.-]+)*$/
+/** Where a file may go in a learner's repository: not outside of it, and not into its settings. */
+export const PATH = /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!\.git(?:\/|$))(?!\.github\/)[\w.-]+(?:\/[\w.-]+)*$/
 
 const score = v => Math.min(100, count(v))
 // Postgres can't store the character U+0000 in JSON.
 const code = (v, most) => v.replaceAll('\u0000', '').slice(0, most)
 const project = p => ({
-  files: Object.fromEntries(entries(p.files).filter(([file, text]) => file.length <= 80 && FILE.test(file) && typeof text === 'string').slice(0, 40).map(([file, text]) => [file, code(text, MAX_FILE)])),
+  files: Object.fromEntries(entries(p.files).filter(([file, text]) => file.length <= 80 && FILE.test(file) && typeof text === 'string').slice(0, MAX_FILES).map(([file, text]) => [file, code(text, MAX_FILE)])),
   repo: typeof p.repo === 'string' && REPO.test(p.repo) ? p.repo : null,
-  sent: list(p.sent).filter(path => typeof path === 'string' && path.length <= 160 && PATH.test(path)).slice(0, 100),
+  sent: list(p.sent).filter(path => typeof path === 'string' && path.length <= 160 && PATH.test(path)).slice(0, 2 * MAX_FILES),
   at: Math.min(20, count(p.at)),
   shown: names(p.shown),
 })

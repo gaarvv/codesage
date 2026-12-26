@@ -217,7 +217,7 @@ describe('uploading a project', () => {
     await connect()
     const bad = [
       { files: { '../x': '' } }, { files: { '/etc/x': '' } }, { files: { '.git/config': '' } }, { files: { '.github/workflows/x.yml': '' } }, { files: { 'a/./b': '' } }, { files: { 'a b': '' } }, { files: {} }, { files: null }, { files: { a: 1 } },
-      { files: Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`f${i}`, ''])) }, { name: '..' }, { name: 'a/b' }, { name: '' }, { repo: 'nonsense' }, { repo: '../../x/y' }, { message: 5 }, { about: 'x'.repeat(400) },
+      { files: Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`f${i}`, ''])) }, { name: '..' }, { name: 'a/b' }, { name: '' }, { repo: 'nonsense' }, { repo: '../../x/y' }, { message: 5 }, { about: 'x'.repeat(400) },
     ]
     for (const b of bad) expect((await send('POST', '', work(b))).status, JSON.stringify(b).slice(0, 80)).toBe(400)
     expect(hub.repos).toEqual({})

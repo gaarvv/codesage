@@ -3,10 +3,12 @@
 //   npm run check:mongo                  (needs MongoDB's server: `mongod`, or MONGOD=/path/to/mongod)
 //   npm run check:mongo -- mongo-m3      only one module, stop, build or task
 //   npm run check:mongo -- probes        only the pieces of code in probes.mjs (SHOW=1 prints all errors)
+//   SAVE=1 npm run check:mongo -- probes  also keeps the real answers, for tests/mongo.test.js
 //
 // 1. Every solution must give the same answer in the real shell (mongosh).
 // 2. The checks of every build must pass with the real driver and database.
 // 3. For the pieces of code in probes.mjs, both must give the same answer, or both refuse.
+import { writeFileSync } from 'node:fs'
 import { joinCourse } from '../../src/content/course.js'
 import { mongo } from '../../src/content/courses/mongo/index.js'
 import { dataOf, grade, helpers, run, shellHelpers } from '../../src/engine/mongoEngine.js'
@@ -18,6 +20,7 @@ import { DATA, DRIVER_PROBES, PROBES } from './probes.mjs'
 
 const only = process.argv.slice(2)
 const wanted = x => !only.length || only.some(o => x.id === o || x.module === o)
+const answers = {}
 let total = 0
 let bad = 0
 const report = (what, ok, detail) => { total++; if (!ok) { bad++; console.log(`✗ ${what}\n    ${detail}`) } }
@@ -32,6 +35,7 @@ try {
     const outcome = async db => { try { return { value: await work(db) } } catch (e) { return { error: `${e.name}: ${e.message}` } } }
     const mine = await outcome(driver(createStore(data)))
     const theirs = await outcome(await real.reset('app', data))
+    answers[work] = theirs.error ? null : text(theirs.value)
     const same = mine.error || theirs.error ? Boolean(mine.error) === Boolean(theirs.error) : text(mine.value) === text(theirs.value)
     report(String(work), same, `real: ${theirs.error ?? text(theirs.value)}\n    ours: ${mine.error ?? text(mine.value)}`)
     if (process.env.SHOW && mine.error) console.log(`${work}\n    real: ${theirs.error}\n    ours: ${mine.error}`)
@@ -41,10 +45,12 @@ try {
     const mine = await run({ code, level: { data: DATA } })
     let theirs
     try { theirs = { docs: await real.run(code) } } catch (e) { theirs = { error: e.message } }
+    answers[code] = theirs.error ? null : text(theirs.docs)
     const same = mine.error || theirs.error ? Boolean(mine.error) === Boolean(theirs.error) : text(mine.docs) === text(theirs.docs)
     report(code, same, `real: ${theirs.error ? `refused: ${theirs.error}` : text(theirs.docs)}\n    ours: ${mine.error ? `refused: ${mine.error.message}` : text(mine.docs)}`)
     if (process.env.SHOW && mine.error) console.log(`${code}\n    real: ${theirs.error}\n    ours: ${mine.error.message}`)
   }
+  if (process.env.SAVE) writeFileSync(new URL('answers.json', import.meta.url), `${JSON.stringify(answers, null, 1)}\n`)
 
   for (const item of joinCourse('mongo', mongo).values()) {
     if (!wanted(item) || item.questions) continue

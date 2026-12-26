@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { EncryptJWT, jwtDecrypt } from 'jose'
 import { guard, isLocal, readJson, Refusal, reply } from './http.js'
+import { PATH } from './progress.js'
 
 const PASS = 'codesage_github'
 const STATE = 'codesage_github_state'
@@ -11,7 +12,6 @@ const HOURS = 8
 const LINE = /^[a-z]{1,20}$/
 const NAME = /^[A-Za-z0-9._-]{1,100}$/
 const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/
-const PATH = /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))(?!\.git(?:\/|$))(?!\.github\/)[\w.-]+(?:\/[\w.-]+)*$/
 
 const cookieIn = (request, name) => request.headers.get('cookie')?.split(/;\s*/).find(c => c.startsWith(`${name}=`))?.slice(name.length + 1) ?? ''
 
@@ -82,9 +82,9 @@ export function createGithub({ clientId, clientSecret, slug, fetch = globalThis.
     const { name, repo, message, about, files } = sent
     const list = files && typeof files === 'object' ? Object.entries(files) : []
     const fine = (repo ? REPO.test(repo) : NAME.test(name ?? '') && !/^\.+$/.test(name)) && typeof message === 'string' && message.length <= 200 && typeof about === 'string' && about.length <= 350
-      && list.length > 0 && list.length <= 100 && list.every(([path, text]) => PATH.test(path) && path.length <= 160 && typeof text === 'string')
+      && list.length > 0 && list.length <= 200 && list.every(([path, text]) => PATH.test(path) && path.length <= 160 && typeof text === 'string')
     if (!fine) throw new Refusal(400, 'That isn’t a project we can upload.')
-    return { ...sent, list, gone: (Array.isArray(sent.gone) ? sent.gone : []).filter(p => typeof p === 'string' && PATH.test(p) && !(p in files)).slice(0, 100) }
+    return { ...sent, list, gone: (Array.isArray(sent.gone) ? sent.gone : []).filter(p => typeof p === 'string' && PATH.test(p) && !(p in files)).slice(0, 300) }
   }
 
   async function makeRepository(token, login, { name, about, isPrivate }) {
