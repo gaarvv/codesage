@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { grade, warm } from './client.js'
+import { grade, prepare, warm } from './client.js'
 
 /** Checks code from a page. `status` is idle, loading (the engine is starting) or running. */
 export function useGrader(kind) {
@@ -16,7 +16,7 @@ export function useGrader(kind) {
     setStatus('loading')
     let outcome
     try {
-      await warm(kind)
+      await prepare(kind, id)
       if (!alive.current) return null
       setStatus('running')
       outcome = await grade(kind, id, work)
@@ -30,4 +30,4 @@ export function useGrader(kind) {
   return { status, busy: status !== 'idle', check, alive }
 }
 
-export const waiting = (status, kind) => (status === 'loading' && kind === 'sql' ? 'Starting Postgres. The first time, it downloads about 5 MB.' : 'Checking your code…')
+export const waiting = (status, kind) => (status === 'loading' && kind !== 'mongo' && kind !== 'spring' ? kind === 'sql' ? 'Starting Postgres. The first time, it downloads about 5 MB.' : 'Getting everything ready…' : 'Checking your code…')

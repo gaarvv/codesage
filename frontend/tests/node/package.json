@@ -1,0 +1,10 @@
+{
+  "name": "node-check",
+  "private": true,
+  "description": "The real packages, for npm run check:node",
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  }
+}

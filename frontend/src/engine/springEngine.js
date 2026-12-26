@@ -77,20 +77,23 @@ export async function grade({ level, code, files }) {
   }
   const checks = level.checks ?? level.tests
   const tests = []
+  let said = null // what the first failing check printed, or else the first one
   for (const test of checks.filter(c => !c.look)) {
     const { name, group } = test
-    let trace
+    let trace, app
     try {
       if (test.suite) { runSuite(test, sources); tests.push({ name, group, ok: true }); continue }
-      const app = startApp(sources.list, { settings: test.settings }) // every check gets a fresh app and a fresh database
+      app = startApp(sources.list, { settings: test.settings }) // every check gets a fresh app and a fresh database
       const visitor = client(app, sources)
       trace = visitor.trace
       await test.run({ request: visitor.request, http: visitor.request, assert, logs: app.logs })
       tests.push({ name, group, ok: true, trace })
+      said ??= { ok: true, logs: app.logs }
     } catch (e) {
       const thrown = trace?.at(-1)?.thrown
       const message = e instanceof JavaError || e instanceof Thrown ? explain(e, sources).message : (e?.message ?? String(e)).replace(/but got undefined$/, 'but nothing came back')
       tests.push({ name, group, ok: false, message: thrown ?? message, trace })
+      if (app && said?.ok !== false) said = { ok: false, logs: app.logs }
     }
   }
   tests.push(...look(checks, sources.list.filter(f => f.mine)))
@@ -99,6 +102,6 @@ export async function grade({ level, code, files }) {
   return {
     ok: failed.length === 0 && rule.ok,
     message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null,
-    tests, logs,
+    tests, logs: said?.logs ?? logs,
   }
 }

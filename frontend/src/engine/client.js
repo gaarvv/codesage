@@ -55,16 +55,22 @@ export function warm(kind) {
   return (entry.warm ??= send(kind, { action: 'warm' }, LOAD_LIMIT, 'The engine took too long to load. Check your connection and try again.'))
 }
 
+/** Everything this one item needs. Most need nothing more than the engine. */
+export async function prepare(kind, id, code) {
+  await warm(kind)
+  return send(kind, { action: 'ready', levelId: id, code }, LOAD_LIMIT, 'The engine took too long to load. Check your connection and try again.')
+}
+
 const TOO_LONG = 'Stopped: your code ran for too long. Look for a loop that never ends.'
 
 /** Checks a stop or a test task (`code`), or a build (`files`, which has many more checks). */
 export async function grade(kind, id, work) {
-  await warm(kind)
+  await prepare(kind, id)
   const build = typeof work !== 'string'
   return send(kind, { action: 'grade', levelId: id, [build ? 'files' : 'code']: work }, GRADE_LIMIT[kind] * (build ? 3 : 1), TOO_LONG)
 }
 
 export async function run(kind, code) {
-  await warm(kind)
+  await prepare(kind, undefined, code)
   return send(kind, { action: 'run', code }, RUN_LIMIT[kind], TOO_LONG)
 }
