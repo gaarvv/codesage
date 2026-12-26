@@ -9,7 +9,7 @@ export const OUTLINE = [
     project: { name: 'Railway reports', repo: 'railway-reports', about: 'A set of reports that answer real questions from the railway’s managers, each in one SQL file.' },
     modules: [
       {
-        name: 'Ask for what you want', about: 'Pick columns, filter rows, sort them, and deal with values that are missing.', build: ['The morning sheet', 'Write the first two reports: today’s fast trains and the worst delays.'],
+        name: 'Ask for what you want', about: 'Pick columns, filter rows, sort them, and deal with values that are missing.', build: ['The morning sheet', 'Write the first three reports: the fast trains, the worst delays, and who to phone.'],
         stops: [['sql-1', 'Select', 'Read the station list', 20], ['sql-2', 'Where', 'Find the fast trains', 20], ['sql-in', 'And, or, in', 'Two cities, one list', 25], ['sql-3', 'Order and limit', 'The worst delays board', 30], ['sql-4', 'Null and like', 'Passengers we can’t email', 30]],
       },
       {

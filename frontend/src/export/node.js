@@ -1,9 +1,9 @@
 // Turns the learner's files into a project that runs with Node.js, Express and Postgres.
 import { bare } from '../engine/sources.js'
+import { COMPOSE, LOCAL } from './postgres.js'
 import { address, code, readme } from './readme.js'
 
 const VERSIONS = { express: '^5.3.0', pg: '^8.23.1' }
-const LOCAL = 'postgres://postgres:postgres@localhost:5432/postgres'
 
 const SERVER = `const app = require('./app')
 
@@ -49,20 +49,6 @@ main().catch(err => {
   console.error('That did not work:', err.message || err.code)
   process.exitCode = 1
 })
-`
-
-const COMPOSE = `# A Postgres for your own computer: docker compose up -d
-services:
-  database:
-    image: postgres:17
-    environment:
-      POSTGRES_PASSWORD: postgres
-    ports:
-      - "127.0.0.1:5432:5432"
-    volumes:
-      - data:/var/lib/postgresql/data
-volumes:
-  data:
 `
 
 const loads = names => `const test = require('node:test')

@@ -3,7 +3,7 @@
 //
 //   npm run check:exports                 every course
 //   npm run check:exports -- spring       one course (Spring needs Java 21 and Maven)
-//   npm run check:exports -- node         Node.js needs Postgres' own programs
+//   npm run check:exports -- node sql     Node.js, SQL and Postgres need Postgres' own programs
 //   npm run check:exports -- spring-m8    one module
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

@@ -17,16 +17,43 @@ export const run = (command, folder, env = {}) => new Promise(done => {
 })
 const must = (ok, what) => { if (!ok) throw new Error(what) }
 
+/** An empty database in a real Postgres. */
+async function database(id, folder) {
+  postgres ??= startPostgres()
+  const name = id.replace('-', '_')
+  const made = await run(`psql "${postgres.url('postgres')}" -c "CREATE DATABASE ${name}"`, folder)
+  must(made.ok, made.said)
+  return postgres.url(name)
+}
+
+/** Prints all reports, and loads the railway into a real Postgres as the README says. */
+async function runReports(folder, id) {
+  const all = await run('npm run -s report', folder)
+  must(all.ok && all.said.includes('reports/worst-delays.sql\nid ') && all.said.includes('2026-03-03 11:20:00  41'), `npm run report: ${all.said}`)
+  const url = await database(id, folder)
+  const real = await run(`psql "${url}" -v ON_ERROR_STOP=1 -q -f railway.sql && for f in reports/*.sql; do psql "${url}" -v ON_ERROR_STOP=1 -f "$f" || exit 1; done`, folder)
+  must(real.ok, `psql: ${real.said}`)
+  return 'prints its reports, and runs in a real Postgres'
+}
+
+/** Runs the demo, and brings a real Postgres up to date twice. */
+async function runOffice(folder, id) {
+  const demo = await run('npm run -s demo', folder)
+  must(demo.ok && demo.said.includes('Northam Central'), `npm run demo: ${demo.said}`)
+  const env = { DATABASE_URL: await database(id, folder) }
+  const [one, two] = await Promise.all([run('npm run -s migrate', folder, env), run('npm run -s migrate', folder, env)])
+  must(one.ok && two.ok && [one, two].filter(x => /up to date/.test(x.said)).length === 1 && [one, two].filter(x => /nothing to do/.test(x.said)).length === 1, `npm run migrate, twice at once: ${one.said} ${two.said}`)
+  const real = await run(`psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f demo.sql`, folder, env)
+  must(real.ok, `psql: ${real.said}`)
+  return 'has its demo, and brings a real Postgres up to date'
+}
+
 /** Follows the README of a Node.js project: creates the tables, starts it, asks it something, stops it. */
 async function startNode(folder, id, port) {
   if (!existsSync(join(folder, 'server.js'))) return 'no server yet'
   const env = { PORT: String(port) }
   if (existsSync(join(folder, 'schema.sql'))) {
-    postgres ??= startPostgres()
-    const name = id.replace('-', '_')
-    const made = await run(`psql "${postgres.url('postgres')}" -c "CREATE DATABASE ${name}"`, folder)
-    must(made.ok, made.said)
-    env.DATABASE_URL = postgres.url(name)
+    env.DATABASE_URL = await database(id, folder)
     const first = await run('npm run -s setup', folder, env)
     must(first.ok && /ready/.test(first.said), `npm run setup: ${first.said}`)
     const second = await run('npm run -s setup', folder, env)
@@ -47,7 +74,10 @@ async function startNode(folder, id, port) {
   return `started, answered and ended with ${await ended}`
 }
 
+const NPM = { test: 'npm install --silent --no-audit --no-fund && npm test', count: said => /^# fail 0$|^ℹ fail 0$/m.test(said) && `${/^(?:#|ℹ) pass (\d+)$/m.exec(said)?.[1]} tests` }
 export const TOOLS = {
   spring: { test: 'mvn -B -ntp test', count: said => /Tests run: (\d+), Failures: 0, Errors: 0, Skipped: 0\s*$/m.exec(said.split('Results:')[1] ?? '')?.[0].trim() },
-  node: { test: 'npm install --silent --no-audit --no-fund && npm test', count: said => /^# fail 0$|^ℹ fail 0$/m.test(said) && `${/^(?:#|ℹ) pass (\d+)$/m.exec(said)?.[1]} tests`, live: startNode },
+  node: { ...NPM, live: startNode },
+  sql: { ...NPM, live: runReports },
+  postgres: { ...NPM, live: runOffice },
 }

@@ -95,6 +95,17 @@ export function seedSql() {
   }).join('\n')
 }
 
+/** The same, laid out for people to read. Learners take it home with their project. */
+export function railwayFile() {
+  return `-- The railway: every table of the course, with all its rows.\n${Object.entries(TABLES).map(([name, t]) => `
+CREATE TABLE ${name} (
+${t.columns.map(([c, type]) => `  ${c} ${type}`).join(',\n')}
+);
+INSERT INTO ${name} VALUES
+${t.rows.map(r => `  (${r.map(literal).join(', ')})`).join(',\n')};
+`).join('')}`
+}
+
 /** Fresh Mongo collections. A function, so no run can change another's data. */
 export function seedCollections() {
   return {
