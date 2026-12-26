@@ -18,6 +18,8 @@ export function own(name, about, columns, rows, more = '') {
     extraTables: { [name]: { about, columns, rows } },
   }
 }
+/** For lessons with more than one such table. */
+export const together = (...parts) => ({ setup: parts.map(p => p.setup).join(' '), extraTables: Object.assign({}, ...parts.map(p => p.extraTables)) })
 /** Rows of such a table, for the pictures. */
 export const rowsFrom = ({ extraTables }, name) => extraTables[name].rows.map(r => ({ key: r[0], ...Object.fromEntries(extraTables[name].columns.map(([c], i) => [c, r[i]])) }))
 
@@ -41,7 +43,9 @@ export const report = (name, file, want, { ordered = true, after, first } = {}) 
     throw new Error(verdict.message)
   },
 })
-export const check = (name, run) => ({ name, run })
+export const check = (name, run, before) => ({ name, run, before })
+/** Looks at how something was written. `tip` says what to do about it. */
+export const written = (name, look, tip) => ({ name, look, tip })
 
 const each = (files, test) => Object.entries(files).filter(([name]) => name.endsWith('.sql')).every(([, text]) => test(text))
 /** What every report is judged on, besides being right. */

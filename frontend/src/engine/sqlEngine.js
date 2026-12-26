@@ -189,7 +189,8 @@ async function judge(level, code, files, beat) {
     beat()
   }
   await db.exec('rollback').catch(() => {})
-  tests.push(...look(level.checks ?? level.tests, Object.entries(mine).map(([name, text]) => ({ name, code: text })), text => bare(text).replace(SQL_COMMENT, '')))
+  const written = files ? Object.entries(mine) : [['code', code]]
+  tests.push(...look(level.checks ?? level.tests, written.map(([name, text]) => ({ name, code: text })), text => bare(text).replace(SQL_COMMENT, '')))
   const failed = tests.filter(x => !x.ok)
   const rule = checkRules(code ?? '', level.rules)
   return {

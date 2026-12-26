@@ -52,6 +52,23 @@ try {
     console.log(`✗ ${item.id} ${item.name}\n    real: ${a.slice(Math.max(0, at - 3), at + 4).join(' ').slice(0, 600)}\n    ours: ${b.slice(Math.max(0, at - 3), at + 4).join(' ').slice(0, 600)}`)
   }
   console.log(bad ? `${bad} of ${items.length} differ.` : `All ${items.length} solutions give the same in the browser (Postgres ${browser}) and in real Postgres ${version}.`)
+
+  // ---- What the browser can't show: many people at the same moment ----
+  const booking = items.filter(x => x.checks && x.solution['db/2-bookings.sql']).at(-1)
+  if (booking) {
+    await client.query('CREATE DATABASE race')
+    const people = await Promise.all(Array.from({ length: 40 }, async () => { const c = new pg.Client(server.url('race')); await c.connect(); return c }))
+    for (const [file, text] of Object.entries(booking.solution).sort()) if (file.startsWith('db/')) await people[0].query(text)
+    await people[0].query("INSERT INTO trips (origin, destination, departs_at, seats, seats_left, price) VALUES ('A', 'B', now() + interval '1 day', 5, 5, 10)")
+    await people[0].query("INSERT INTO customers (name, email) SELECT 'Person ' || n, n || '@post.example' FROM generate_series(1, 400) n")
+    const answers = (await Promise.all(people.map(async (c, i) => { const got = []; for (let n = 0; n < 10; n++) got.push(await c.query('SELECT book_seat(1, $1)', [i * 10 + n + 1]).then(() => 'sold', e => e.message)); return got }))).flat()
+    const count = Object.fromEntries([...new Set(answers)].map(a => [a, answers.filter(x => x === a).length]))
+    const { rows: [after] } = await people[0].query('SELECT seats_left, (SELECT count(*) FROM bookings) AS bookings FROM trips')
+    const fine = count.sold === 5 && count['Sold out'] === 395 && after.seats_left === 0 && after.bookings === 5
+    if (!fine) bad++
+    console.log(`${fine ? '✓' : '✗'} 400 bookings from 40 connections for 5 seats: ${JSON.stringify(count)}, ${after.seats_left} seats left, ${after.bookings} bookings`)
+    await Promise.all(people.map(c => c.end()))
+  }
   await client.end()
 } finally {
   server.stop()
