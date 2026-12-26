@@ -147,6 +147,7 @@ export const PROBES = [
   'db.nothing.aggregate([{ $facet: { a: [{ $count: "n" }], b: [] } }])',
   'db.trips.aggregate([{ $set: { a: { $concat: ["$delayMin", " min"] } } }])',
   'db.trips.aggregate([{ $set: { a: { $concat: ["$nothing", " min"] } } }])',
+  'db.n.insertMany([3.75, 3.25, 2.5, 3.5, 0.15, 1.005, 0.25, 0.35, -2.5, -3.75, -0.4, 7, 1e-9, 0, 123456.789, 25, 35, 1250].map((n, i) => ({ _id: i, n }))); db.n.aggregate([{ $sort: { _id: 1 } }, { $project: { a: { $round: ["$n"] }, b: { $round: ["$n", 1] }, c: { $round: ["$n", 2] }, d: { $round: ["$n", -1] }, e: { $trunc: ["$n", 1] }, f: { $trunc: "$n" }, g: { $trunc: ["$n", -1] }, h: { $round: ["$n", 5] } } }])',
   'db.trips.aggregate([{ $bucketAuto: { groupBy: "$delayMin", buckets: 3 } }])',
   'db.trips.aggregate([{ $facet: { late: [{ $match: { delayMin: { $gt: 10 } } }, { $count: "n" }], none: [{ $match: { delayMin: 999 } }, { $count: "n" }], top: [{ $sort: { delayMin: -1 } }, { $limit: 1 }, { $project: { delayMin: 1 } }] } }])',
   'db.trips.aggregate([{ $lookup: { from: "trains", localField: "trainId", foreignField: "_id", as: "train" } }, { $limit: 2 }])',

@@ -39,6 +39,28 @@ function inOrder(out, doc, spec) {
   return Object.fromEntries(all.map(k => [k, out[k]]))
 }
 
+/**
+ * Cuts a number to some digits after the point. When it lies exactly in the
+ * middle of two, rounding picks the even one: 2.5 gives 2, and 3.75 gives 3.8.
+ */
+function shorten(value, digits, rounding) {
+  const size = Math.abs(value)
+  if (!(size < 1e21)) return value
+  let near
+  if (digits < 0) {
+    const unit = 10 ** -digits
+    const [low, rest] = [Math.floor(size / unit), size % unit]
+    near = (low + (rounding && (rest > unit / 2 || (rest === unit / 2 && low % 2 === 1)) ? 1 : 0)) * unit
+  } else {
+    // toFixed(100) shows what's really stored, such as 0.1499999… for 0.15.
+    const [whole, rest] = size.toFixed(100).split('.')
+    const cut = digits ? `${whole}.${rest.slice(0, digits)}` : whole
+    const middle = /^50*$/.test(rest.slice(digits))
+    near = Number(rounding && !(middle && Number(cut.at(-1)) % 2 === 0) ? size.toFixed(digits) : cut)
+  }
+  return value < 0 ? -near : near
+}
+
 // ---- Stages ----
 const OTHERS = Symbol('default')
 const stages = {
@@ -124,7 +146,7 @@ const parts = {
     const [n, digits = 0] = [e].flat()
     const value = evalExpr(doc, n, options)
     if (nothing(value)) return null
-    return isNumber(value) ? expression[name](doc, [n, digits], options) : refuse(`${name} only supports numeric types, not ${bsonType(value)}`, 51081)
+    return isNumber(value) ? shorten(value, evalExpr(doc, digits, options), name === '$round') : refuse(`${name} only supports numeric types, not ${bsonType(value)}`, 51081)
   }),
   ...over(['$setUnion', '$setIntersection'], name => (doc, e, options) => { const set = expression[name](doc, e, options); return Array.isArray(set) ? [...set].sort(compareValues) : set }),
   /** Calculating with a text is an error, and with nothing it's nothing. */
