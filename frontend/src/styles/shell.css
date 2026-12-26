@@ -35,9 +35,10 @@ a.hud:hover { background: var(--sign-soft); }
 .account-link[data-save='stuck']::after { content: ''; position: absolute; top: -2px; right: -2px; width: 13px; height: 13px; border-radius: 50%; background: var(--line-node); border: 2px solid var(--sign); }
 
 /* The sign-in dialog is a train ticket: the top shows what you've earned, the stub is where you sign in. */
-.pass { --bite: radial-gradient(circle 12px at 0 var(--at), transparent 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 12px at 100% var(--at), transparent 97%, #000) right / 51% 100% no-repeat; width: min(94vw, 460px); padding: 0; overflow: hidden auto; max-height: 94dvh; background: none; }
+.pass { width: min(94vw, 460px); padding: 0; overflow: hidden auto; max-height: 94dvh; background: none; }
 .pass[open] { display: block; }
-.pass-top { --at: 100%; mask: var(--bite); background: var(--line-sql); color: #10231f; padding: 24px 28px 26px; display: grid; gap: 20px; }
+.pass > div { mask: radial-gradient(circle 12px at 0 var(--at), transparent 97%, #000) left / 51% 100% no-repeat, radial-gradient(circle 12px at 100% var(--at), transparent 97%, #000) right / 51% 100% no-repeat; }
+.pass-top { --at: 100%; background: var(--line-sql); color: #10231f; padding: 24px 28px 26px; display: grid; gap: 20px; }
 .pass-top p { display: flex; justify-content: space-between; gap: 16px; font-weight: 700; }
 .pass-top p b { white-space: nowrap; font-weight: 900; font-size: 1.32rem; letter-spacing: -0.02em; }
 .pass-top p span { text-align: right; overflow-wrap: anywhere; padding-top: 0.2em; }
@@ -45,7 +46,7 @@ a.hud:hover { background: var(--sign-soft); }
 .pass-top div { display: flex; flex-direction: column-reverse; }
 .pass-top dt { font-weight: 700; font-size: 0.94rem; }
 .pass-top dd { font-weight: 900; font-size: 1.9rem; line-height: 1.1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.pass-stub { --at: 0; mask: var(--bite); background: var(--panel); display: grid; gap: 14px; justify-items: center; text-align: center; padding: 30px 28px 26px; }
+.pass-stub { --at: 0; background: var(--panel); display: grid; gap: 14px; justify-items: center; text-align: center; padding: 30px 28px 26px; }
 /* The perforation, kept clear of the bites on either side. */
 .pass-stub::before { content: ''; width: calc(100% + 16px); margin-top: -30px; border-top: 3px dashed var(--rule); }
 .google-box { width: 100%; min-height: 44px; display: grid; justify-items: center; margin-top: 4px; color-scheme: light; }
