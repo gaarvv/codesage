@@ -17,10 +17,9 @@ const KEYWORDS = new Set([...PRIMITIVES, ...MODIFIERS, 'class', 'interface', 'en
 const OPERATORS = ['>>>=', '<<=', '>>=', '...', '->', '::', '==', '!=', '<=', '>=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<', '+', '-', '*', '/', '%', '=', '<', '>', '!', '~', '?', ':', '&', '|', '^', '(', ')', '{', '}', '[', ']', ';', ',', '.', '@']
 const ESCAPES = { n: '\n', t: '\t', r: '\r', s: ' ', 0: '\0', '"': '"', "'": "'", '\\': '\\' }
 
-function tokenize(code) {
+function tokenize(code, line = 1) {
   const out = []
   let i = 0
-  let line = 1
   const text = end => {
     let s = ''
     while (code[i] !== end) {
@@ -85,8 +84,9 @@ function tokenize(code) {
 const BINARY = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>=', 'instanceof'], ['<<', '>>'], ['+', '-'], ['*', '/', '%']]
 const ASSIGN = new Set(['=', '+=', '-=', '*=', '/=', '%=', '|=', '&=', '^='])
 
-export function parse(code) {
-  const tokens = tokenize(code)
+/** `firstLine` is the number of the first line, for code that follows other files. */
+export function parse(code, firstLine = 1) {
+  const tokens = tokenize(code, firstLine)
   let p = 0
 
   const peek = (n = 0) => tokens[Math.min(p + n, tokens.length - 1)]
@@ -133,8 +133,10 @@ export function parse(code) {
     const args = []
     if (accept('>')) return args
     do {
+      const annotations = [] // List<@Valid Seat>
+      while (is('@')) annotations.push(annotation())
       if (accept('?')) args.push(accept('extends') || accept('super') ? type() : { name: 'Object', args: [], dims: 0 })
-      else args.push(type())
+      else args.push(annotations.length ? { ...type(), annotations } : type())
       if (accept('extends')) { type(); while (accept('&')) type() }
     } while (accept(','))
     expect('>')

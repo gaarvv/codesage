@@ -1,35 +1,43 @@
-import { LEVELS as SQL } from './sqlLevels.js'
-import { LEVELS as MONGO } from './mongoLevels.js'
-import { LEVELS as NODE } from './nodeLevels.js'
-import { LEVELS as SPRING } from './springLevels.js'
-
-export const LINES = [
-  { id: 'sql', letter: 'S', name: 'SQL', about: 'Ask questions of any database. Start here if you’re new.', levels: SQL.filter(l => l.line === 'sql') },
-  { id: 'postgres', letter: 'P', name: 'Postgres', about: 'Rules, indexes, transactions and JSON in the database most teams choose.', levels: SQL.filter(l => l.line === 'postgres') },
-  { id: 'mongo', letter: 'M', name: 'MongoDB', about: 'Store data as documents and process it in pipelines.', levels: MONGO },
-  { id: 'node', letter: 'N', name: 'Node.js', about: 'Write the server itself: async code, routes, validation and errors.', levels: NODE },
-  { id: 'spring', letter: 'B', name: 'Spring Boot', about: 'Build servers in Java the way big companies do: controllers, services and repositories.', levels: SPRING },
-]
+// The courses, ready to use: every stop, build and test knows its line and module.
+import { OUTLINE } from './outline.js'
 
 /** Which engine and code colours a line uses. */
 export const kindOf = line => (line === 'postgres' ? 'sql' : line)
 
+export const LINES = OUTLINE.map(line => {
+  const kind = kindOf(line.id)
+  const modules = line.modules.map((m, i) => {
+    const id = `${line.id}-m${i + 1}`
+    const own = { line: line.id, kind, module: id }
+    return {
+      id, number: i + 1, line: line.id, name: m.name, about: m.about,
+      levels: m.stops.map(([stop, name, title, xp, last]) => ({ id: stop, name, title, xp, boss: last === 'last', ...own })),
+      build: { id: `${id}-build`, name: m.build[0], about: m.build[1], ...own },
+      test: { id: `${id}-test`, name: `Module ${i + 1} test`, ...own },
+    }
+  })
+  return { ...line, kind, modules, levels: modules.flatMap(m => m.levels) }
+})
+
 export const lineOf = id => LINES.find(l => l.id === id)
+export const ALL_MODULES = LINES.flatMap(l => l.modules)
 export const ALL_LEVELS = LINES.flatMap(l => l.levels)
-export const levelById = id => ALL_LEVELS.find(l => l.id === id)
+export const moduleById = id => ALL_MODULES.find(m => m.id === id)
 
-/** The stop after this one on the same line, if there is one. */
-export function nextOnLine(level) {
-  const { levels } = lineOf(level.line)
-  return levels[levels.findIndex(l => l.id === level.id) + 1] ?? null
-}
+const byId = new Map(ALL_LEVELS.map(l => [l.id, l]))
+export const levelById = id => byId.get(id)
 
-/** The first unfinished stop on a line. */
-export const nextStop = (line, done) => line.levels.find(l => !done[l.id]) ?? null
+/** The first two modules of each line suit everyone, so the daily stop comes from there. */
+export const DAILY_POOL = LINES.flatMap(l => l.modules.slice(0, 2).flatMap(m => m.levels))
 
-/** The stop to offer next: carry on with the first line that is under way. */
-export function suggestStop(done) {
-  const started = LINES.find(l => l.levels.some(v => done[v.id]) && nextStop(l, done))
-  const line = started ?? LINES.find(l => nextStop(l, done))
-  return line ? nextStop(line, done) : null
+export const toStop = level => ({ type: 'stop', name: level.name, title: level.title, line: level.line, to: `/play/${level.id}`, id: level.id })
+export const toBuild = m => ({ type: 'build', name: m.build.name, title: m.build.about, line: m.line, to: `/build/${m.id}`, id: m.build.id })
+export const toTest = m => ({ type: 'test', name: m.test.name, title: m.name, line: m.line, to: `/test/${m.id}`, id: m.test.id })
+
+/** Everything in a module, in order: its stops, then the build, then the test. */
+export const stepsOf = m => [...m.levels.map(toStop), toBuild(m), toTest(m)]
+/** What comes straight after a stop, build or test on its line. */
+export function after({ id, line }) {
+  const steps = lineOf(line).modules.flatMap(stepsOf)
+  return steps[steps.findIndex(s => s.id === id) + 1] ?? null
 }

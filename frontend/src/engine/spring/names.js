@@ -1,4 +1,9 @@
 // Which Spring names this version knows.
+import { TIME_TYPES } from '../java/time.js'
+import { DATA_TYPES, REPOSITORIES } from './data.js'
+import { ASSERTIONS } from './junit.js'
+import { SECURITY_TYPES } from './security.js'
+
 export const STATUS = {
   OK: 200, CREATED: 201, ACCEPTED: 202, NO_CONTENT: 204, BAD_REQUEST: 400, UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
   METHOD_NOT_ALLOWED: 405, CONFLICT: 409, GONE: 410, UNPROCESSABLE_CONTENT: 422, TOO_MANY_REQUESTS: 429, INTERNAL_SERVER_ERROR: 500, SERVICE_UNAVAILABLE: 503,
@@ -7,22 +12,31 @@ export const REASON = { 200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Con
 
 export const BEANS = ['Component', 'Service', 'Repository', 'RestController', 'Controller', 'Configuration', 'RestControllerAdvice', 'ControllerAdvice', 'SpringBootApplication']
 export const VERBS = { GetMapping: 'GET', PostMapping: 'POST', PutMapping: 'PUT', PatchMapping: 'PATCH', DeleteMapping: 'DELETE' }
-export const REPOSITORIES = ['JpaRepository', 'CrudRepository', 'ListCrudRepository', 'Repository']
 
 export const KNOWN = {
   annotations: new Set([
     ...BEANS, ...Object.keys(VERBS), 'RequestMapping', 'PathVariable', 'RequestParam', 'RequestBody', 'RequestHeader', 'ResponseStatus', 'ResponseBody', 'ExceptionHandler',
     'Autowired', 'Bean', 'Primary', 'Transactional', 'Valid', 'Validated', 'NotNull', 'NotBlank', 'NotEmpty', 'Min', 'Max', 'Positive', 'PositiveOrZero', 'Size', 'Email', 'Pattern',
-    'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'JsonIgnore', 'JsonProperty', 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
+    'Negative', 'NegativeOrZero', 'DecimalMin', 'DecimalMax', 'Future', 'FutureOrPresent', 'Past', 'PastOrPresent', 'AssertTrue', 'AssertFalse',
+    'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'JoinColumn', 'Version', 'Transient', 'Value', 'Qualifier', 'Order',
+    'EnableWebSecurity', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'Pageable', 'Sort']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation']),
+  calls: new Set(ASSERTIONS),
 }
 
 /** What every file would import. The app says “imports are added for you”. */
 export const IMPORTS = [
-  'java.net.URI', 'java.util.*', 'java.util.concurrent.*', 'java.util.concurrent.atomic.*', 'java.util.function.*', 'java.util.stream.*',
+  'java.net.URI', 'java.time.*', 'java.util.*', 'java.util.concurrent.ConcurrentHashMap', 'java.util.concurrent.CopyOnWriteArrayList', 'java.util.concurrent.atomic.*', 'java.util.function.*', 'java.util.stream.*',
   'jakarta.persistence.*', 'jakarta.validation.Valid', 'jakarta.validation.constraints.*',
-  'org.slf4j.*', 'org.springframework.beans.factory.annotation.*', 'org.springframework.boot.CommandLineRunner', 'org.springframework.context.annotation.*',
-  'org.springframework.data.jpa.repository.JpaRepository', 'org.springframework.http.*', 'org.springframework.stereotype.*',
-  'org.springframework.transaction.annotation.Transactional', 'org.springframework.web.bind.*', 'org.springframework.web.bind.annotation.*', 'org.springframework.web.server.ResponseStatusException',
+  'org.slf4j.*', 'org.springframework.beans.factory.annotation.*', 'org.springframework.boot.CommandLineRunner', 'org.springframework.cache.annotation.CacheEvict', 'org.springframework.cache.annotation.CachePut', 'org.springframework.cache.annotation.Cacheable', 'org.springframework.cache.annotation.EnableCaching', 'org.springframework.context.annotation.*',
+  'org.springframework.dao.*', 'org.springframework.data.domain.*', 'org.springframework.data.jpa.repository.JpaRepository', 'org.springframework.http.*', 'org.springframework.stereotype.*',
+  'org.springframework.transaction.annotation.*', 'org.springframework.web.bind.*', 'org.springframework.web.bind.annotation.*', 'org.springframework.web.server.ResponseStatusException',
+]
+/** Extra imports for the files that need them, by a word they use. */
+export const MORE_IMPORTS = [
+  [/PasswordEncoder|SecurityFilterChain|HttpSecurity|UserDetails|Authentication\b|GrantedAuthority|SessionCreationPolicy|\bCustomizer/, ['org.springframework.security.config.Customizer', 'org.springframework.security.config.annotation.web.builders.HttpSecurity', 'org.springframework.security.config.annotation.web.configuration.EnableWebSecurity', 'org.springframework.security.config.http.SessionCreationPolicy', 'org.springframework.security.core.*', 'org.springframework.security.core.authority.SimpleGrantedAuthority', 'org.springframework.security.core.userdetails.*', 'org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder', 'org.springframework.security.crypto.password.PasswordEncoder', 'org.springframework.security.provisioning.InMemoryUserDetailsManager', 'org.springframework.security.web.SecurityFilterChain']],
+  [/@Order\b/, ['org.springframework.core.annotation.Order']],
+  [/\bPrincipal\b/, ['java.security.Principal']],
+  [/@Test\b/, ['org.junit.jupiter.api.*', 'static org.junit.jupiter.api.Assertions.*']],
 ]

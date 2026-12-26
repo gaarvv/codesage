@@ -10,7 +10,7 @@ const SESSION = 'codesage_session'
 // The page can read this one. It holds no secret: it only says there is a
 // session worth asking about, so visitors without one never call the API.
 const HINT = 'codesage_signed_in'
-const MAX_BODY = 400_000
+const MAX_BODY = 1_500_000
 
 class Refusal extends Error {
   constructor(status, message, headers) { super(message); this.status = status; this.headers = headers }

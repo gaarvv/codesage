@@ -75,3 +75,20 @@ export const Problem = ({ error }) => (
     {error.hint && <p>{error.hint}</p>}
   </div>
 )
+
+/** What came back: tables or documents side by side, or the list of checks. */
+export function Details({ level, result }) {
+  if (result.failure) return null
+  if (result.error) return <><Problem error={result.error} /><Logs logs={result.logs} /></>
+  if (result.tests) return <><Checks tests={result.tests} /><Logs logs={result.logs} /></>
+  const wrong = !result.ok && (result.expected !== undefined && result.expected !== null)
+  const mine = level.verify ? 'The data after your code' : 'Your result'
+  return (
+    <div className="compare">
+      {level.kind === 'sql' && <div><h3>{mine}</h3>{result.table ? <DataTable table={result.table} caption="Your result" /> : <p className="quiet">No rows were returned.</p>}</div>}
+      {level.kind === 'sql' && wrong && <div><h3>What we need</h3><DataTable table={result.expected} caption="Expected result" /></div>}
+      {level.kind === 'mongo' && <div><h3>{mine}</h3><Docs docs={result.docs} /></div>}
+      {level.kind === 'mongo' && wrong && <div><h3>What we need</h3><Docs docs={result.expected} /></div>}
+    </div>
+  )
+}

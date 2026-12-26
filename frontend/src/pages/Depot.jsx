@@ -2,8 +2,9 @@ import { Check, Coin } from '../components/Icons.jsx'
 import { Crossing } from '../components/Rails.jsx'
 import TrainArt from '../components/TrainArt.jsx'
 import { ENGINES, LIVERIES, SPARE } from '../content/depot.js'
-import { lineOf, suggestStop } from '../content/lines.js'
+import { lineOf } from '../content/lines.js'
 import { COINS } from '../game/rules.js'
+import { suggest } from '../game/scores.js'
 import { play } from '../game/sound.js'
 import { buy, fit, owns, summary, useProgress } from '../game/store.js'
 
@@ -11,7 +12,7 @@ function Action({ item, kind, progress }) {
   const { coins, train } = progress
   if (train[kind] === item.id) return <p className="fitted"><Check size={18} />On your train</p>
   if (owns(item, progress)) return <button className="btn btn-quiet" onClick={() => { fit(kind, item); play('tap') }}>Use {item.name}</button>
-  if (item.line) return <p className="quiet">Finish the {lineOf(item.line).name} line to win this.</p>
+  if (item.line) return <p className="quiet">Pass every build and test in {lineOf(item.line).name} to win this.</p>
   if (coins < item.price) return <p className="price" aria-label={`${item.price} coins. You need ${item.price - coins} more`}><Coin size={20} />{item.price}<small>{item.price - coins} more to go</small></p>
   return <button className="btn btn-main" aria-label={`Buy ${item.name} for ${item.price} coins`} onClick={() => { if (buy(item)) play('coin') }}>Buy for {item.price}<Coin size={20} /></button>
 }
@@ -19,7 +20,7 @@ function Action({ item, kind, progress }) {
 export default function Depot() {
   const progress = useProgress()
   const { train } = summary(progress)
-  const country = suggestStop(progress.done)?.line ?? 'sql'
+  const country = suggest(progress)?.line ?? 'sql'
   return (
     <div className="depot">
       <header className="map-hero">
@@ -28,7 +29,7 @@ export default function Depot() {
         </Crossing>
       </header>
       <div className="depot-body">
-        <p className="purse"><Coin size={34} /><b>{progress.coins}</b><span>Each new star earns {COINS.star} coins, a daily job {COINS.job}, a promotion {COINS.promotion} and a terminus {COINS.terminus}.</span></p>
+        <p className="purse"><Coin size={34} /><b>{progress.coins}</b><span>Each new star earns {COINS.star} coins, a daily job {COINS.job}, a promotion {COINS.promotion}, and a build or a passed test {COINS.build}.</span></p>
         <section aria-labelledby="engines">
           <h2 id="engines">Engines</h2>
           <ul className="shop shop-wide">

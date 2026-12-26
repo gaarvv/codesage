@@ -1,8 +1,10 @@
 // Mistakes beginners make, and the message each one should get.
 // tests/spring-boot compares the engine itself with the real Spring Boot.
 import { describe, expect, it } from 'vitest'
-import { LEVELS } from '../src/content/springLevels.js'
+import { loadCourse } from '../src/content/load.js'
 import { grade, run } from '../src/engine/springEngine.js'
+
+const LEVELS = [...(await loadCourse('spring')).values()]
 
 async function mistake(id, right, wrong) {
   const level = LEVELS.find(l => l.id === id)

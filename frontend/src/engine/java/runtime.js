@@ -1,18 +1,19 @@
 // Runs a parsed Java program by walking its tree.
 import { JavaError } from './parser.js'
 import { createLibrary } from './library.js'
+import { installTime, TIME_TYPES } from './time.js'
 import { Chr, ClassRef, Dbl, didYouMean, EXCEPTIONS, isNumber, JArray, JEntry, JList, JMap, JObj, JOptional, JSet, JStream, Native, num, showType, Thrown, typeName } from './values.js'
 
 const WHOLE = new Set(['int', 'long', 'short', 'byte', 'Integer', 'Long', 'Short', 'Byte'])
 const PRIMITIVE = new Set(['int', 'long', 'short', 'byte', 'double', 'float', 'boolean', 'char'])
-const LIBRARY_OBJECTS = new Set(['ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'StringBuilder', 'Logger'])
+const LIBRARY_OBJECTS = new Set([...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'StringBuilder', 'Logger'])
 const COLLECTIONS = { List: JList, ArrayList: JList, Set: JSet, HashSet: JSet, Map: JMap, HashMap: JMap, Optional: JOptional, Stream: JStream, Entry: JEntry }
 const JAVA_LANG = new Set(['Throwable', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NullPointerException', 'UnsupportedOperationException', 'ArithmeticException', 'ClassCastException', 'IndexOutOfBoundsException', 'NumberFormatException'])
 
 export function createRuntime(program) {
   const logs = []
   const classes = new Map()
-  const rt = { logs, classes, intercept: null, extraMethods: {}, extraStatics: {}, extraConstants: {}, extraConstruct: {} }
+  const rt = { logs, classes, intercept: null, extraMethods: {}, extraStatics: {}, extraConstants: {}, extraConstruct: {}, extraCalls: {}, also: {} }
   let hashes = 0
 
   // ---- Classes ----
@@ -55,6 +56,7 @@ export function createRuntime(program) {
       return a.cls.kind === 'record' && b instanceof JObj && a.cls === b.cls && a.cls.components.every(c => equals(a.f[c.name], b.f[c.name]))
     }
     if (a.constructor !== b.constructor) return false
+    if (a instanceof Native) return a.same !== undefined && a.same === b.same
     if (a instanceof JList) return a.items.length === b.items.length && a.items.every((v, i) => equals(v, b.items[i]))
     if (a instanceof JOptional) return equals(a.value, b.value)
     if (a instanceof JEntry) return equals(a.key, b.key) && equals(a.value, b.value)
@@ -68,6 +70,7 @@ export function createRuntime(program) {
     if (typeof v !== 'object') return `${typeof v}:${v}`
     if (v instanceof Dbl || v instanceof Chr) return `${v.constructor.name}:${v.v}`
     if (v instanceof JList) return `[${v.items.map(key)}]`
+    if (v instanceof Native && v.same !== undefined) return v.same
     if (v instanceof JObj) {
       const own = findMethods(v.cls, 'hashCode')[0]
       if (own) return `${v.cls.name}#${invokeMethod(v, own, [])}`
@@ -81,6 +84,7 @@ export function createRuntime(program) {
     if (typeof a === 'string') return a < b ? -1 : a > b ? 1 : 0
     if (typeof a === 'boolean') return Number(a) - Number(b)
     if (a instanceof JObj && a.cls.kind === 'enum') return a.ordinal - b.ordinal
+    if (a instanceof Native && a.rank !== undefined) return Math.sign(a.rank - b.rank)
     if (a instanceof JObj && findMethods(a.cls, 'compareTo').length) return num(invoke(a, 'compareTo', [b]))
     return raise('ClassCastException', `class ${typeName(a)} cannot be cast to class java.lang.Comparable`)
   }
@@ -122,6 +126,7 @@ export function createRuntime(program) {
 
   Object.assign(rt, { raise, throwObject, makeException, equals, key, compare, str, fn, isA, chain, interfacesOf, log: (level, text) => { if (logs.length < 200) logs.push({ level, text }) } })
   const library = (rt.library = createLibrary(rt))
+  rt.time = installTime(rt)
 
   // ---- Types ----
   function mismatch(v, type, line) {
@@ -140,8 +145,11 @@ export function createRuntime(program) {
     if (t === 'String') return typeof v === 'string'
     if (t === 'char' || t === 'Character') return v instanceof Chr
     if (COLLECTIONS[t]) return v instanceof COLLECTIONS[t]
-    if (LIBRARY_OBJECTS.has(t)) return v instanceof Native && v.type === t
     const cls = classes.get(t)
+    if (!cls && (LIBRARY_OBJECTS.has(t) || rt.libraryTypes?.has(t))) {
+      if (v instanceof Native) return v.type === t || Boolean(rt.also[v.type]?.includes(t))
+      return v instanceof JObj ? isA(v.cls, t) : typeof v === 'function' && Boolean(rt.functional?.has(t))
+    }
     if (cls) return v instanceof JObj ? isA(v.cls, t) : typeof v === 'function' && cls.kind === 'interface'
     return true
   }
@@ -154,9 +162,18 @@ export function createRuntime(program) {
       mismatch(v, type, line)
     }
     if ((type.name === 'double' || type.name === 'float') && !type.dims && !(v instanceof Dbl)) return new Dbl(num(v))
+    if (typeof v === 'function') return withDefaults(v, classes.get(type.name))
     if (type.name === 'int' && v instanceof Chr) return num(v)
     if (type.name === 'int' && typeof v === 'number') return v | 0 // past 2147483647 an int starts again at the bottom
     return v
+  }
+  /** A lambda for one of the learner's interfaces also gets that interface's default methods. */
+  function withDefaults(f, face) {
+    const abstract = face?.kind === 'interface' && [face, ...interfacesOf(face)].flatMap(i => i.methods).find(m => !m.body)
+    if (!abstract || !findMethods(face, abstract.name).length || ![face, ...interfacesOf(face)].some(i => i.methods.some(m => m.body && !m.mods?.has('static')))) return f
+    const cls = { name: `${face.name}Lambda`, kind: 'class', supers: [{ name: face.name, args: [] }], annotations: [], mods: new Set(), fields: [], constructors: [], constants: [], nested: [], methods: [], statics: {}, ready: true }
+    cls.methods.push({ ...abstract, owner: cls, body: { t: 'block', body: [] }, run: f })
+    return new JObj(cls)
   }
   const blank = type => {
     if (type.dims) return null
@@ -197,6 +214,7 @@ export function createRuntime(program) {
       if (self?.handler) return self.handler(method.name, args, method)
       throw new JavaError(`${method.name} has no body to run`, line ?? method.line)
     }
+    if (method.run) return method.run(...args)
     if (++depth > 250) { depth = 0; raise('StackOverflowError', null, 'A method keeps calling itself and never stops.') }
     const env = scope(null, { self, cls: method.owner })
     bind(method.params, args, env, line)
@@ -265,7 +283,7 @@ export function createRuntime(program) {
         checkAccess(method, method.owner, env, `${name}()`, line)
         const go = () => invokeMethod(target, method, args, line)
         // A bean's own call to itself skips Spring, exactly as it does in real life.
-        return rt.intercept && env?.self !== target ? rt.intercept(target, method, go) : go()
+        return rt.intercept && env?.self !== target ? rt.intercept(target, method, go, args) : go()
       }
       if (target.handler?.knows(name)) return target.handler(name, args, null)
       if (target.cls.kind === 'record' && !args.length && target.cls.components.some(c => c.name === name)) return target.f[name]
@@ -567,6 +585,7 @@ export function createRuntime(program) {
       rt.line = line
       return invokeMethod(method.mods.has('static') ? null : env.self, method, args, line)
     }
+    if (Object.hasOwn(rt.extraCalls, name)) { rt.line = line; return rt.extraCalls[name](...args) }
     if (env.self) return invoke(env.self, name, args, line, env)
     throw new JavaError(`There is no method called ${name}() here`, line)
   }

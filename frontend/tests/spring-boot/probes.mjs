@@ -217,4 +217,111 @@ ${controller(`
   { name: 'two candidates', fails: true, code: 'interface I {}\n@Service class A implements I {}\n@Service class B implements I {}\n@Service class C { C(I i) {} }' },
   { name: 'a query on a field that isn’t there', fails: true, code: `${BOOK}\ninterface BookRepository extends JpaRepository<Book, Long> { List<Book> findByWriter(String w); }` },
   { name: 'the same route twice', fails: true, code: '@RestController class A { @GetMapping("/x") String a() { return ""; } @GetMapping("/x") String b() { return ""; } }' },
+
+  { name: 'settings, clocks and dates', code: `@Configuration class Time { @Bean Clock clock() { return Clock.fixed(Instant.parse("2026-03-02T07:45:30Z"), ZoneOffset.UTC); } }
+record Plan(LocalDate day, LocalTime at, LocalDateTime when, Instant exact, Duration length) {}
+record Ask(@NotNull @Future LocalDate day, @Past LocalDate born, LocalTime at) {}
+@RestController class Probe {
+  private final Clock clock; private final int zone; private final String name; private final double rate; private final boolean open;
+  @Value("\${shop.motto:none}") private String motto;
+  Probe(Clock clock, @Value("\${fare.zone}") int zone, @Value("\${shop.name:Harbour}") String name, @Value("\${fare.rate:1.5}") double rate, @Value("\${shop.open:true}") boolean open) { this.clock = clock; this.zone = zone; this.name = name; this.rate = rate; this.open = open; }
+  @GetMapping("/settings") String settings() { return zone + name + rate + open + motto; }
+  @GetMapping("/plan") Plan plan() { LocalDateTime now = LocalDateTime.now(clock); return new Plan(now.toLocalDate(), now.toLocalTime(), now, Instant.now(clock), Duration.ofMinutes(90)); }
+  @GetMapping("/short") Plan small() { return new Plan(LocalDate.of(2026, 1, 31).plusMonths(1), LocalTime.of(9, 5), LocalDateTime.of(2026, 3, 2, 9, 0), Instant.parse("2026-03-02T07:45:00Z"), Duration.ofSeconds(45)); }
+  @GetMapping("/words") String words() { LocalDate d = LocalDate.parse("2026-03-02"); return d + " " + d.getDayOfWeek() + " " + d.plusDays(5).getDayOfWeek() + " " + LocalTime.of(9, 5) + " " + LocalTime.of(23, 30).plusHours(2) + " " + LocalDateTime.of(2026, 3, 2, 9, 0) + " " + Duration.ofMinutes(125) + " " + Duration.between(LocalTime.of(9, 0), LocalTime.of(9, 50)).toMinutes() + " " + d.isBefore(LocalDate.of(2026, 3, 3)) + d.equals(LocalDate.of(2026, 3, 2)) + d.getMonthValue() + d.getDayOfMonth() + Instant.now(clock); }
+  @GetMapping("/bad") LocalDate bad() { return LocalDate.parse("2026-02-30"); }
+  @GetMapping("/day") String day(@RequestParam LocalDate d) { return d.plusDays(1).toString(); }
+  @GetMapping("/time/{t}") LocalTime time(@PathVariable LocalTime t) { return t.plusMinutes(90); }
+  @PostMapping("/ask") Ask ask(@Valid @RequestBody Ask ask) { return ask; }
+  @GetMapping("/sorted") List<LocalDate> sorted() { return Stream.of(LocalDate.of(2026, 5, 1), LocalDate.of(2025, 5, 1)).sorted().toList(); }
+  @GetMapping("/map") Map<LocalDate, Integer> map() { Map<LocalDate, Integer> m = new TreeMap<>(); m.put(LocalDate.of(2026, 5, 1), 2); m.merge(LocalDate.of(2026, 5, 1), 3, Integer::sum); return m; }
+}`, settings: { 'fare.zone': '4', 'shop.motto': 'on time' },
+    requests: [...get('/settings', '/plan', '/short', '/words', '/bad', '/day?d=2026-03-02', '/day?d=x', '/time/09:30', '/sorted', '/map'), ['POST', '/ask', { body: { day: '2099-01-01', born: '2000-01-01', at: '10:30' } }], ['POST', '/ask', { body: { day: '2001-01-01' } }], ['POST', '/ask', { body: { day: 'soon' } }]] },
+  { name: 'a setting that’s missing', fails: true, code: '@Service class A { A(@Value("${no.such}") int x) {} }' },
+  { name: 'a setting of the wrong type', fails: true, settings: { size: 'big' }, code: '@Service class A { A(@Value("${size}") int x) {} }' },
+
+  { name: 'validation inside lists', code: `record Seat(@NotBlank String name, @Min(0) @Max(120) int age) {}
+record Group(@NotEmpty List<@Valid Seat> seats, @NotNull @Valid Contact contact, @Size(max = 2) List<@NotBlank String> tags) {}
+record Contact(@NotBlank @Email String mail) {}
+@RestController class Probe { @PostMapping("/g") int g(@Valid @RequestBody Group g) { return g.seats().size(); } }
+@RestControllerAdvice class Errors { @ExceptionHandler(MethodArgumentNotValidException.class) ResponseEntity<List<String>> bad(MethodArgumentNotValidException e) { return ResponseEntity.badRequest().body(e.getBindingResult().getFieldErrors().stream().map(f -> f.getField() + " " + f.getDefaultMessage()).sorted().toList()); } }`,
+    requests: [['POST', '/g', { body: { seats: [{ name: 'a', age: 3 }], contact: { mail: 'a@b.c' } } }], ['POST', '/g', { body: { seats: [{ name: '', age: 3 }, { name: 'b', age: 200 }], contact: { mail: 'x' }, tags: ['a', '', 'c'] } }], ['POST', '/g', { body: { seats: [] } }], ['POST', '/g', { body: { contact: { mail: '' } } }]] },
+
+  { name: 'relationships, pages and versions', code: `@Entity class Trip { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id; @Column(nullable = false) private String city; private int seats; @Column(unique = true) private String code; @Version private int version;
+  protected Trip() {} Trip(String city, int seats, String code) { this.city = city; this.seats = seats; this.code = code; }
+  public Long getId() { return id; } public String getCity() { return city; } public int getSeats() { return seats; } public int getVersion() { return version; } public String getCode() { return code; } void setCity(String c) { city = c; } void setCode(String c) { code = c; } void take() { seats--; } }
+interface Trips extends JpaRepository<Trip, Long> { Page<Trip> findByCity(String city, Pageable page); List<Trip> findBySeatsGreaterThan(int n, Sort sort); long deleteByCity(String city); }
+@Entity class Booking { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id; @ManyToOne(optional = false) private Trip trip; private String name; private LocalDate travelDay; protected Booking() {} Booking(Trip trip, String name) { this.trip = trip; this.name = name; travelDay = LocalDate.of(2026, 3, 2); } public Long getId() { return id; } public Trip getTrip() { return trip; } public String getName() { return name; } public LocalDate getTravelDay() { return travelDay; } }
+interface Bookings extends JpaRepository<Booking, Long> { List<Booking> findByTripId(Long id); List<Booking> findByTripCityAndName(String city, String name); long countByTrip(Trip trip); List<Booking> findByTravelDayAfter(LocalDate day); }
+@Service class Rival { private final Trips trips; Rival(Trips trips) { this.trips = trips; } @Transactional(propagation = Propagation.REQUIRES_NEW) public void take(Long id) { trips.findById(id).orElseThrow().take(); } }
+@Service class Desk { private final Trips trips; private final Bookings bookings; private final Rival rival; Desk(Trips trips, Bookings bookings, Rival rival) { this.trips = trips; this.bookings = bookings; this.rival = rival; }
+  @Transactional public int slow(Long id) { Trip t = trips.findById(id).orElseThrow(); rival.take(id); t.take(); return t.getSeats(); }
+  @Transactional public Booking book(Long id, String name) { Trip t = trips.findById(id).orElseThrow(); t.take(); Booking b = bookings.save(new Booking(t, name)); if (name.equals("boom")) throw new IllegalStateException("boom"); return b; }
+  @Transactional public void rename(Long id, String city) { trips.findById(id).orElseThrow().setCity(city); }
+  @Transactional public void rivalThenFail(Long id) { rival.take(id); throw new IllegalStateException("late"); }
+  @Transactional(readOnly = true) public void quiet(Long id) { trips.findById(id).orElseThrow().setCity("quiet"); }
+  @Transactional public long clear(String city) { return trips.deleteByCity(city); }
+  public long clearLoose(String city) { return trips.deleteByCity(city); }
+  @Transactional public String recode(Long id, String code) { trips.findById(id).orElseThrow().setCode(code); return "done"; } }
+@Component class Seed implements CommandLineRunner { private final Trips trips; Seed(Trips trips) { this.trips = trips; } public void run(String... args) { trips.saveAll(List.of(new Trip("A", 3, "a1"), new Trip("B", 5, "b1"), new Trip("A", 9, "a2"), new Trip("A", 1, "a3"), new Trip("C", 2, null), new Trip("C", 2, null))); } }
+@RestController class Probe { private final Trips trips; private final Bookings bookings; private final Desk desk; Probe(Trips trips, Bookings bookings, Desk desk) { this.trips = trips; this.bookings = bookings; this.desk = desk; }
+  @GetMapping("/trips") List<Trip> all(@RequestParam(defaultValue = "id") String by) { return trips.findAll(Sort.by(by)); }
+  @GetMapping("/down") List<Integer> down() { return trips.findAll(Sort.by("city").descending().and(Sort.by("seats"))).stream().map(Trip::getSeats).toList(); }
+  @GetMapping("/some") List<Trip> some() { return trips.findBySeatsGreaterThan(2, Sort.by(Sort.Direction.DESC, "seats")); }
+  @GetMapping("/page") Map<String, Object> page(@RequestParam int page, @RequestParam(defaultValue = "2") int size) { Page<Trip> p = trips.findByCity("A", PageRequest.of(page, size, Sort.by("seats"))); return Map.of("n", p.getTotalElements(), "pages", p.getTotalPages(), "seats", p.getContent().stream().map(Trip::getSeats).toList(), "more", p.hasNext(), "first", p.isFirst(), "at", p.getNumber(), "here", p.getNumberOfElements(), "cities", p.map(Trip::getCity).getContent()); }
+  @GetMapping("/raw") Page<Integer> raw() { return trips.findAll(PageRequest.of(0, 2, Sort.by("id"))).map(Trip::getSeats); }
+  @PostMapping("/book/{id}") Booking book(@PathVariable Long id, @RequestParam String name) { return desk.book(id, name); }
+  @PostMapping("/slow/{id}") int slow(@PathVariable Long id) { return desk.slow(id); }
+  @PostMapping("/caught/{id}") String caught(@PathVariable Long id) { try { desk.slow(id); return "ok"; } catch (OptimisticLockingFailureException e) { return "conflict"; } }
+  @PostMapping("/rename/{id}") Trip rename(@PathVariable Long id, @RequestParam(required = false) String city) { desk.rename(id, city); return trips.findById(id).orElseThrow(); }
+  @PostMapping("/late/{id}") String late(@PathVariable Long id) { try { desk.rivalThenFail(id); } catch (IllegalStateException e) { return e.getMessage(); } return "?"; }
+  @PostMapping("/quiet/{id}") String quiet(@PathVariable Long id) { desk.quiet(id); return "ok"; }
+  @PostMapping("/loose/{id}") String loose(@PathVariable Long id) { trips.findById(id).orElseThrow().setCity("loose"); return "ok"; }
+  @PostMapping("/loosefind/{id}") long looseFind(@PathVariable Long id) { trips.findById(id).orElseThrow().setCity("loose"); return trips.count(); }
+  @PostMapping("/new") String add(@RequestParam String code) { try { trips.save(new Trip("N", 1, code)); return "ok"; } catch (DataIntegrityViolationException e) { return "taken"; } }
+  @PostMapping("/recode/{id}") String recode(@PathVariable Long id, @RequestParam String code) { try { return desk.recode(id, code); } catch (DataIntegrityViolationException e) { return "taken"; } }
+  @PostMapping("/orphan") Booking orphan() { return bookings.save(new Booking(new Trip("X", 1, "x"), "x")); }
+  @PostMapping("/nobody") Booking nobody() { return bookings.save(new Booking(null, "x")); }
+  @GetMapping("/for") List<Booking> of(@RequestParam Long trip) { return bookings.findByTripId(trip); }
+  @GetMapping("/city") List<String> city(@RequestParam String city, @RequestParam String name) { return bookings.findByTripCityAndName(city, name).stream().map(b -> b.getTrip().getCode()).toList(); }
+  @GetMapping("/count/{id}") long count(@PathVariable Long id) { return bookings.countByTrip(trips.findById(id).orElseThrow()); }
+  @GetMapping("/after") int after() { return bookings.findByTravelDayAfter(LocalDate.of(2026, 3, 1)).size(); }
+  @DeleteMapping("/trips/{id}") void del(@PathVariable Long id) { trips.deleteById(id); }
+  @DeleteMapping("/clear") long clear(@RequestParam String city) { return desk.clear(city); }
+  @DeleteMapping("/clearloose") long clearLoose(@RequestParam String city) { return desk.clearLoose(city); } }`,
+    requests: [...get('/trips', '/trips?by=seats', '/trips?by=nothing', '/down', '/some', '/page?page=0', '/page?page=1', '/page?page=5', '/page?page=-1', '/page?page=0&size=0', '/raw'),
+      ['POST', '/book/1?name=x'], ['POST', '/book/1?name=boom'], ['GET', '/trips'], ['POST', '/slow/2'], ['GET', '/trips'], ['POST', '/caught/2'], ['GET', '/trips'], ['POST', '/rename/2?city=Z'], ['POST', '/rename/2'], ['GET', '/trips'], ['POST', '/late/2'], ['GET', '/trips'],
+      ['POST', '/quiet/3'], ['POST', '/loose/3'], ['POST', '/loosefind/3'], ['GET', '/trips'], ['POST', '/new?code=a1'], ['POST', '/new?code=n1'], ['GET', '/trips'], ['POST', '/recode/2?code=a1'], ['POST', '/recode/2?code=b2'], ['GET', '/trips'], ['POST', '/orphan'], ['POST', '/nobody'],
+      ...get('/for?trip=1', '/for?trip=9', '/city?city=A&name=x', '/count/1', '/after'), ['DELETE', '/trips/1'], ['DELETE', '/trips/4'], ['DELETE', '/trips/99'], ['DELETE', '/clearloose?city=C'], ['DELETE', '/clear?city=C'], ['GET', '/trips']] },
+
+  { name: 'logins and roles', code: `@Configuration class Security {
+  @Bean PasswordEncoder encoder() { return new BCryptPasswordEncoder(); }
+  @Bean SecurityFilterChain rules(HttpSecurity http) throws Exception { return http.csrf(csrf -> csrf.disable()).httpBasic(Customizer.withDefaults()).authorizeHttpRequests(auth -> auth.requestMatchers(HttpMethod.GET, "/open/**").permitAll().requestMatchers("/staff/*", "/boss").hasRole("STAFF").requestMatchers("/never").denyAll().anyRequest().authenticated()).build(); } }
+@Service class People implements UserDetailsService { private final PasswordEncoder encoder; People(PasswordEncoder encoder) { this.encoder = encoder; }
+  public UserDetails loadUserByUsername(String name) { return switch (name) { case "ada" -> User.withUsername("ada").password(encoder.encode("pw")).roles("USER").build(); case "bo" -> User.withUsername("bo").password(encoder.encode("pw2")).roles("USER", "STAFF").build(); default -> throw new UsernameNotFoundException(name); }; } }
+@RestController class Probe {
+  @GetMapping("/open/a") String a() { return "open"; } @GetMapping("/open") String base() { return "base"; } @GetMapping("/open/a/b") String deep() { return "deep"; } @PostMapping("/open/a") String post() { return "posted"; }
+  @GetMapping("/me") String me(Principal me) { return me.getName(); } @GetMapping("/auth") List<String> auth(Authentication a) { return a.getAuthorities().stream().map(x -> x.getAuthority()).filter(x -> x.startsWith("ROLE")).sorted().toList(); }
+  @GetMapping("/open/who") String who(Principal me) { return me == null ? "nobody" : me.getName(); }
+  @GetMapping("/staff/x") String staff() { return "staff"; } @GetMapping("/staff/x/y") String under() { return "under"; } @GetMapping("/boss") String boss() { return "boss"; } @GetMapping("/never") String never() { return "never"; }
+  @GetMapping("/open/lost") String lost() { throw new ResponseStatusException(HttpStatus.NOT_FOUND); } @GetMapping("/open/crash") String crash() { throw new IllegalStateException("x"); } @GetMapping("/lost") String lost2() { throw new ResponseStatusException(HttpStatus.NOT_FOUND); }
+  @GetMapping("/open/hash") boolean hash() { PasswordEncoder e = new BCryptPasswordEncoder(); String h = e.encode("x"); return h.startsWith("$2a$10$") && h.length() == 60 && e.matches("x", h) && !e.matches("y", h) && !h.equals(e.encode("x")); } }`,
+    requests: ['/open/a', '/open', '/open/a/b', '/me', '/auth', '/open/who', '/staff/x', '/staff/x/y', '/boss', '/never', '/open/lost', '/open/crash', '/lost', '/nothing', '/open/nothing', '/open/hash'].flatMap(url => [[], ['ada', 'pw'], ['bo', 'pw2'], ['ada', 'nope'], ['zed', 'pw']].map(who => ['GET', url, { headers: who.length ? { Authorization: `Basic ${btoa(who.join(':'))}` } : {} }])).concat([['POST', '/open/a'], ['POST', '/open/a', { headers: { Authorization: `Basic ${btoa('ada:pw')}` } }]]) },
+  { name: 'CSRF left on', code: `@Configuration class Security { @Bean UserDetailsService people() { return new InMemoryUserDetailsManager(User.withUsername("ada").password("{noop}pw").roles("USER").build()); } @Bean SecurityFilterChain rules(HttpSecurity http) throws Exception { return http.httpBasic(Customizer.withDefaults()).authorizeHttpRequests(auth -> auth.requestMatchers("/open").permitAll().anyRequest().authenticated()).build(); } }
+@RestController class Probe { @GetMapping("/open") String a() { return "open"; } @PostMapping("/open") String b() { return "posted"; } @GetMapping("/x") String x() { return "x"; } @PostMapping("/x") String y() { return "y"; } }`,
+    requests: [['GET', '/open'], ['POST', '/open'], ['POST', '/x'], ...['GET', 'POST'].map(m => [m, '/x', { headers: { Authorization: `Basic ${btoa('ada:pw')}` } }]), ['POST', '/open', { headers: { Authorization: `Basic ${btoa('ada:pw')}` } }]] },
+
+  { name: 'caching', code: `@Configuration @EnableCaching class Caching {}
+record Ask(int id, String city) {}
+@Service class Prices { private int calls; @Cacheable("prices") public int get(int id) { calls++; return id * 2; } @CacheEvict("prices") public void drop(int id) {} @CacheEvict(value = "prices", allEntries = true) public void clear() {} @Cacheable(value = "cities", key = "#ask.city()") public int by(Ask ask) { calls++; return ask.id(); } @CachePut(value = "prices", key = "#id") public int put(int id, int price) { return price; } public int twice(int id) { return get(id) + get(id); } public int calls() { return calls; } }
+@RestController class Probe { private final Prices prices; Probe(Prices prices) { this.prices = prices; } @GetMapping("/get") int get(@RequestParam int id) { return prices.get(id); } @GetMapping("/calls") int calls() { return prices.calls(); } @GetMapping("/drop") void drop(@RequestParam int id) { prices.drop(id); } @GetMapping("/clear") void clear() { prices.clear(); } @GetMapping("/by") int by(@RequestParam int id, @RequestParam String city) { return prices.by(new Ask(id, city)); } @GetMapping("/twice") int twice() { return prices.twice(9); } @GetMapping("/put") int put() { return prices.put(1, 77); } }`,
+    requests: get('/get?id=1', '/get?id=1', '/calls', '/drop?id=1', '/get?id=1', '/calls', '/get?id=2', '/clear', '/get?id=2', '/calls', '/by?id=1&city=A', '/by?id=2&city=A', '/calls', '/twice', '/calls', '/put', '/get?id=1', '/calls') },
+
+  { name: 'choosing between beans', code: `interface Pay { String name(); default String hello() { return "Paid by " + name(); } }
+@Service class Card implements Pay { public String name() { return "card"; } } @Primary @Service class Cash implements Pay { public String name() { return "cash"; } } @Service("points") class Loyalty implements Pay { public String name() { return "points"; } }
+@Configuration class More { @Bean Pay voucher() { return () -> "voucher"; } @Bean @Order(1) CommandLineRunner first() { return args -> System.out.println("hi"); } }
+@RestController class Probe { private final Pay main; private final Pay other; private final List<Pay> all; private final Map<String, Pay> byName; Probe(Pay main, @Qualifier("card") Pay other, List<Pay> all, Map<String, Pay> byName) { this.main = main; this.other = other; this.all = all; this.byName = byName; }
+  @GetMapping("/main") String main() { return main.name() + other.name(); } @GetMapping("/all") List<String> all() { return all.stream().map(Pay::hello).sorted().toList(); } @GetMapping("/names") List<String> names() { return byName.keySet().stream().sorted().toList(); } @GetMapping("/by/{name}") String by(@PathVariable String name) { return byName.containsKey(name) ? byName.get(name).name() : "none"; } }`,
+    requests: get('/main', '/all', '/names', '/by/points', '/by/voucher', '/by/x') },
+  { name: 'a link with no @ManyToOne', fails: true, code: '@Entity class A { @Id Long id; }\n@Entity class B { @Id Long id; A a; }\ninterface Bs extends JpaRepository<B, Long> {}' },
 ]

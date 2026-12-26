@@ -1,0 +1,58 @@
+// Short ways to write the checks behind lessons, builds and tests.
+
+const show = v => (typeof v === 'string' ? `“${v}”` : JSON.stringify(v))
+
+/** Is everything in `part` also in `whole`? Lists must match item by item. */
+export function contains(whole, part) {
+  if (part === null || typeof part !== 'object') return Object.is(whole, part)
+  if (whole === null || typeof whole !== 'object') return false
+  if (Array.isArray(part)) return Array.isArray(whole) && whole.length === part.length && part.every((p, i) => contains(whole[i], p))
+  return Object.entries(part).every(([k, v]) => contains(whole[k], v))
+}
+
+/**
+ * A check made of requests, sent in order. Each is ['GET /trips', what we want],
+ * where "what we want" can have:
+ *   send     the JSON to send
+ *   as       [name, password] to log in with
+ *   headers  extra headers
+ *   status   the status that must come back (200 if left out)
+ *   body     the exact answer
+ *   has      something the answer must contain
+ *   that     a function that looks at the reply and returns a complaint, or nothing
+ *   keep     a function that remembers something from the reply for later requests
+ * An address can be a function of what was kept.
+ */
+export const asks = (name, ...calls) => ({
+  name,
+  run: async ({ http, assert }) => {
+    const kept = {}
+    for (const [line, want = {}] of calls) {
+      const [method, url] = (typeof line === 'function' ? line(kept) : line).split(/ (.*)/)
+      const { send, as, status = 200, that, keep } = want
+      const headers = { ...(typeof want.headers === 'function' ? want.headers(kept) : want.headers), ...(as && { Authorization: `Basic ${btoa(as.join(':'))}` }) }
+      const reply = await http(method, url, { ...(send !== undefined && (typeof send === 'string' ? { rawBody: send } : { body: send })), headers })
+      if (Array.isArray(status) ? !status.includes(reply.status) : reply.status !== status) throw new Error(`${method} ${url} should answer ${[status].flat().join(' or ')}, but answered ${reply.status}`)
+      if ('body' in want) assert.equal(reply.body, want.body, `the answer to ${method} ${url}`)
+      if ('has' in want && !contains(reply.body, want.has)) throw new Error(`The answer to ${method} ${url} should contain ${show(want.has)}, but it was ${reply.body === undefined ? 'empty' : show(reply.body)}`)
+      const complaint = that?.(reply)
+      if (complaint) throw new Error(complaint)
+      keep?.(kept, reply)
+    }
+  },
+})
+
+/** One request, one answer. The most common check of all. */
+export const gives = (name, line, body, more) => asks(name, [line, { body, ...more }])
+/** One request that must be answered with this status. */
+export const status = (name, line, code, more) => asks(name, [line, { status: code, ...more }])
+
+// The three groups a build is judged on.
+const group = id => (...checks) => checks.map(c => ({ ...c, group: id }))
+export const works = group('works')
+export const careful = group('careful')
+/** [name, what to look for in the code, what to do about it]. The test gets all code without comments, and each file. */
+export const tidy = (...rules) => rules.map(([name, look, tip]) => ({ name, look, tip, group: 'tidy' }))
+
+/** One question of a module test. The right answer is written first, and shuffled later. */
+export const ask = (question, options, why, code) => ({ question, options, why, code })

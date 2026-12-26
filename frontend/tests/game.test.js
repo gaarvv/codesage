@@ -1,13 +1,16 @@
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { coverGap, dailyJobs, dailyLevel, EMPTY_DAY, lastDays, RANKS, rankFor, starsFor, streakFor, xpGain } from '../src/game/rules.js'
-import { ALL_LEVELS, LINES } from '../src/content/lines.js'
+import { ALL_LEVELS, ALL_MODULES, DAILY_POOL, LINES } from '../src/content/lines.js'
+import { loadCourse } from '../src/content/load.js'
 import { LOOPS, QUESTIONS, SHIFTS, YARD } from '../src/content/arcade.js'
 import * as sql from '../src/engine/sqlEngine.js'
 import * as mongo from '../src/engine/mongoEngine.js'
 import * as node from '../src/engine/nodeEngine.js'
 import * as spring from '../src/engine/springEngine.js'
-import { levelById } from '../src/content/lines.js'
+
+const content = new Map((await Promise.all(LINES.map(l => loadCourse(l.id)))).flatMap(c => [...c]))
+const levelById = id => content.get(id)
 
 describe('rules', () => {
   it('counts streaks across months, and keeps yesterday’s alive', () => {
@@ -24,12 +27,13 @@ describe('rules', () => {
     expect(xpGain(level, 1, 3)).toBe(0)
   })
   it('lets a perfect run reach the top rank', () => {
-    const total = ALL_LEVELS.reduce((n, l) => n + l.xp, 0)
-    expect(rankFor(total).next).toBeNull()
+    const stops = ALL_LEVELS.reduce((n, l) => n + l.xp, 0)
+    expect(rankFor(stops).next, 'stops alone aren’t enough').not.toBeNull()
+    expect(rankFor(stops + ALL_MODULES.length * 200).next).toBeNull()
     expect(rankFor(0).name).toBe(RANKS[0].name)
   })
   it('picks the same daily level all day', () => {
-    expect(dailyLevel(ALL_LEVELS, '2026-03-02').id).toBe(dailyLevel(ALL_LEVELS, '2026-03-02').id)
+    expect(dailyLevel(DAILY_POOL, '2026-03-02').id).toBe(dailyLevel(DAILY_POOL, '2026-03-02').id)
   })
   it('uses spare tickets only when they cover the whole gap', () => {
     expect(coverGap(['2026-03-01'], 2, '2026-03-04')).toEqual(['2026-03-02', '2026-03-03'])
@@ -49,7 +53,8 @@ describe('rules', () => {
   })
   it('has unique level ids', () => {
     expect(new Set(ALL_LEVELS.map(l => l.id)).size).toBe(ALL_LEVELS.length)
-    expect(LINES.every(l => l.levels.at(-1).boss)).toBe(true)
+    expect(LINES.map(l => l.levels.filter(v => v.boss).length)).toEqual(LINES.map(() => 1))
+    expect(LINES.map(l => l.modules.length)).toEqual([4, 5, 6, 8, 8])
   })
 })
 

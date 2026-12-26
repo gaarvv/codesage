@@ -90,7 +90,7 @@ export function check(program, known) {
         case 'field': return expr(n.on, env)
         case 'call':
           if (n.on) expr(n.on, env)
-          else if (!methods.has(n.name) && !openEnded && !['this', 'super', 'getClass', 'hashCode', 'toString', 'equals', 'name', 'ordinal', 'values', 'valueOf'].includes(n.name)) fail(`There is no method called ${n.name}() here`, n.line, typeNames.has(n.name) ? `To create one, write new ${n.name}( … ).` : didYouMean(n.name, methods))
+          else if (!methods.has(n.name) && !openEnded && !['this', 'super', 'getClass', 'hashCode', 'toString', 'equals', 'name', 'ordinal', 'values', 'valueOf'].includes(n.name) && !known.calls?.has(n.name)) fail(`There is no method called ${n.name}() here`, n.line, typeNames.has(n.name) ? `To create one, write new ${n.name}( … ).` : didYouMean(n.name, methods))
           return n.args.forEach(a => expr(a, env))
         case 'new':
           checkType(n.type, generics)

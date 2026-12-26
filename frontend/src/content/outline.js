@@ -1,0 +1,161 @@
+// The table of contents of every course. This is all the map needs, so the
+// lessons themselves (in courses/) load only when somebody opens one.
+//
+// A stop is [id, name, title, xp]. The id never changes: progress is saved under it.
+// 'last' marks the big stop that ended a line before there were modules.
+export const OUTLINE = [
+  {
+    id: 'sql', letter: 'S', name: 'SQL', about: 'Ask questions of any database. Start here if you’re new.',
+    project: { name: 'Railway reports', repo: 'railway-reports', about: 'A set of reports that answer real questions from the railway’s managers, each in one SQL file.' },
+    modules: [
+      {
+        name: 'Ask for what you want', about: 'Pick columns, filter rows, sort them, and deal with values that are missing.', build: ['The morning sheet', 'Write the first two reports: today’s fast trains and the worst delays.'],
+        stops: [['sql-1', 'Select', 'Read the station list', 20], ['sql-2', 'Where', 'Find the fast trains', 20], ['sql-in', 'And, or, in', 'Two cities, one list', 25], ['sql-3', 'Order and limit', 'The worst delays board', 30], ['sql-4', 'Null and like', 'Passengers we can’t email', 30]],
+      },
+      {
+        name: 'Count and compare', about: 'Turn thousands of rows into the few numbers someone needs.', build: ['The money report', 'Show what each ticket class earns, and which days are busiest.'],
+        stops: [['sql-5', 'Count and sum', 'Count the takings', 30], ['sql-6', 'Group by', 'Which trains run late?', 40], ['sql-having', 'Having', 'Only the busy ones', 35], ['sql-case', 'Case', 'On time, late or very late', 40], ['sql-dates', 'Dates', 'Takings day by day', 40]],
+      },
+      {
+        name: 'Connect tables', about: 'Real answers live in more than one table. Join them without losing or doubling rows.', build: ['The full picture', 'Report on every train and every passenger, including the quiet ones.'],
+        stops: [['sql-7', 'Join', 'Put names on the board', 40], ['sql-8', 'Left join', 'Trains that never left', 40], ['sql-three', 'Three tables', 'Who sat on which train?', 45], ['sql-subquery', 'Subqueries', 'Longer than average', 45], ['sql-exists', 'Exists', 'Passengers who never travelled', 45]],
+      },
+      {
+        name: 'Change data safely', about: 'Add, change and remove rows, then prove you changed the right ones.', build: ['The audit', 'Finish the set with the report the auditors asked for.'],
+        stops: [['sql-9', 'Insert and update', 'Change the timetable', 40], ['sql-delete', 'Delete', 'Clear out old scans', 40], ['sql-coalesce', 'Coalesce', 'No blanks on the board', 40], ['sql-union', 'Union', 'One list from two tables', 45], ['sql-10', 'The audit', 'The missing revenue', 120, 'last']],
+      },
+    ],
+  },
+  {
+    id: 'postgres', letter: 'P', name: 'Postgres', about: 'Rules, indexes, transactions and JSON in the database most teams choose.',
+    project: { name: 'Ticket office database', repo: 'ticket-office-db', about: 'The database behind a ticket office: tables that refuse bad data, functions that sell seats safely, and fast reports.' },
+    modules: [
+      {
+        name: 'Tables that protect themselves', about: 'Design tables so that wrong data can’t get in, whoever writes the app.', build: ['The first tables', 'Create the trips and customers tables, with every rule they need.'],
+        stops: [['pg-1', 'Create table', 'A table that protects itself', 30], ['pg-keys', 'Foreign keys', 'No ticket without a passenger', 40], ['pg-types', 'Pick the right type', 'The price that didn’t add up', 40], ['pg-alter', 'Alter table', 'Change a table people use', 45], ['pg-2', 'Returning', 'Save it and see it', 20]],
+      },
+      {
+        name: 'Many people at once', about: 'Keep data right when hundreds of people buy at the same second.', build: ['Sell a seat', 'Write the function that books a seat, and never sells one twice.'],
+        stops: [['pg-3', 'Upsert', 'Insert, or update if it’s there', 40], ['pg-8', 'Transactions', 'All of it or none of it', 50], ['pg-lock', 'Row locks', 'Two people, one seat', 50], ['pg-guard', 'Guarded updates', 'Never below zero', 45], ['pg-function', 'Functions', 'One call that does it all', 50]],
+      },
+      {
+        name: 'Harder questions', about: 'Name your steps, rank, compare with the row before, and walk a tree.', build: ['Sales reports', 'Add views that show running totals and the best routes.'],
+        stops: [['pg-4', 'With (CTEs)', 'Name your steps', 40], ['pg-5', 'Window functions', 'Rank without grouping', 50], ['pg-running', 'Running totals', 'Money so far', 50], ['pg-lag', 'Lag', 'Better or worse than yesterday?', 50], ['pg-recursive', 'Recursive queries', 'Every stop down the line', 55]],
+      },
+      {
+        name: 'JSON, lists and search', about: 'When the shape isn’t fixed, Postgres can still find things fast.', build: ['Extras and search', 'Let customers add extras, and search trips by word.'],
+        stops: [['pg-6', 'JSONB', 'Look inside the event log', 40], ['pg-json-build', 'Build JSON', 'One row per screen', 45], ['pg-arrays', 'Arrays', 'Trains with wifi', 45], ['pg-search', 'Text search', 'Search like a person', 50], ['pg-generated', 'Generated columns', 'Work it out once', 45]],
+      },
+      {
+        name: 'Fast and looked after', about: 'Find out why a query is slow, fix it, and keep a history of what changed.', build: ['Ready to open', 'Add the indexes and the change log, and finish the database.'],
+        stops: [['pg-7', 'Indexes', 'The slow gate', 50], ['pg-explain', 'Explain', 'Ask Postgres for its plan', 50], ['pg-partial', 'Partial and unique indexes', 'One open booking each', 50], ['pg-views', 'Views', 'A query with a name', 45], ['pg-trigger', 'Triggers', 'Who changed that?', 55], ['pg-9', 'The storm', 'The worst arrivals', 140, 'last']],
+      },
+    ],
+  },
+  {
+    id: 'mongo', letter: 'M', name: 'MongoDB', about: 'Store data as documents and process it in pipelines.',
+    project: { name: 'Passenger app data', repo: 'passenger-app-data', about: 'The data layer of a passenger app: profiles, trips and points, as functions any Node.js server can use.' },
+    modules: [
+      {
+        name: 'Find documents', about: 'Ask for documents by example, then narrow, sort and count them.', build: ['Look things up', 'Write the first functions: find a passenger, and list the late trips.'],
+        stops: [['mongo-1', 'Find', 'Open the first document', 20], ['mongo-2', 'Compare', 'Later than ten minutes', 30], ['mongo-3', 'Shape and sort', 'The leaderboard', 30], ['mongo-in', 'In, or, not', 'Any of these', 30], ['mongo-count', 'Count and distinct', 'How many, and which?', 30]],
+      },
+      {
+        name: 'Look inside', about: 'Documents hold other documents and lists. Search those too.', build: ['Search the app', 'Find passengers by what’s inside their profile.'],
+        stops: [['mongo-4', 'Nested fields', 'Look inside the document', 30], ['mongo-lists', 'Lists', 'Anyone with a railcard', 35], ['mongo-elem', 'Match one item', 'The same ticket, both rules', 40], ['mongo-exists', 'Missing fields', 'Never filled it in', 35], ['mongo-regex', 'Search text', 'Starts with “cal”', 35]],
+      },
+      {
+        name: 'Change documents', about: 'Update exactly what you mean to, in one safe step.', build: ['Keep it up to date', 'Sign people up, add points, and save their favourite stations.'],
+        stops: [['mongo-5', 'Insert', 'A new passenger signs up', 30], ['mongo-6', 'Update', 'Points, please', 40], ['mongo-push', 'Push and pull', 'Favourite stations', 40], ['mongo-upsert', 'Upsert', 'Count the visits', 40], ['mongo-delete', 'Delete', 'Forget me', 35]],
+      },
+      {
+        name: 'Pipelines', about: 'Send documents through steps that filter, group and reshape them.', build: ['The numbers', 'Work out sales per class and each passenger’s totals.'],
+        stops: [['mongo-7', 'Group', 'Build a pipeline', 40], ['mongo-8', 'Unwind', 'Unpack the sales', 50], ['mongo-compute', 'Work out new fields', 'Minutes into words', 45], ['mongo-bucket', 'Buckets', 'Short, medium, long', 45], ['mongo-facet', 'Several answers at once', 'One trip to the database', 50]],
+      },
+      {
+        name: 'Design your documents', about: 'Decide what belongs together, and join the rest.', build: ['The trip page', 'Load everything a screen needs in one call.'],
+        stops: [['mongo-9', 'Lookup', 'Fetch from next door', 50], ['mongo-embed', 'Embed or refer', 'One document or two?', 45], ['mongo-lookup-pipe', 'Lookup with rules', 'Only the late ones', 55], ['mongo-copy', 'Copy on purpose', 'The name on the ticket', 45], ['mongo-transform', 'Reshape lists', 'Tidy the basket', 50]],
+      },
+      {
+        name: 'Safe and fast', about: 'Make the database refuse bad documents, and find good ones quickly.', build: ['Ready to launch', 'Add rules and indexes, and finish the data layer.'],
+        stops: [['mongo-rules', 'Validation', 'Documents with rules', 50], ['mongo-unique', 'Unique indexes', 'One account per email', 45], ['mongo-index', 'Indexes', 'Stop reading everything', 50], ['mongo-guard', 'Guarded updates', 'Spend points once', 50], ['mongo-10', 'Launch day', 'The app’s first screen', 140, 'last']],
+      },
+    ],
+  },
+  {
+    id: 'node', letter: 'N', name: 'Node.js', about: 'Write the server itself: async code, routes, databases, logins and tests.',
+    project: { name: 'Ticket office', repo: 'ticket-office-node', about: 'A complete booking API in Express and Postgres, with logins, tests and logs.' },
+    modules: [
+      {
+        name: 'JavaScript for servers', about: 'The part of the language that servers are made of.', build: ['Work out a fare', 'Write the module that prices every ticket.'],
+        stops: [['node-values', 'Values and functions', 'What does it cost?', 20], ['node-objects', 'Objects', 'Take a ticket apart', 25], ['node-1', 'Modules', 'Export your first function', 20], ['node-2', 'Shape data', 'Clean up the response', 30], ['node-reduce', 'Totals and groups', 'Takings per class', 35]],
+      },
+      {
+        name: 'Async code', about: 'Servers spend their day waiting. Learn to wait without standing still.', build: ['Load the trips', 'Fetch the timetable from a shaky service, and never hang.'],
+        stops: [['node-3', 'Async and await', 'Wait for the database', 40], ['node-4', 'Run in parallel', 'Three calls at once', 40], ['node-catch', 'When it fails', 'The weather is down', 40], ['node-retry', 'Try again', 'Third time lucky', 45], ['node-timeout', 'Give up in time', 'Don’t wait forever', 45], ['node-5', 'Events', 'Ring the bell', 40]],
+      },
+      {
+        name: 'Express APIs', about: 'Answer requests with the right data and the right status.', build: ['The trips API', 'Open the ticket office: list, find, add and cancel trips.'],
+        stops: [['node-6', 'First route', 'Answer a request', 40], ['node-7', 'Params and 404', 'One train, please', 40], ['node-query', 'Filters', 'Trips to Calder', 35], ['node-change', 'Change and delete', 'Move it, cancel it', 40], ['node-router', 'Routers', 'One file per subject', 40]],
+      },
+      {
+        name: 'Validation and errors', about: 'Never trust a request, and never crash because of one.', build: ['Refuse bad requests', 'Check every request, and give all errors the same shape.'],
+        stops: [['node-8', 'Post and validate', 'Sell a ticket', 50], ['node-all-errors', 'List every problem', 'Say it once', 45], ['node-error-class', 'Your own errors', 'Errors with a status', 45], ['node-badjson', 'Broken JSON', 'Half a message', 40], ['node-10', 'Go live', 'Open the ticket office', 150, 'last']],
+      },
+      {
+        name: 'Postgres from Node.js', about: 'Keep data after a restart, and keep attackers out of your queries.', build: ['Save it for good', 'Move the trips and bookings into Postgres.'],
+        stops: [['node-pg-query', 'Query safely', 'The search box that dropped a table', 45], ['node-pg-repo', 'A place for SQL', 'Keep queries together', 45], ['node-pg-insert', 'Insert and return', 'Save a booking', 45], ['node-pg-tx', 'Transactions', 'Seat and ticket together', 55], ['node-pg-conflict', 'Read database errors', 'That email is taken', 50]],
+      },
+      {
+        name: 'Logins and security', about: 'Know who is asking, and what they may do.', build: ['Accounts', 'Let customers sign up and log in, and see only their own bookings.'],
+        stops: [['node-hash', 'Hash passwords', 'Never store a password', 50], ['node-tokens', 'Session tokens', 'A pass nobody can guess', 50], ['node-9', 'Middleware', 'Check the pass', 50], ['node-own', 'Only your own', 'Someone else’s ticket', 50], ['node-roles', 'Roles', 'Staff only', 45]],
+      },
+      {
+        name: 'Tests and structure', about: 'Change code without fear, because something checks it.', build: ['Test the office', 'Write tests that catch the bugs we planted.'],
+        stops: [['node-test-first', 'A first test', 'Prove it works', 45], ['node-test-edges', 'Test the edges', 'Catch the planted bugs', 50], ['node-test-api', 'Test an API', 'Ask your own server', 50], ['node-test-fake', 'Stand-ins', 'No real emails, please', 50], ['node-layers', 'Layers', 'Thin routes', 50]],
+      },
+      {
+        name: 'Ready for production', about: 'What a server needs before strangers use it.', build: ['Ready to open', 'Add settings, logs, limits and a health check. Then publish it.'],
+        stops: [['node-config', 'Settings', 'Fail before you start', 45], ['node-logs', 'Useful logs', 'What happened at 3 am?', 45], ['node-limit', 'Rate limits', 'Too many guesses', 55], ['node-cache', 'Caching', 'Ask once, answer often', 55], ['node-health', 'Health checks', 'Are you all right?', 45]],
+      },
+    ],
+  },
+  {
+    id: 'spring', letter: 'B', name: 'Spring Boot', about: 'Build servers in Java the way big companies do: from your first class to a secure, tested API.',
+    project: { name: 'Ticket office', repo: 'ticket-office-spring', about: 'A complete booking API in Java and Spring Boot, with a database, logins and tests.' },
+    modules: [
+      {
+        name: 'Java for servers', about: 'The part of Java that servers are made of. No experience needed.', build: ['Work out a fare', 'Write the class that prices every ticket.'],
+        stops: [['spring-values', 'Values and methods', 'What does it cost?', 20], ['spring-if', 'Decisions', 'Children ride for less', 25], ['spring-records', 'Records', 'One ticket, all its facts', 25], ['spring-loops', 'Lists and loops', 'Add up the basket', 30], ['spring-maps', 'Maps', 'How many of each?', 30], ['spring-streams', 'Streams', 'Say what you want', 35]],
+      },
+      {
+        name: 'Your first API', about: 'Answer requests with the right data and the right status.', build: ['The trips API', 'Open the ticket office: list, find, add and cancel trips.'],
+        stops: [['spring-1', 'First controller', 'Is the line open?', 20], ['spring-2', 'Records to JSON', 'Send a train as JSON', 30], ['spring-3', 'Paths and queries', 'What does a ticket cost?', 30], ['spring-filter', 'Filters', 'Trips to Calder', 35], ['spring-post', 'Create with POST', 'A new trip', 40], ['spring-change', 'Change and delete', 'Move it, cancel it', 40]],
+      },
+      {
+        name: 'Services and beans', about: 'Split your code into parts, and let Spring connect them.', build: ['Split it up', 'Move the rules out of the controller and into services.'],
+        stops: [['spring-4', 'Services', 'Let Spring connect the parts', 40], ['spring-5', 'Optional and 404', 'No such train', 40], ['spring-interfaces', 'Interfaces', 'Two ways to pay', 45], ['spring-beans', 'Your own beans', 'What time is it?', 45], ['spring-settings', 'Settings', 'Change the price without changing code', 45]],
+      },
+      {
+        name: 'Validation and errors', about: 'Refuse bad requests politely, and give every error the same shape.', build: ['Refuse bad requests', 'Check every request, and explain what’s wrong with it.'],
+        stops: [['spring-6', 'Post and validate', 'Sell a ticket', 50], ['spring-nested', 'Check what’s inside', 'A group booking', 45], ['spring-exceptions', 'Your own exceptions', 'Say what went wrong', 45], ['spring-8', 'Handle errors', 'One place for every error', 50], ['spring-problems', 'List every problem', 'Say it once', 50]],
+      },
+      {
+        name: 'Data that lasts', about: 'Save to a real database, mostly without writing SQL.', build: ['Save it for good', 'Move trips into a database, and add bookings.'],
+        stops: [['spring-entities', 'Entities', 'Remember it after a restart', 45], ['spring-7', 'Repositories', 'A query with no SQL', 50], ['spring-relations', 'Relationships', 'Whose ticket is it?', 50], ['spring-pages', 'Pages', 'Not all of them at once', 50], ['spring-dto', 'Hide the inside', 'Too much information', 45]],
+      },
+      {
+        name: 'Rules and transactions', about: 'Keep data right when things fail, and when two people click at once.', build: ['Sell seats', 'Book and cancel without ever selling a seat twice.'],
+        stops: [['spring-9', 'Transactions', 'The vanishing points', 50], ['spring-states', 'Allowed steps', 'You can’t board twice', 50], ['spring-dirty', 'Changes that save themselves', 'Where did save go?', 45], ['spring-version', 'Two people, one seat', 'The last window seat', 55], ['spring-10', 'The festival', 'Open the booking office', 150, 'last']],
+      },
+      {
+        name: 'Logins and security', about: 'Know who is asking, and what they may do.', build: ['Accounts', 'Add logins, staff-only actions, and bookings only their owner can see.'],
+        stops: [['spring-hash', 'Hash passwords', 'Never store a password', 50], ['spring-lock', 'Lock the doors', 'Who may come in?', 55], ['spring-users', 'Your own users', 'Log in from the database', 55], ['spring-roles', 'Roles', 'Staff only', 50], ['spring-own', 'Only your own', 'Someone else’s ticket', 50]],
+      },
+      {
+        name: 'Tests and production', about: 'Change code without fear, and run it where strangers can use it.', build: ['Ready to open', 'Write tests that catch the bugs we planted, then publish it.'],
+        stops: [['spring-test-first', 'A first test', 'Prove it works', 45], ['spring-test-edges', 'Test the edges', 'Catch the planted bugs', 50], ['spring-test-fake', 'Stand-ins', 'A clock you control', 50], ['spring-logs', 'Useful logs', 'What happened at 3 am?', 45], ['spring-cache', 'Caching', 'Ask once, answer often', 50]],
+      },
+    ],
+  },
+]

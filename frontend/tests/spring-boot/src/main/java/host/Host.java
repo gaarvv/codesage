@@ -1,10 +1,16 @@
 package host;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Scanner;
+import org.junit.platform.engine.discovery.DiscoverySelectors;
+import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
+import org.junit.platform.launcher.core.LauncherFactory;
+import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/** Starts one of the generated apps when told to, so compare.mjs can send it requests. */
+/** Starts one of the generated apps, or runs its JUnit tests, when compare.mjs asks. */
 public class Host {
   public static void main(String[] args) throws Exception {
     ConfigurableApplicationContext app = null;
@@ -12,13 +18,22 @@ public class Host {
     Scanner in = new Scanner(System.in);
     System.out.println("HOST ready");
     while (in.hasNextLine()) {
-      String name = in.nextLine().trim();
+      String[] words = in.nextLine().trim().split("\t");
       if (app != null) app.close();
       app = null;
       try {
-        app = SpringApplication.run(Class.forName(name + ".App"),
-            "--server.port=0", "--spring.jpa.hibernate.ddl-auto=create", "--spring.main.banner-mode=off",
-            "--spring.datasource.url=jdbc:h2:mem:" + name + (count++), "--logging.level.root=OFF");
+        if (words[0].equals("junit")) {
+          var listener = new SummaryGeneratingListener();
+          LauncherFactory.create().execute(LauncherDiscoveryRequestBuilder.request().selectors(DiscoverySelectors.selectPackage(words[1])).build(), listener);
+          var summary = listener.getSummary();
+          System.out.println("HOST junit " + summary.getTestsSucceededCount() + " " + summary.getTestsFailedCount()
+              + summary.getFailures().stream().map(f -> " | " + f.getTestIdentifier().getDisplayName() + ": " + f.getException().getMessage()).reduce("", String::concat).replace('\n', ' '));
+          continue;
+        }
+        List<String> settings = new ArrayList<>(List.of("--server.port=0", "--spring.jpa.hibernate.ddl-auto=create", "--spring.main.banner-mode=off",
+            "--spring.datasource.url=jdbc:h2:mem:" + words[0] + (count++), "--logging.level.root=OFF"));
+        settings.addAll(List.of(words).subList(1, words.length));
+        app = SpringApplication.run(Class.forName(words[0] + ".App"), settings.toArray(String[]::new));
         System.out.println("HOST port " + app.getEnvironment().getProperty("local.server.port"));
       } catch (Throwable e) {
         Throwable root = e;

@@ -3,8 +3,7 @@
 
 const sql = [
   {
-    id: 'sql-1', name: 'Select', mode: 'build', xp: 20, tables: ['stations'],
-    title: 'Read the station list',
+    id: 'sql-1', mode: 'build', tables: ['stations'],
     story: 'First day in the control room. The announcer needs to know which stations exist and where they are.',
     learn: [
       'A database keeps information in **tables**. Each table has columns, like `name`, and one row per thing.',
@@ -18,8 +17,7 @@ const sql = [
     takeaway: 'Ask for the columns you need. `SELECT *` fetches everything, which gets slow as tables grow.',
   },
   {
-    id: 'sql-2', name: 'Where', mode: 'build', xp: 20, tables: ['trains'],
-    title: 'Find the fast trains',
+    id: 'sql-2', mode: 'build', tables: ['trains'],
     story: 'The high-speed track opens at noon. Only trains that can reach 200 km/h are allowed on it.',
     learn: [
       '`WHERE` keeps only the rows that pass a test. It goes after `FROM`.',
@@ -33,8 +31,7 @@ const sql = [
     takeaway: 'Filtering in the database beats fetching every row and filtering in your code.',
   },
   {
-    id: 'sql-3', name: 'Order and limit', mode: 'write', xp: 30, tables: ['trips'],
-    title: 'The worst delays board',
+    id: 'sql-3', mode: 'write', tables: ['trips'],
     story: 'The operations manager wants the three worst delays on one screen, worst first.',
     learn: [
       '`ORDER BY` sorts the result. Add `DESC` for largest first; the default is smallest first.',
@@ -49,8 +46,7 @@ const sql = [
     takeaway: 'Without `ORDER BY`, a database may return rows in any order. Never rely on it.',
   },
   {
-    id: 'sql-4', name: 'Null and like', mode: 'write', xp: 30, tables: ['passengers'],
-    title: 'Passengers we can’t email',
+    id: 'sql-4', mode: 'write', tables: ['passengers'],
     story: 'A service notice is going out by email, but some accounts have no address. The help desk will phone them.',
     learn: [
       '`NULL` means “no value”. It is never equal to anything, even another `NULL`, so `= NULL` finds nothing. Use `IS NULL` or `IS NOT NULL`.',
@@ -64,8 +60,7 @@ const sql = [
     takeaway: '`= NULL` is one of the most common SQL bugs. It raises no error; it just returns nothing.',
   },
   {
-    id: 'sql-5', name: 'Count and sum', mode: 'write', xp: 30, tables: ['tickets'],
-    title: 'Count the takings',
+    id: 'sql-5', mode: 'write', tables: ['tickets'],
     story: 'End of the month. Finance wants one line: how many first class tickets, and what they earned.',
     learn: [
       'Aggregate functions squash many rows into one value: `COUNT(*)`, `SUM(price)`, `AVG(price)`, `MIN(price)`, `MAX(price)`.',
@@ -79,8 +74,7 @@ const sql = [
     takeaway: '`WHERE` runs before the maths, so only the matching rows are counted.',
   },
   {
-    id: 'sql-6', name: 'Group by', mode: 'write', xp: 40, tables: ['trips'],
-    title: 'Which trains run late?',
+    id: 'sql-6', mode: 'write', tables: ['trips'],
     story: 'Complaints are up. Before anyone blames the drivers, find out which trains are late on average.',
     learn: [
       '`GROUP BY train_id` makes one pile of rows per train, then works out each aggregate per pile.',
@@ -94,8 +88,7 @@ const sql = [
     takeaway: 'Every column in `SELECT` must be grouped or aggregated. Otherwise the database can’t tell which row’s value to show.',
   },
   {
-    id: 'sql-7', name: 'Join', mode: 'write', xp: 40, tables: ['trips', 'trains'],
-    title: 'Put names on the board',
+    id: 'sql-7', mode: 'write', tables: ['trips', 'trains'],
     story: 'The departures board shows “Train 4”. Passengers want to see “Plover”.',
     learn: [
       'Trips store a `train_id`, not a name. `JOIN` follows that id to the matching row in another table.',
@@ -109,8 +102,7 @@ const sql = [
     takeaway: 'Storing an id and joining on it means a train can be renamed in one place.',
   },
   {
-    id: 'sql-8', name: 'Left join', mode: 'write', xp: 40, tables: ['trains', 'trips'],
-    title: 'Trains that never left',
+    id: 'sql-8', mode: 'write', tables: ['trains', 'trips'],
     story: 'Two trains cost money every day and may not have run at all. Find them.',
     learn: [
       'A plain `JOIN` drops rows with no match. `LEFT JOIN` keeps every row from the left table and fills the gaps with `NULL`.',
@@ -124,8 +116,7 @@ const sql = [
     takeaway: '“Customers with no orders”, “users who never logged in”: this one pattern answers them all.',
   },
   {
-    id: 'sql-9', name: 'Insert and update', mode: 'write', xp: 40, tables: ['trips'],
-    title: 'Change the timetable',
+    id: 'sql-9', mode: 'write', tables: ['trips'],
     story: 'Fog at Westry. Trip 114 will leave 25 minutes late, and a relief train has to be added.',
     learn: [
       '`UPDATE … SET … WHERE …` changes rows that already exist. Leave out the `WHERE` and it changes **every** row.',
@@ -140,8 +131,7 @@ const sql = [
     takeaway: 'Before a risky `UPDATE`, run a `SELECT` with the same `WHERE` to see exactly which rows it will touch.',
   },
   {
-    id: 'sql-10', name: 'Terminus: the audit', mode: 'write', boss: true, xp: 120, tables: ['trips', 'trains', 'tickets'],
-    title: 'The missing revenue',
+    id: 'sql-10', mode: 'write', tables: ['trips', 'trains', 'tickets'],
     story: 'Money was taken for journeys that never ran. The auditors arrive in an hour and want the real earnings of each train, without the cancelled trips.',
     learn: [
       'This stop uses everything on the line. Build it up one clause at a time and run it often.',
@@ -159,8 +149,7 @@ const sql = [
 
 const postgres = [
   {
-    id: 'pg-1', name: 'Create table', mode: 'write', xp: 30, tables: ['stations'],
-    title: 'A table that protects itself',
+    id: 'pg-1', mode: 'write', tables: ['stations'],
     story: 'Staff log faults on paper. You’re moving it to Postgres, and bad data must be impossible to save.',
     learn: [
       'Each column has a type: `int`, `text`, `boolean`, `numeric`, `timestamptz` (a time with its time zone).',
@@ -187,8 +176,7 @@ const postgres = [
     takeaway: 'App code has bugs and gets rewritten. A constraint in the database holds for every app that ever connects.',
   },
   {
-    id: 'pg-2', name: 'Returning', mode: 'build', xp: 20, tables: ['trains'],
-    title: 'Save it and see it',
+    id: 'pg-2', mode: 'build', tables: ['trains'],
     story: 'After a refit, the older trains get more seats. The control room wants to see the new numbers straight away.',
     learn: [
       'In Postgres, `INSERT`, `UPDATE` and `DELETE` can hand back the rows they touched. Add `RETURNING` and the columns you want.',
@@ -202,8 +190,7 @@ const postgres = [
     takeaway: 'Every API that creates something should answer with what it created. `RETURNING` makes that one step.',
   },
   {
-    id: 'pg-3', name: 'Upsert', mode: 'write', xp: 40, tables: [],
-    title: 'Insert, or update if it’s there',
+    id: 'pg-3', mode: 'write', tables: [],
     story: 'Platform sensors report their count every minute. The first report creates a row; later ones must update it, not crash.',
     setup: "create table platform_counts (platform text primary key, people int not null, updated int not null default 1); insert into platform_counts values ('1A', 40, 3), ('2B', 12, 1);",
     extraTables: { platform_counts: { about: 'Latest count per platform', columns: [['platform', 'text primary key'], ['people', 'int not null'], ['updated', 'int not null default 1']], rows: [['1A', 40, 3], ['2B', 12, 1]] } },
@@ -221,8 +208,7 @@ const postgres = [
     takeaway: 'Checking first and inserting after breaks when two requests arrive together. An upsert is safe because it’s one step.',
   },
   {
-    id: 'pg-4', name: 'With (CTEs)', mode: 'write', xp: 40, tables: ['trips', 'tickets'],
-    title: 'Name your steps',
+    id: 'pg-4', mode: 'write', tables: ['trips', 'tickets'],
     story: 'Which trips earned more than the average trip? It takes two steps, and you’d like to be able to read it next week.',
     learn: [
       '`WITH name AS (query)` gives a query a name, so you can use it like a table in the next one. It’s called a common table expression, or CTE.',
@@ -238,8 +224,7 @@ const postgres = [
     takeaway: 'CTEs let you read a query from top to bottom, like a recipe.',
   },
   {
-    id: 'pg-5', name: 'Window functions', mode: 'write', xp: 50, tables: ['trains'],
-    title: 'Rank without grouping',
+    id: 'pg-5', mode: 'write', tables: ['trains'],
     story: 'The fleet magazine wants every train ranked by speed within its own class: express against express, local against local.',
     learn: [
       '`GROUP BY` squashes rows together. A **window function** looks across rows but keeps every one of them.',
@@ -253,8 +238,7 @@ const postgres = [
     takeaway: 'Top 3 per category, running totals, change since yesterday: all of these are window functions.',
   },
   {
-    id: 'pg-6', name: 'JSONB', mode: 'write', xp: 40, tables: [],
-    title: 'Look inside the event log',
+    id: 'pg-6', mode: 'write', tables: [],
     story: 'Signals send events with different details each time. They’re stored as JSON, and one of them shows a power failure.',
     setup: `create table signal_events (id int primary key, body jsonb not null); insert into signal_events values (1, '{"signal":"NC-14","type":"power","volts":11,"line":{"code":"N1"}}'), (2, '{"signal":"HG-02","type":"lamp","colour":"amber","line":{"code":"H4"}}'), (3, '{"signal":"NC-09","type":"power","volts":24,"line":{"code":"N1"}}'), (4, '{"signal":"CB-31","type":"power","volts":9,"line":{"code":"C2"}}');`,
     extraTables: { signal_events: { about: 'Raw events from the signals', columns: [['id', 'int primary key'], ['body', 'jsonb not null']], rows: [[1, '{"signal":"NC-14","type":"power","volts":11,"line":{"code":"N1"}}'], [2, '{"signal":"HG-02","type":"lamp","colour":"amber","line":{"code":"H4"}}'], [3, '{"signal":"NC-09","type":"power","volts":24,"line":{"code":"N1"}}'], [4, '{"signal":"CB-31","type":"power","volts":9,"line":{"code":"C2"}}']] } },
@@ -271,8 +255,7 @@ const postgres = [
     takeaway: 'Use normal columns for data you always have, and `jsonb` for the parts that vary.',
   },
   {
-    id: 'pg-7', name: 'Indexes', mode: 'write', xp: 50, tables: [],
-    title: 'The slow gate',
+    id: 'pg-7', mode: 'write', tables: [],
     story: 'Ticket gates take seconds to open at rush hour. Each tap searches a table of 20,000 scans from start to finish.',
     setup: "create table scans (id int primary key, card text not null, gate int not null); insert into scans select n, 'C' || lpad(((n * 7919) % 20000)::text, 5, '0'), n % 40 from generate_series(1, 20000) n; analyze scans;",
     extraTables: { scans: { about: '20,000 taps at the gates. First rows shown', columns: [['id', 'int primary key'], ['card', 'text not null'], ['gate', 'int not null']], rows: [[1, 'C07919', 1], [2, 'C15838', 2], [3, 'C03757', 3], [4, 'C11676', 4]] } },
@@ -294,8 +277,7 @@ const postgres = [
     takeaway: 'Index the columns you search and join on. Don’t index everything: each index makes writes slower.',
   },
   {
-    id: 'pg-8', name: 'Transactions', mode: 'write', xp: 50, tables: [],
-    title: 'All of it or none of it',
+    id: 'pg-8', mode: 'write', tables: [],
     story: 'Amara is moving 300 loyalty points to Dev. If the power fails halfway, the points must not vanish.',
     setup: "create table wallets (owner text primary key, points int not null check (points >= 0)); insert into wallets values ('Amara', 1240), ('Dev', 480); create table transfers (id int generated always as identity primary key, sender text, receiver text, points int);",
     extraTables: {
@@ -321,8 +303,7 @@ const postgres = [
     takeaway: 'Whenever two writes only make sense together, put them in one transaction.',
   },
   {
-    id: 'pg-9', name: 'Terminus: the storm', mode: 'write', boss: true, xp: 140, tables: ['trips', 'stations'],
-    title: 'The worst arrivals',
+    id: 'pg-9', mode: 'write', tables: ['trips', 'stations'],
     story: 'A storm shut half the network. The minister wants the worst arrival at each city, by tonight, in one query.',
     learn: [
       'A window function can’t go in `WHERE`, because it’s worked out later. Rank inside a CTE, then filter outside it.',
@@ -338,7 +319,4 @@ const postgres = [
   },
 ]
 
-export const LEVELS = [
-  ...sql.map(l => ({ ...l, line: 'sql', kind: 'sql' })),
-  ...postgres.map(l => ({ ...l, line: 'postgres', kind: 'sql' })),
-]
+export default [...sql, ...postgres]

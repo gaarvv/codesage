@@ -1,7 +1,6 @@
 const levels = [
   {
-    id: 'mongo-1', name: 'Find', mode: 'build', xp: 20, collections: ['trains'],
-    title: 'Open the first document',
+    id: 'mongo-1', mode: 'build', collections: ['trains'],
     story: 'The new passenger app stores its data in MongoDB. No tables here: each record is a document, like a JavaScript object.',
     learn: [
       'A **collection** holds **documents**. A document has named fields, and a field can hold a list or another document.',
@@ -15,8 +14,7 @@ const levels = [
     takeaway: 'The filter looks like the thing you’re searching for. That’s the whole idea of Mongo queries.',
   },
   {
-    id: 'mongo-2', name: 'Compare', mode: 'write', xp: 30, collections: ['trips'],
-    title: 'Later than ten minutes',
+    id: 'mongo-2', mode: 'write', collections: ['trips'],
     story: 'Passengers on trips more than ten minutes late get a free coffee. Find the trips.',
     learn: [
       'To compare, put an operator inside the field: `{ delayMin: { $gt: 10 } }`. The others are `$gte`, `$lt`, `$lte`, `$ne`, and `$in` for a list of choices.',
@@ -30,8 +28,7 @@ const levels = [
     takeaway: 'Operators start with `$`, so they can never be confused with your own field names.',
   },
   {
-    id: 'mongo-3', name: 'Shape and sort', mode: 'write', xp: 30, collections: ['passengers'],
-    title: 'The leaderboard',
+    id: 'mongo-3', mode: 'write', collections: ['passengers'],
     story: 'The app’s home screen shows the three passengers with the most points: just their names and scores.',
     learn: [
       'The second argument to `find` picks fields: `{ name: 1 }` includes only `name`. `_id` comes along too unless you say `_id: 0`.',
@@ -46,8 +43,7 @@ const levels = [
     takeaway: 'Sending only the fields a screen needs keeps an app fast on a slow phone.',
   },
   {
-    id: 'mongo-4', name: 'Nested fields', mode: 'write', xp: 30, collections: ['passengers', 'trains'],
-    title: 'Look inside the document',
+    id: 'mongo-4', mode: 'write', collections: ['passengers', 'trains'],
     story: 'Quiet carriages are coming. Marketing wants to tell Port Ellis passengers who care about them.',
     learn: [
       "Reach into a nested document with a dot, in quotes: `'home.city': 'Calder'`.",
@@ -61,8 +57,7 @@ const levels = [
     takeaway: 'Data that is read together can be stored together. Here, finding a passenger’s city needs no join.',
   },
   {
-    id: 'mongo-5', name: 'Insert', mode: 'write', xp: 30, collections: ['passengers'],
-    title: 'A new passenger signs up',
+    id: 'mongo-5', mode: 'write', collections: ['passengers'],
     story: 'Hugo has just installed the app. Save his account.',
     learn: [
       '`insertOne({ … })` adds one document. `insertMany([ … ])` adds a list of them.',
@@ -77,8 +72,7 @@ const levels = [
     takeaway: 'Flexible documents are great early on. Agree on a shape before two teams invent two spellings.',
   },
   {
-    id: 'mongo-6', name: 'Update', mode: 'write', xp: 40, collections: ['passengers'],
-    title: 'Points, please',
+    id: 'mongo-6', mode: 'write', collections: ['passengers'],
     story: 'Ben has just taken his first long trip. He earns points, moves up a tier, and has discovered the café car.',
     learn: [
       '`updateOne(filter, change)` edits the first match. The change needs an operator: `$set` replaces a value, `$inc` adds to a number, `$push` adds to a list.',
@@ -93,8 +87,7 @@ const levels = [
     takeaway: 'Use `$inc` instead of reading a number and writing it back. Two updates at once will both count.',
   },
   {
-    id: 'mongo-7', name: 'Group', mode: 'write', xp: 40, collections: ['trips'],
-    title: 'Build a pipeline',
+    id: 'mongo-7', mode: 'write', collections: ['trips'],
     story: 'How late is each train, on average? One `find` can’t tell you. You need a pipeline.',
     learn: [
       '`aggregate([ … ])` sends documents through a list of stages. Each stage hands its output to the next.',
@@ -108,8 +101,7 @@ const levels = [
     takeaway: 'If you know SQL: `$match` is `WHERE`, `$group` is `GROUP BY`. Put `$match` first so later stages do less work.',
   },
   {
-    id: 'mongo-8', name: 'Unwind', mode: 'write', xp: 50, collections: ['trips'],
-    title: 'Unpack the sales',
+    id: 'mongo-8', mode: 'write', collections: ['trips'],
     story: 'Each trip keeps its ticket sales in a list. Finance wants the total for each class.',
     learn: [
       '`$unwind: \'$sales\'` turns one document with three sales into three documents with one sale each.',
@@ -124,8 +116,7 @@ const levels = [
     takeaway: 'Lists are handy to store and awkward to count. `$unwind` is the bridge between the two.',
   },
   {
-    id: 'mongo-9', name: 'Lookup', mode: 'write', xp: 50, collections: ['trips', 'trains'],
-    title: 'Fetch from next door',
+    id: 'mongo-9', mode: 'write', collections: ['trips', 'trains'],
     story: 'The delay list shows train ids. The platform staff only know the trains by name.',
     learn: [
       '`$lookup` is Mongo’s join. `from` is the other collection, `localField` is yours, `foreignField` is theirs, and `as` names the result.',
@@ -139,8 +130,7 @@ const levels = [
     takeaway: 'If you need `$lookup` on every request, the data may want to live in one document, or in Postgres.',
   },
   {
-    id: 'mongo-10', name: 'Terminus: launch day', mode: 'write', boss: true, xp: 140, collections: ['trips', 'trains'],
-    title: 'The app’s first screen',
+    id: 'mongo-10', mode: 'write', collections: ['trips', 'trains'],
     story: 'The app launches tonight, and its first screen is empty. It needs the best-earning trains, by name.',
     learn: [
       'Work stage by stage. Run the pipeline after each new line and read what comes out.',
@@ -156,4 +146,4 @@ const levels = [
   },
 ]
 
-export const LEVELS = levels.map(l => ({ ...l, line: 'mongo', kind: 'mongo' }))
+export default levels

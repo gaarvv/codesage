@@ -2,13 +2,16 @@
 import { JavaError, parse } from '../java/parser.js'
 import { check } from '../java/check.js'
 import { createRuntime } from '../java/runtime.js'
-import { didYouMean, JList, JObj, JOptional, Native, showType, Thrown } from '../java/values.js'
-import { createDatabase } from './data.js'
+import { didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thrown } from '../java/values.js'
+import { createDatabase, DATA_TYPES } from './data.js'
 import { fromJson, toJson } from './json.js'
+import { installJunit } from './junit.js'
+import { installSecurity, SECURITY_TYPES } from './security.js'
 import { BEANS, KNOWN, REASON, STATUS, VERBS } from './names.js'
 
+const low = s => s[0].toLowerCase() + s.slice(1)
 const mark = (x, ...names) => x?.annotations?.find(a => names.includes(a.name)) ?? null
-const constant = v => (v?.t === 'literal' ? v.value : v?.t === 'field' ? v.name : v?.t === 'unary' && v.op === '-' ? -constant(v.value) : v?.t === 'array' ? v.items.map(constant) : v?.t === 'name' ? v.name : undefined)
+const constant = v => (v?.t === 'literal' ? v.value : v?.t === 'field' ? v.name : v?.t === 'unary' && v.op === '-' ? -constant(v.value) : v?.t === 'array' ? v.items.map(constant) : v?.t === 'name' ? v.name : v?.t === 'double' ? v.value : v?.t === 'binary' && v.op === '+' ? `${constant(v.left)}${constant(v.right)}` : undefined)
 const plain = v => (v === undefined ? undefined : Array.isArray(v) ? v[0] : v)
 /** Spring's own exceptions carry the status they should answer with. */
 const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadableException: 400, MethodArgumentTypeMismatchException: 400, MissingServletRequestParameterException: 400 }
@@ -21,6 +24,8 @@ function installHttp(rt) {
   const builder = (code, headers = {}) => new Native('BodyBuilder', { code, headers })
   rt.extraConstants.HttpStatus = status
   rt.extraConstants.GenerationType = { IDENTITY: 1, AUTO: 2, SEQUENCE: 3 }
+  rt.extraConstants.FetchType = { LAZY: 1, EAGER: 2 }
+  rt.extraConstants.Propagation = { REQUIRES_NEW: 1, REQUIRED: 2 }
   rt.extraConstants.EnumType = { STRING: 1, ORDINAL: 2 }
   rt.extraStatics.HttpStatus = { valueOf: c => Object.values(status).find(s => s.code === c || s.name === c) ?? rt.raise('IllegalArgumentException', `No matching constant for [${rt.str(c)}]`) }
   rt.extraMethods.HttpStatus = { value: s => s.code, name: s => s.name, getReasonPhrase: s => REASON[s.code] }
@@ -53,27 +58,56 @@ const RULES = {
   Min: (v, a, rt) => v === null || rt.compare(v, amount(a)) >= 0, Max: (v, a, rt) => v === null || rt.compare(v, amount(a)) <= 0,
   Positive: (v, a, rt) => v === null || rt.compare(v, 0) > 0, PositiveOrZero: (v, a, rt) => v === null || rt.compare(v, 0) >= 0,
   Size: (v, a, rt) => { if (v === null) return true; const n = typeof v === 'string' ? v.length : rt.library.itemsOf(v).length; return n >= (constant(a.args.min) ?? 0) && n <= (constant(a.args.max) ?? Infinity) },
-  Email: v => v === null || /^[^\s@]+@[^\s@]+$/.test(v), Pattern: (v, a) => v === null || new RegExp(`^(?:${constant(a.args.regexp)})$`).test(v),
+  Negative: (v, a, rt) => v === null || rt.compare(v, 0) < 0, NegativeOrZero: (v, a, rt) => v === null || rt.compare(v, 0) <= 0,
+  DecimalMin: (v, a) => v === null || num(v) >= Number(constant(a.args.value)), DecimalMax: (v, a) => v === null || num(v) <= Number(constant(a.args.value)),
+  Future: (v, a, rt) => v === null || rt.compare(v, rt.extraStatics[v.type].now()) > 0, FutureOrPresent: (v, a, rt) => v === null || rt.compare(v, rt.extraStatics[v.type].now()) >= 0,
+  Past: (v, a, rt) => v === null || rt.compare(v, rt.extraStatics[v.type].now()) < 0, PastOrPresent: (v, a, rt) => v === null || rt.compare(v, rt.extraStatics[v.type].now()) <= 0,
+  AssertTrue: v => v !== false, AssertFalse: v => v !== true,
+  Email: v => v === null || v === '' || /^[^\s@]+@[^\s@]+$/.test(v), Pattern: (v, a) => v === null || new RegExp(`^(?:${constant(a.args.regexp)})$`).test(v),
 }
-const RULE_TEXT = { NotNull: 'must not be null', NotBlank: 'must not be blank', NotEmpty: 'must not be empty', Min: a => `must be greater than or equal to ${amount(a)}`, Max: a => `must be less than or equal to ${amount(a)}`, Positive: 'must be greater than 0', PositiveOrZero: 'must be greater than or equal to 0', Size: a => `size must be between ${constant(a.args.min) ?? 0} and ${constant(a.args.max) ?? 2147483647}`, Email: 'must be a well-formed email address', Pattern: a => `must match "${constant(a.args.regexp)}"` }
+const RULE_TEXT = { NotNull: 'must not be null', NotBlank: 'must not be blank', NotEmpty: 'must not be empty', Min: a => `must be greater than or equal to ${amount(a)}`, Max: a => `must be less than or equal to ${amount(a)}`, Positive: 'must be greater than 0', PositiveOrZero: 'must be greater than or equal to 0', Size: a => `size must be between ${constant(a.args.min) ?? 0} and ${constant(a.args.max) ?? 2147483647}`, Email: 'must be a well-formed email address', Negative: 'must be less than 0', NegativeOrZero: 'must be less than or equal to 0', DecimalMin: a => `must be greater than or equal to ${constant(a.args.value)}`, DecimalMax: a => `must be less than or equal to ${constant(a.args.value)}`, Future: 'must be a future date', FutureOrPresent: 'must be a date in the present or in the future', Past: 'must be a past date', PastOrPresent: 'must be a date in the past or in the present', AssertTrue: 'must be true', AssertFalse: 'must be false', Pattern: a => `must match "${constant(a.args.regexp)}"` }
 
 function violations(rt, obj, path = '') {
   if (!(obj instanceof JObj) || !['record', 'class'].includes(obj.cls.kind)) return []
   return (obj.cls.components ?? obj.cls.fields).flatMap(p => {
     const v = obj.f[p.name] ?? null
-    const own = p.annotations.filter(a => a.name in RULES && !RULES[a.name](v, a, rt)).map(a => {
+    const broken = (list, value, field) => list.filter(a => a.name in RULES && !RULES[a.name](value, a, rt)).map(a => {
       const text = RULE_TEXT[a.name]
-      return { field: path + p.name, message: constant(a.args.message) ?? (typeof text === 'function' ? text(a) : text) }
+      return { field, message: constant(a.args.message) ?? (typeof text === 'function' ? text(a) : text) }
     })
-    return mark(p, 'Valid') ? [...own, ...violations(rt, v, `${path}${p.name}.`)] : own
+    const own = broken(p.annotations, v, path + p.name)
+    if (v === null) return own
+    const each = p.type.args?.[0]?.annotations ?? [] // the marks inside List<@Valid Seat>
+    const deep = mark(p, 'Valid') || each.some(a => a.name === 'Valid')
+    if (v instanceof JObj) return deep ? [...own, ...violations(rt, v, `${path}${p.name}.`)] : own
+    return [...own, ...(v.items ?? []).flatMap((x, i) => [...broken(each, x, `${path}${p.name}[${i}]`), ...(deep ? violations(rt, x, `${path}${p.name}[${i}].`) : [])])]
   })
 }
 
-/** Starts the learner's application. Throws a JavaError if Spring would refuse to start. */
-export function startApp(code) {
-  const program = parse(code)
+/** Reads a .properties file: one name=value on each line. */
+export const readSettings = text => Object.fromEntries(text.split('\n').map(l => l.trim()).filter(l => l && !/^[#!]/.test(l)).map(l => { const at = l.search(/[=:]/); return at < 0 ? [l, ''] : [l.slice(0, at).trim(), l.slice(at + 1).trim()] }))
+
+/**
+ * Starts the learner's application. Throws a JavaError if Spring would refuse to start.
+ * `code` is text, or a list of { name, code } files. A .properties file holds settings,
+ * and `settings` overrules it, like the settings of the machine it runs on.
+ */
+export function startApp(code, { settings = {} } = {}) {
+  const files = typeof code === 'string' ? [{ name: 'App.java', code }] : code
+  const program = { imports: [], types: [] }
+  let line = 1
+  for (const f of files) {
+    if (f.name.endsWith('.properties')) settings = { ...readSettings(f.code), ...settings }
+    else program.types.push(...parse(f.code, line).types)
+    line += f.code.split('\n').length
+  }
   check(program, KNOWN)
   const rt = createRuntime(program)
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES])
+  rt.functional = new Set(['UserDetailsService'])
+  Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], Authentication: ['Principal'], GrantedAuthority: ['SimpleGrantedAuthority'] })
+  const security = installSecurity(rt)
+  const runTests = installJunit(rt)
   const http = installHttp(rt)
   const db = createDatabase(rt)
   const own = [...rt.classes.values()].filter(c => !c.native)
@@ -85,7 +119,33 @@ export function startApp(code) {
   rt.extraMethods.FieldError = { getField: e => e.field, getDefaultMessage: e => e.message }
 
   // A call from one bean to another passes through Spring, which is where @Transactional happens.
-  rt.intercept = (obj, method, run) => (obj.isBean && (mark(method, 'Transactional') || mark(obj.cls, 'Transactional')) && !method.mods.has('private') ? db.transaction(run) : run())
+  // It's also where @Cacheable looks for an answer it already has.
+  const caches = new Map()
+  const cacheOn = own.some(c => mark(c, 'EnableCaching'))
+  const cacheOf = a => { const name = plain(constant(a.args.value ?? a.args.cacheNames)); if (!caches.has(name)) caches.set(name, new Map()); return caches.get(name) }
+  function cacheKey(a, method, args) {
+    const text = constant(a.args.key)
+    if (text === undefined) return args.map(rt.key).join('|')
+    const [name, ...steps] = String(text).replace(/^#/, '').replace(/\(\)/g, '').split('.')
+    const at = method.params.findIndex(p => p.name === name)
+    if (!String(text).startsWith('#') || at < 0) rt.raise('IllegalStateException', `The cache key ${text} doesn’t name a parameter of ${method.name}`, `Write it as #${method.params[0]?.name ?? 'name'}.`)
+    return rt.key(steps.reduce((v, step) => rt.invoke(v, v instanceof JObj && v.cls.kind !== 'record' ? `get${step[0].toUpperCase()}${step.slice(1)}` : step, []), args[at]))
+  }
+  function cached(method, args, run) {
+    const [read, put, evict] = ['Cacheable', 'CachePut', 'CacheEvict'].map(n => mark(method, n))
+    if (!cacheOn || !(read || put || evict)) return run()
+    if (read) { const cache = cacheOf(read); const k = cacheKey(read, method, args); if (!cache.has(k)) cache.set(k, run()); return cache.get(k) }
+    const value = run()
+    if (put) cacheOf(put).set(cacheKey(put, method, args), value)
+    if (evict) { const cache = cacheOf(evict); if (constant(evict.args.allEntries) === true) cache.clear(); else cache.delete(cacheKey(evict, method, args)) }
+    return value
+  }
+  rt.intercept = (obj, method, run, args) => {
+    if (!obj.isBean || method.mods.has('private')) return run()
+    const tx = mark(method, 'Transactional') ?? mark(obj.cls, 'Transactional')
+    return cached(method, args, () => (tx ? db.transaction(run, { readOnly: constant(tx.args.readOnly) === true, fresh: constant(tx.args.propagation) === 'REQUIRES_NEW' }) : run()))
+  }
+  if (!cacheOn && own.some(c => c.methods.some(m => mark(m, 'Cacheable')))) rt.log('hint', '@Cacheable does nothing until a @Configuration class has @EnableCaching.')
   rt.beanHint = cls => (mark(cls, ...BEANS) || db.isRepository(cls) ? `Ask Spring for a ${cls.name} in your constructor, and call the method on that.` : null)
 
   // ---- Beans ----
@@ -94,7 +154,7 @@ export function startApp(code) {
   const sources = [
     ...own.filter(c => mark(c, ...BEANS) && c.kind === 'class').map(c => ({ id: c.name, cls: c, make: () => build(c) })),
     ...own.filter(c => db.isRepository(c)).map(c => ({ id: c.name, cls: c, make: () => db.createRepository(c) })),
-    ...own.filter(c => mark(c, 'Configuration')).flatMap(c => c.methods.filter(m => mark(m, 'Bean')).map(m => ({ id: `${c.name}.${m.name}`, type: m.returns.name, cls: rt.classes.get(m.returns.name), make: () => rt.invokeMethod(get(sources.find(s => s.id === c.name)), m, m.params.map((p, i) => inject(p.type, m.name, i, m.line))) }))),
+    ...own.filter(c => mark(c, 'Configuration')).flatMap(c => c.methods.filter(m => mark(m, 'Bean')).map(m => ({ id: `${c.name}.${m.name}`, method: m.name, marks: m, type: m.returns.name, cls: rt.classes.get(m.returns.name), make: () => rt.invokeMethod(get(sources.find(s => s.id === c.name)), m, m.params.map(p => inject(p, m.name, m.line))) }))),
   ]
   function get(source) {
     if (beans.has(source.id)) return beans.get(source.id)
@@ -106,11 +166,24 @@ export function startApp(code) {
     beans.set(source.id, bean)
     return bean
   }
-  const matching = type => sources.filter(s => s.type === type.name || (s.cls && rt.isA(s.cls, type.name) && type.name !== 'Object'))
-  function inject(type, owner, index, line) {
+  const matching = type => sources.filter(s => s.type === type.name || rt.also[s.type]?.includes(type.name) || (s.cls && rt.isA(s.cls, type.name) && type.name !== 'Object'))
+  /** @Value("${fare.per-zone:4}"): a setting, and what to use without it. */
+  function setting(a, type, line) {
+    const text = constant(a.args.value) ?? ''
+    const value = text.replace(/\$\{([^:}]+)(?::([^}]*))?\}/g, (all, name, fallback) => settings[name] ?? fallback ?? (() => { throw new JavaError(`Could not resolve placeholder '${name}' in value "${text}"`, line, 'Add it to application.properties, or give it a default after a colon.') })())
+    try { return fromText(value, type) } catch { throw new JavaError(`Failed to convert '${value}' to ${showType(type)} for ${text}`, line) }
+  }
+  const beanName = s => s.method ?? constant(mark(s.cls, ...BEANS)?.args.value) ?? low(s.id)
+  function inject({ type, name, annotations }, owner, line) {
+    const value = mark({ annotations }, 'Value')
+    if (value) return setting(value, type, line)
+    if (type.name === 'HttpSecurity') return security.http()
     if (type.name === 'List') return new JList(matching(type.args[0]).map(get))
+    if (type.name === 'Map' && type.args[0]?.name === 'String') return rt.library.makeMap(matching(type.args[1]).map(s => [beanName(s), get(s)]))
     const found = matching(type)
-    const chosen = found.length > 1 ? found.filter(s => mark(s.cls, 'Primary')) : found
+    const wanted = constant(mark({ annotations }, 'Qualifier')?.args.value)
+    let chosen = wanted !== undefined ? found.filter(s => beanName(s) === wanted) : found.length > 1 ? found.filter(s => mark(s.cls, 'Primary') || mark(s.marks, 'Primary')) : found
+    if (!chosen.length) chosen = found.filter(s => beanName(s) === name)
     if (chosen.length === 1) return get(chosen[0])
     if (found.length > 1) throw new JavaError(`${owner} needs one ${type.name}, but Spring found ${found.length}: ${found.map(s => s.id).join(', ')}`, line, 'Mark one of them @Primary.')
     const cls = rt.classes.get(type.name)
@@ -120,8 +193,8 @@ export function startApp(code) {
     const marked = cls.constructors.filter(c => mark(c, 'Autowired'))
     const constructor = marked[0] ?? (cls.constructors.length === 1 ? cls.constructors[0] : cls.constructors.find(c => !c.params.length))
     if (cls.constructors.length && !constructor) throw new JavaError(`${cls.name} has ${cls.constructors.length} constructors, and Spring can’t tell which to use`, cls.line, 'Mark one with @Autowired.')
-    const obj = rt.construct(cls, (constructor?.params ?? []).map((p, i) => inject(p.type, cls.name, i, constructor.line)), cls.line)
-    for (const f of cls.fields) if (mark(f, 'Autowired')) obj.f[f.name] = inject(f.type, cls.name, 0, f.line)
+    const obj = rt.construct(cls, (constructor?.params ?? []).map(p => inject(p, cls.name, constructor.line)), cls.line)
+    for (const f of cls.fields) if (mark(f, 'Autowired', 'Value')) obj.f[f.name] = inject(f, cls.name, f.line)
     return obj
   }
 
@@ -156,11 +229,14 @@ export function startApp(code) {
   routes.sort((a, b) => a.names.length - b.names.length)
 
   // Repositories are checked first, as a misspelt query method stops a real app too.
+  db.checkEntities(own)
   sources.filter(s => s.cls && db.isRepository(s.cls)).forEach(get)
   sources.forEach(get)
   const runners = sources.filter(s => s.cls && rt.isA(s.cls, 'CommandLineRunner')).map(get)
   runners.forEach(r => rt.invoke(r, 'run', []))
+  sources.filter(s => s.type === 'CommandLineRunner').map(get).forEach(r => rt.fn(r)(new JArray([])))
   db.endRequest()
+  const guard = security.guard(type => { const found = matching({ name: type })[0]; return found ? get(found) : null })
 
   // ---- Requests ----
   function fromText(text, type) {
@@ -169,7 +245,9 @@ export function startApp(code) {
     if (type.name === 'String' || type.name === 'Object') return text
     return fromJson(rt, text, type)
   }
+  const SIMPLE = new Set(['String', 'int', 'long', 'Integer', 'Long', 'boolean', 'Boolean', 'double', 'Double', 'Optional', 'LocalDate', 'LocalTime', 'LocalDateTime', 'Instant'])
   function argument(p, route, req, params) {
+    if (p.type.name === 'Principal' || p.type.name === 'Authentication') return req.me ?? null
     const named = a => plain(constant(a.args.value ?? a.args.name)) ?? p.name
     const convert = (text, name) => {
       try { return fromText(text, p.type) } catch { return rt.raise('MethodArgumentTypeMismatchException', `Failed to convert value '${text}' of ${name} to ${showType(p.type)}`) }
@@ -177,10 +255,11 @@ export function startApp(code) {
     const variable = mark(p, 'PathVariable')
     if (variable) return convert(params[named(variable)], named(variable))
     const outside = mark(p, 'RequestParam', 'RequestHeader')
-    const simple = ['String', 'int', 'long', 'Integer', 'Long', 'boolean', 'Boolean', 'double', 'Double', 'Optional'].includes(p.type.name)
+    const simple = SIMPLE.has(p.type.name) || rt.classes.get(p.type.name)?.kind === 'enum'
     if (outside || (simple && !mark(p, 'RequestBody'))) {
       const name = outside ? named(outside) : p.name
       const text = outside?.name === 'RequestHeader' ? req.headers[name.toLowerCase()] ?? null : req.query.get(name)
+      if (text === '' && p.type.name === 'List') return new JList([])
       if (text !== null && text !== '') return convert(text, name)
       const fallback = outside && constant(outside.args.defaultValue)
       if (fallback !== undefined && fallback !== null) return convert(fallback, name)
@@ -220,7 +299,7 @@ export function startApp(code) {
     return { status, body: toJson(rt, v), headers }
   }
 
-  function handleError(e, route, path) {
+  function handleError(e, route, path, req) {
     const obj = e.obj
     const handlers = [route?.cls, ...own.filter(c => mark(c, 'RestControllerAdvice', 'ControllerAdvice'))].filter(Boolean)
     for (const cls of handlers) {
@@ -229,22 +308,28 @@ export function startApp(code) {
         const names = listed ? (listed.items ?? [listed]).map(l => l.name) : m.params.map(p => p.type.name)
         return { m, distance: Math.min(...names.map(n => { const at = rt.chain(obj.cls).findIndex(c => c.name === n); return at < 0 ? Infinity : at })) }
       }).filter(o => o.distance < Infinity).sort((a, b) => a.distance - b.distance)
-      if (options[0]) return respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(() => obj)), options[0].m)
+      if (options[0]) return respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(p => (p.type.name === 'Principal' ? req.me : obj))), options[0].m)
     }
     const marked = rt.chain(obj.cls).map(c => mark(c, 'ResponseStatus')).find(Boolean)
     const status = obj.status ?? HTTP_ERRORS[obj.cls.name] ?? (marked ? STATUS[plain(constant(marked.args.value ?? marked.args.code))] : 500)
     if (status === 500) rt.log('error', `${rt.str(obj)}${e.line ? ` (line ${e.line})` : ''}${obj.hint ? `. ${obj.hint}` : ''}`)
-    return { status, body: errorBody(status, path), headers: {}, thrown: status === 500 ? { text: rt.str(obj), hint: obj.hint, line: e.line } : null }
+    return { status, body: errorBody(status, path), headers: {}, errorPage: true, thrown: status === 500 ? { text: rt.str(obj), hint: obj.hint, line: e.line } : null }
   }
 
   /** Sends one pretend HTTP request, and gives back the status, body and headers. */
   function request(verb, url, { body, rawBody, headers = {} } = {}) {
     const [path, search = ''] = url.split('?')
-    const req = { query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v])) }
+    const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
+    const door = guard?.(verb, path, lower) ?? {}
+    const refused = (status, why) => { if (why) rt.log('hint', why); return { status, body: undefined, headers: {} } }
+    // Spring answers most errors from the page /error, and that page has the same guard as all others.
+    const shown = reply => { if (!guard || !reply.errorPage) return reply; const again = guard.allows('GET', '/error', door.me); return again === true ? reply : refused(again) }
+    if (door.status) return door.status === 401 ? refused(401) : shown({ status: door.status, body: errorBody(door.status, path), headers: {}, errorPage: true, ...(door.why && rt.log('hint', door.why)) })
+    const req = { me: door.me, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower }
     const here = routes.filter(r => r.pattern.test(path))
     const route = here.find(r => r.verb === verb || r.verb === 'ANY')
     try {
-      if (!route) return { status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true }
+      if (!route) return shown({ status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true })
       if (!route.body) throw new JavaError(`${route.cls.name} is a @Controller, so Spring looks for a web page named after what it returns`, route.cls.line, 'Use @RestController to send the value itself.')
       const params = Object.fromEntries(route.pattern.exec(path).slice(1).map((v, i) => [route.names[i], decodeURIComponent(v)]))
       try {
@@ -252,10 +337,10 @@ export function startApp(code) {
         return respond(rt.invoke(get(sources.find(s => s.id === route.cls.name)), route.method.name, args, route.method.line), route.method)
       } catch (e) {
         if (!(e instanceof Thrown)) throw e
-        return handleError(e, route, path)
+        return shown(handleError(e, route, path, req))
       }
     } finally { db.endRequest() }
   }
 
-  return { rt, request, routes, logs: rt.logs, http, suggest: didYouMean }
+  return { rt, request, routes, logs: rt.logs, http, runTests, suggest: didYouMean }
 }

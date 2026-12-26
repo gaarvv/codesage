@@ -10,6 +10,10 @@ export const RANKS = [
   { name: 'Line manager', from: 1300 },
   { name: 'Network architect', from: 1800 },
   { name: 'Network director', from: 2250 },
+  { name: 'Chief engineer', from: 3500 },
+  { name: 'Railway commissioner', from: 5500 },
+  { name: 'Minister of transport', from: 8000 },
+  { name: 'Legend of the rails', from: 12000 },
 ]
 
 export function rankFor(xp) {
@@ -27,7 +31,7 @@ const SHARE = { 1: 0.4, 2: 0.8, 3: 1 }
 export const xpGain = (level, stars, before = 0) =>
   Math.max(0, Math.round(level.xp * SHARE[stars]) - (before ? Math.round(level.xp * SHARE[before]) : 0))
 
-export const COINS = { star: 10, terminus: 40, promotion: 25, job: 20, allJobs: 30 }
+export const COINS = { star: 10, terminus: 40, build: 40, test: 40, promotion: 25, job: 20, allJobs: 30 }
 
 /** The train grows as you finish stops. */
 export const carriages = finished => Math.min(5, 1 + Math.floor(finished / 8))
@@ -98,11 +102,14 @@ export const STAMPS = [
   { id: 'clean', name: 'Clean run', how: 'Earn 3 stars on 10 stops', earned: s => s.perfect >= 10 },
   { id: 'week', name: 'Season ticket', how: 'Play 7 days in a row', earned: s => s.streak >= 7 },
   { id: 'rush', name: 'Quick signals', how: 'Score 1,500 in Signal Rush', earned: s => s.best.rush >= 1500 },
-  { id: 'sql', name: 'SQL terminus', how: 'Finish the SQL line', earned: s => s.linesDone.includes('sql') },
-  { id: 'postgres', name: 'Postgres terminus', how: 'Finish the Postgres line', earned: s => s.linesDone.includes('postgres') },
-  { id: 'mongo', name: 'MongoDB terminus', how: 'Finish the MongoDB line', earned: s => s.linesDone.includes('mongo') },
-  { id: 'node', name: 'Node.js terminus', how: 'Finish the Node.js line', earned: s => s.linesDone.includes('node') },
-  { id: 'spring', name: 'Spring terminus', how: 'Finish the Spring Boot line', earned: s => s.linesDone.includes('spring') },
+  { id: 'sql', name: 'SQL terminus', how: 'Pass every build and test on the SQL line', earned: s => s.linesDone.includes('sql') },
+  { id: 'postgres', name: 'Postgres terminus', how: 'Pass every build and test on the Postgres line', earned: s => s.linesDone.includes('postgres') },
+  { id: 'mongo', name: 'MongoDB terminus', how: 'Pass every build and test on the MongoDB line', earned: s => s.linesDone.includes('mongo') },
+  { id: 'node', name: 'Node.js terminus', how: 'Pass every build and test on the Node.js line', earned: s => s.linesDone.includes('node') },
+  { id: 'spring', name: 'Spring terminus', how: 'Pass every build and test on the Spring Boot line', earned: s => s.linesDone.includes('spring') },
+  { id: 'build', name: 'Built it', how: 'Finish your first build', earned: s => s.builds >= 1 },
+  { id: 'marks', name: 'Full marks', how: 'Score 100 on a module test', earned: s => s.topTest >= 100 },
+  { id: 'publish', name: 'Published', how: 'Put a project on GitHub', earned: s => s.published },
   { id: 'jobs', name: 'Full shift', how: 'Finish all three jobs in one day', earned: s => s.fullShift },
   { id: 'switch', name: 'Points operator', how: 'Route 20 requests in one run of Switchyard', earned: s => s.best.switch >= 20 },
   { id: 'paint', name: 'New paint', how: 'Buy something at the depot', earned: s => s.bought },

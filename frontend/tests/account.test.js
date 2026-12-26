@@ -119,7 +119,7 @@ describe('the sign-in API', () => {
     expect((await v.send('PUT', 'progress', { progress, version: 0, save: 'a' }, { 'sec-fetch-site': 'cross-site' })).status).toBe(403)
     expect((await v.send('PUT', 'progress', { progress, version: 0, save: 'a' }, { 'content-type': 'text/plain' })).status).toBe(415)
     for (const body of [{}, { progress: [], version: 0, save: 'a' }, { progress, version: '0; DROP TABLE learners', save: 'a' }, { progress, version: 0 }]) expect((await v.send('PUT', 'progress', body)).status).toBe(400)
-    expect((await v.send('PUT', 'progress', { progress: { drafts: { a: 'x'.repeat(500_000) } }, version: 0, save: 'a' })).status).toBe(413)
+    expect((await v.send('PUT', 'progress', { progress: { drafts: { a: 'x'.repeat(1_600_000) } }, version: 0, save: 'a' })).status).toBe(413)
 
     const stranger = visitor()
     stranger.jar.codesage_session = 'made-up'

@@ -1,5 +1,6 @@
 import * as engine from './nodeEngine.js'
 import { listen } from './listen.js'
-import { LEVELS } from '../content/nodeLevels.js'
+import { joinCourse } from '../content/course.js'
+import { node } from '../content/courses/node/index.js'
 
-listen(engine, LEVELS)
+listen(engine, joinCourse('node', node))

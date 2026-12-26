@@ -56,8 +56,7 @@ class SeedData implements CommandLineRunner {
 
 const levels = [
   {
-    id: 'spring-1', name: 'First controller', mode: 'build', xp: 20,
-    title: 'Is the line open?',
+    id: 'spring-1', mode: 'build',
     story: 'The valley line gets its own server, written in Java with Spring Boot. Every morning the stations ask it one question.',
     learn: [
       '**Spring Boot** is the most used way to build servers in Java. You write small classes, and Spring runs them.',
@@ -77,8 +76,7 @@ const levels = [
     takeaway: 'An annotation always describes the thing right below it. Most of Spring works this way.',
   },
   {
-    id: 'spring-2', name: 'Records to JSON', mode: 'write', xp: 30,
-    title: 'Send a train as JSON',
+    id: 'spring-2', mode: 'write',
     story: 'The station screens can’t do much with plain text. They want JSON, with a field for each fact.',
     learn: [
       'A **record** is a small class that only holds data. One line is enough: `record Station(int id, String name) {}`.',
@@ -97,8 +95,7 @@ const levels = [
     takeaway: 'The field names in your record are the field names in the JSON. Rename one and every app that reads it breaks.',
   },
   {
-    id: 'spring-3', name: 'Paths and queries', mode: 'write', xp: 30,
-    title: 'What does a ticket cost?',
+    id: 'spring-3', mode: 'write',
     story: 'A ticket costs 4 crowns per zone, for each adult. The ticket machines send both numbers in the address.',
     learn: [
       'Braces in a path match anything: `/fares/{zones}`. `@PathVariable int zones` hands you that part, already turned into a number.',
@@ -118,8 +115,7 @@ const levels = [
     takeaway: 'Use the path for which thing you want, and the query for how you want it.',
   },
   {
-    id: 'spring-4', name: 'Services', mode: 'write', xp: 40,
-    title: 'Let Spring connect the parts',
+    id: 'spring-4', mode: 'write',
     story: 'The price rules keep growing, so they moved to their own class. Now the controller needs to get hold of it.',
     learn: [
       'Controllers talk to the outside world. The rules of the business belong in a **service**, a class marked `@Service`.',
@@ -139,8 +135,7 @@ const levels = [
     takeaway: 'Because the controller only asks for a service, a test can hand it a fake one. That is the point of injection.',
   },
   {
-    id: 'spring-5', name: 'Optional and 404', mode: 'write', xp: 40, given: [{ name: 'TrainService.java', code: TRAIN_SERVICE }],
-    title: 'No such train',
+    id: 'spring-5', mode: 'write', given: [{ name: 'TrainService.java', code: TRAIN_SERVICE }],
     story: 'Someone typed train 99 into the search box, and the server fell over. It should say “not found” instead.',
     learn: [
       'An `Optional<Train>` is a box that holds one train or nothing. It makes you think about the empty case.',
@@ -159,8 +154,7 @@ const levels = [
     takeaway: 'Experienced developers shorten this to `service.find(id).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build())`. It does the same thing.',
   },
   {
-    id: 'spring-6', name: 'Post and validate', mode: 'write', xp: 50,
-    title: 'Sell a ticket',
+    id: 'spring-6', mode: 'write',
     story: 'Tickets can now be bought from the app. Within an hour someone has ordered zero seats to nowhere.',
     learn: [
       '`@PostMapping` receives new data. `@RequestBody` turns the JSON that was sent into your record.',
@@ -181,8 +175,7 @@ const levels = [
     takeaway: 'Without `@Valid`, the rules on your record are only decoration. Forgetting it is a very common bug.',
   },
   {
-    id: 'spring-7', name: 'Repositories', mode: 'write', xp: 50, given: [{ name: 'Trip.java', code: TRIP }, { name: 'SeedData.java', code: TRIP_SEED }],
-    title: 'A query with no SQL',
+    id: 'spring-7', mode: 'write', given: [{ name: 'Trip.java', code: TRIP }, { name: 'SeedData.java', code: TRIP_SEED }],
     story: 'The trips now live in a database. The control room wants the late ones on its wall, worst first.',
     learn: [
       'A class marked `@Entity` is stored in a table. Each object is one row.',
@@ -201,12 +194,11 @@ const levels = [
     takeaway: 'Misspell a field in the name and the app refuses to start. That’s a good thing: you find out before your users do.',
   },
   {
-    id: 'spring-8', name: 'Handle errors', mode: 'write', xp: 50,
+    id: 'spring-8', mode: 'write',
     given: [
       { name: 'TrainNotFoundException.java', code: 'class TrainNotFoundException extends RuntimeException {\n  TrainNotFoundException(int id) {\n    super("No train with id " + id);\n  }\n}\n' },
       { name: 'TrainController.java', code: 'record Train(int id, String name) {}\n\n@RestController\nclass TrainController {\n  private final Map<Integer, Train> trains = Map.of(\n      1, new Train(1, "Blossom Express"),\n      2, new Train(2, "Petal"));\n\n  private Train require(int id) {\n    if (!trains.containsKey(id)) {\n      throw new TrainNotFoundException(id);\n    }\n    return trains.get(id);\n  }\n\n  @GetMapping("/trains/{id}")\n  Train train(@PathVariable int id) {\n    return require(id);\n  }\n\n  @GetMapping("/trains/{id}/name")\n  String name(@PathVariable int id) {\n    return require(id).name();\n  }\n}\n' },
     ],
-    title: 'One place for every error',
     story: 'Twelve controllers now check for missing trains, each in its own way. The app developers want one answer, always in the same shape.',
     learn: [
       'Let your code **throw** an exception when something is wrong, and turn it into an answer somewhere else.',
@@ -226,12 +218,11 @@ const levels = [
     takeaway: 'Controllers stay short, and every error looks the same to the people using your API.',
   },
   {
-    id: 'spring-9', name: 'Transactions', mode: 'write', xp: 50,
+    id: 'spring-9', mode: 'write',
     given: [
       { name: 'Wallet.java', code: '@Entity\nclass Wallet {\n  @Id\n  private String owner;\n  private int points;\n\n  protected Wallet() {}\n\n  Wallet(String owner, int points) {\n    this.owner = owner;\n    this.points = points;\n  }\n\n  void add(int change) { points = points + change; }\n\n  public String getOwner() { return owner; }\n  public int getPoints() { return points; }\n}\n\ninterface WalletRepository extends JpaRepository<Wallet, String> {}\n' },
       { name: 'WalletController.java', code: 'record Move(String from, String to, int points) {}\n\n@RestController\nclass WalletController {\n  private final PointsService service;\n  private final WalletRepository wallets;\n\n  WalletController(PointsService service, WalletRepository wallets) {\n    this.service = service;\n    this.wallets = wallets;\n    wallets.save(new Wallet("Amara", 1240));\n    wallets.save(new Wallet("Dev", 480));\n  }\n\n  @GetMapping("/wallets/{owner}")\n  int points(@PathVariable String owner) {\n    return wallets.findById(owner).orElseThrow().getPoints();\n  }\n\n  @PostMapping("/moves")\n  void move(@RequestBody Move move) {\n    service.move(move.from(), move.to(), move.points());\n  }\n\n  @ExceptionHandler\n  @ResponseStatus(HttpStatus.NOT_FOUND)\n  String missing(NoSuchElementException e) { return "No such wallet"; }\n\n  @ExceptionHandler\n  @ResponseStatus(HttpStatus.CONFLICT)\n  String refused(IllegalStateException e) { return e.getMessage(); }\n}\n' },
     ],
-    title: 'The vanishing points',
     story: 'Amara sent 300 points to a friend and mistyped the name. The points left Amara’s wallet, and never arrived anywhere.',
     learn: [
       '`@Transactional` on a method makes its database work all or nothing. If the method throws a `RuntimeException`, Spring undoes every change.',
@@ -252,13 +243,12 @@ const levels = [
     takeaway: '`@Transactional` only works when another bean calls the method. If a class calls its own method, Spring never sees it.',
   },
   {
-    id: 'spring-10', name: 'Terminus: the festival', mode: 'write', boss: true, xp: 150,
+    id: 'spring-10', mode: 'write',
     given: [
       { name: 'Trip.java', code: '@Entity\nclass Trip {\n  @Id\n  @GeneratedValue(strategy = GenerationType.IDENTITY)\n  private Long id;\n  private String destination;\n  private int seatsLeft;\n\n  protected Trip() {}\n\n  Trip(String destination, int seatsLeft) {\n    this.destination = destination;\n    this.seatsLeft = seatsLeft;\n  }\n\n  void take(int seats) { seatsLeft = seatsLeft - seats; }\n\n  public Long getId() { return id; }\n  public String getDestination() { return destination; }\n  public int getSeatsLeft() { return seatsLeft; }\n}\n\ninterface TripRepository extends JpaRepository<Trip, Long> {}\n' },
       { name: 'Booking.java', code: '@Entity\nclass Booking {\n  @Id\n  @GeneratedValue(strategy = GenerationType.IDENTITY)\n  private Long id;\n  private Long tripId;\n  private String passenger;\n  private int seats;\n\n  protected Booking() {}\n\n  Booking(Long tripId, String passenger, int seats) {\n    this.tripId = tripId;\n    this.passenger = passenger;\n    this.seats = seats;\n  }\n\n  public Long getId() { return id; }\n  public Long getTripId() { return tripId; }\n  public String getPassenger() { return passenger; }\n  public int getSeats() { return seats; }\n}\n\ninterface BookingRepository extends JpaRepository<Booking, Long> {}\n' },
       { name: 'SeedData.java', code: '@Component\nclass SeedData implements CommandLineRunner {\n  private final TripRepository trips;\n\n  SeedData(TripRepository trips) {\n    this.trips = trips;\n  }\n\n  public void run(String... args) {\n    trips.save(new Trip("Blossom Festival", 5));\n    trips.save(new Trip("Calder", 80));\n  }\n}\n' },
     ],
-    title: 'Open the booking office',
     story: 'The Blossom Festival starts tomorrow, and bookings open tonight. Five seats are left on the first train, and thousands of people want them.',
     learn: [
       'This stop uses the whole line. The controller reads the request, the service decides, and the repositories store.',
@@ -281,4 +271,4 @@ const levels = [
   },
 ]
 
-export const LEVELS = levels.map(l => ({ ...l, line: 'spring', kind: 'spring' }))
+export default levels

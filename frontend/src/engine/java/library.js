@@ -260,5 +260,5 @@ export function createLibrary(rt) {
 // Names the checker accepts even though no code declares them.
 export const LIBRARY_TYPES = new Set(`Object String Integer Long Double Float Boolean Character Short Byte Number Void Iterable Collection List Set Map Optional Stream IntStream
   LongStream DoubleStream ArrayList LinkedList HashSet LinkedHashSet TreeSet HashMap LinkedHashMap TreeMap ConcurrentHashMap ConcurrentMap CopyOnWriteArrayList Arrays Collections Collectors Comparator Comparable
-  Function BiFunction Supplier Consumer BiConsumer Predicate UnaryOperator BinaryOperator Runnable Objects Math System Thread AtomicLong AtomicInteger StringBuilder
+  Function BiFunction Supplier Callable Consumer BiConsumer Predicate UnaryOperator BinaryOperator Runnable Objects Math System Thread AtomicLong AtomicInteger StringBuilder
   Logger LoggerFactory Override Record Enum Entry`.split(/\s+/))

@@ -5,48 +5,13 @@
 //   flow:  a card travelling between stations, e.g. a request on its way to a route
 //   lanes: bars on a clock, for work that overlaps in time
 //   cells: how many rows get read, for indexes
+import { both, failing, film, flow, keep, pile, sortBy, sum } from './film.js'
 import { seedCollections, TABLES } from './railway.js'
 
 const rowsOf = (table, ids) => TABLES[table].rows
   .filter(r => !ids || ids.includes(r[0]))
   .map(r => ({ key: r[0], ...Object.fromEntries(TABLES[table].columns.map(([c], i) => [c, r[i]])) }))
 const docsOf = (name, ids) => seedCollections()[name].filter(d => !ids || ids.includes(d._id)).map(d => ({ key: d._id, ...d }))
-
-/** Builds the frames of a table animation. Each step says what changes. */
-function film(title, cols, rows, as = 'table') {
-  let now = { title, cols, rows }
-  const frames = []
-  const api = {
-    step(on, say, change = {}) {
-      const { title: t, cols: c, rows: r, ...marks } = typeof change === 'function' ? change(now) : change
-      now = { title: t ?? now.title, cols: c ?? now.cols, rows: r ?? now.rows }
-      frames.push({ on, say, ...now, ...marks })
-      return api
-    },
-    done: extra => ({ kind: 'table', as, frames, ...extra }),
-  }
-  return api
-}
-const failing = test => ({ rows }) => ({ off: rows.filter(r => !test(r)).map(r => r.key) })
-const keep = test => ({ rows }) => ({ rows: rows.filter(test) })
-const sortBy = (field, way = 1) => ({ rows }) => ({ rows: [...rows].sort((a, b) => (a[field] > b[field] ? way : a[field] < b[field] ? -way : 0)), hot: [field] })
-const both = (...changes) => now => changes.reduce((all, c) => ({ ...all, ...(typeof c === 'function' ? c({ ...now, ...all }) : c) }), {})
-
-/** Rows that share a value slide together into one. */
-function pile(field, make) {
-  return ({ rows }) => {
-    const groups = new Map()
-    for (const r of rows) groups.set(r[field], [...(groups.get(r[field]) ?? []), r])
-    const into = {}
-    const merged = [...groups].map(([value, items]) => {
-      items.slice(1).forEach(r => { into[r.key] = items[0].key })
-      return { key: items[0].key, [field]: value, ...make(items, value) }
-    })
-    return { rows: merged, into }
-  }
-}
-const sum = (rows, f) => rows.reduce((n, r) => n + r[f], 0)
-const flow = (stations, frames, extra) => ({ kind: 'flow', stations, frames, ...extra })
 
 const cityOf = id => TABLES.stations.rows.find(s => s[0] === id)?.[2]
 const personOf = id => TABLES.passengers.rows.find(p => p[0] === id)?.[1]

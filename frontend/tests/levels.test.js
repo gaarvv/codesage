@@ -1,32 +1,53 @@
-// Every level must be solvable by its own solution, and never by its starter.
+// Every stop, build and test task must be solvable by its own solution, and never by its starter.
 import { describe, expect, it } from 'vitest'
 import * as sql from '../src/engine/sqlEngine.js'
 import * as mongo from '../src/engine/mongoEngine.js'
 import * as node from '../src/engine/nodeEngine.js'
 import * as spring from '../src/engine/springEngine.js'
-import { LEVELS as sqlLevels } from '../src/content/sqlLevels.js'
-import { LEVELS as mongoLevels } from '../src/content/mongoLevels.js'
-import { LEVELS as nodeLevels } from '../src/content/nodeLevels.js'
-import { LEVELS as springLevels } from '../src/content/springLevels.js'
+import { LINES } from '../src/content/lines.js'
+import { VISUALS } from '../src/content/visuals.js'
+import { loadCourse } from '../src/content/load.js'
+import { bare } from '../src/engine/sources.js'
 
 const engines = { sql, mongo, node, spring }
+const all = []
+for (const line of LINES) all.push(...(await loadCourse(line.id)).values())
+const stops = all.filter(x => x.hints && !x.checks)
+const builds = all.filter(x => x.checks)
+const tests = all.filter(x => x.questions)
+const show = r => JSON.stringify(r, (k, v) => (k === 'trace' ? undefined : v), 1)
+const START = level => level.starter ?? ''
 
-describe.each([...sqlLevels, ...mongoLevels, ...nodeLevels, ...springLevels])('$id $name', level => {
+/** The code in a lesson's words, so that a typo in a hint can't slip through. */
+const words = x => [x.story, x.task, x.intro, x.takeaway, ...(x.learn ?? []), ...(x.hints ?? []), ...(x.steps ?? [])].filter(Boolean)
+
+describe.each(stops)('$id $name', level => {
   const engine = engines[level.kind]
 
   it('is solved by its solution', async () => {
     const result = await engine.grade({ level, code: level.solution })
-    expect(result, JSON.stringify(result)).toMatchObject({ ok: true })
+    expect(result.ok, show(result)).toBe(true)
   })
 
   it('is not solved before you start', async () => {
-    expect((await engine.grade({ level, code: level.starter ?? '' })).ok).toBe(false)
+    expect((await engine.grade({ level, code: START(level) })).ok).toBe(false)
   })
 
   it('has complete teaching material', () => {
     expect(level.hints).toHaveLength(3)
     for (const field of ['title', 'story', 'example', 'task', 'takeaway']) expect(level[field]).toBeTruthy()
     if (level.mode === 'write') expect(level.starter).toBeTruthy()
+    for (const text of words(level)) expect(text.replace(/``.+?``/g, '').split('`').length % 2, text).toBe(1)
+  })
+
+  it('has a picture that follows its example', () => {
+    const { frames, stations } = level.visual ?? VISUALS[level.id]
+    const lines = level.example.split('\n').length
+    for (const f of frames) {
+      expect(Math.max(0, ...f.on), f.say).toBeLessThanOrEqual(lines)
+      if (stations) expect(f.at).toBeLessThan(stations.length)
+      expect(f.say.length).toBeLessThan(150)
+    }
   })
 
   if (level.mode === 'build') {
@@ -48,9 +69,53 @@ describe.each([...sqlLevels, ...mongoLevels, ...nodeLevels, ...springLevels])('$
 
   if (level.kind !== 'node') {
     it('has an example that runs', async () => {
-      if (level.id === 'pg-3') return // its example uses an imaginary table
-      const result = await engine.run({ code: level.example, setup: level.setup })
-      expect(result.error, JSON.stringify(result.error)).toBeUndefined()
+      if (level.id === 'pg-3' || level.exampleOnly) return // uses something that only exists in the example
+      const result = await engine.run({ code: level.example, setup: level.setup, level: { given: level.exampleGiven } })
+      expect(result.error, show(result.error)).toBeUndefined()
     })
   }
+})
+
+describe.each(builds)('$id $name', build => {
+  const engine = engines[build.kind]
+  const start = { ...build.before, ...build.adds }
+  for (const gone of build.drops ?? []) delete start[gone]
+
+  it('is finished by its solution, with full marks', async () => {
+    const result = await engine.grade({ level: build, files: build.solution })
+    expect(result.ok, show(result)).toBe(true)
+  })
+  it('is not finished before you start', async () => {
+    const result = await engine.grade({ level: build, files: start })
+    expect(result.error || result.tests.some(t => t.group === 'works' && !t.ok)).toBeTruthy()
+  })
+  it('keeps every file the learner has, and says what to do', () => {
+    expect(Object.keys(build.solution).sort()).toEqual(expect.arrayContaining(Object.keys(start)))
+    expect(build.hints).toHaveLength(3)
+    expect(build.steps.length).toBeGreaterThan(1)
+    expect(new Set(build.checks.map(c => c.group)).has('works')).toBe(true)
+    expect(new Set(build.checks.map(c => c.name)).size).toBe(build.checks.length)
+    for (const text of words(build)) expect(text.replace(/``.+?``/g, '').split('`').length % 2, text).toBe(1)
+  })
+})
+
+describe.each(tests)('$id', test => {
+  it('has enough questions for a second try', () => {
+    expect(test.questions.length).toBeGreaterThanOrEqual(10)
+    expect(test.tasks.length).toBeGreaterThanOrEqual(4)
+    for (const q of test.questions) {
+      expect(q.options, q.question).toHaveLength(4)
+      expect(new Set(q.options).size, q.question).toBe(4)
+      expect(q.why).toBeTruthy()
+      for (const text of [q.question, q.why, ...q.options]) expect(text.replace(/``.+?``/g, '').split('`').length % 2, text).toBe(1)
+    }
+  })
+  it.each(test.tasks)('$id $name', async task => {
+    const engine = engines[task.kind]
+    const done = await engine.grade({ level: task, code: task.solution })
+    expect(done.ok, show(done)).toBe(true)
+    expect((await engine.grade({ level: task, code: START(task) })).ok).toBe(false)
+    expect(task.task).toBeTruthy()
+    expect(bare(task.solution)).toBeTruthy()
+  })
 })

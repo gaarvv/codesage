@@ -1,0 +1,219 @@
+import { use, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { Bullet, Rich } from '../components/Bits.jsx'
+import Celebrate from '../components/Celebrate.jsx'
+import { CodeBlock, Editor } from '../components/Code.jsx'
+import DataPeek from '../components/DataPeek.jsx'
+import GivenFiles from '../components/GivenFiles.jsx'
+import FileTabs from '../components/FileTabs.jsx'
+import { Strip } from '../components/Lesson.jsx'
+import { Checks, Logs, Problem } from '../components/Output.jsx'
+import Owl from '../components/Owl.jsx'
+import Rails from '../components/Rails.jsx'
+import { AskSage } from '../components/Sage.jsx'
+import Tabs from '../components/Tabs.jsx'
+import { after, lineOf, moduleById } from '../content/lines.js'
+import { loadCourse } from '../content/load.js'
+import { useGrader, waiting } from '../engine/useGrader.js'
+import { openBuild, setOut, SHOWN_LIMIT } from '../game/project.js'
+import { GROUPS, scoreBuild } from '../game/scores.js'
+import { play } from '../game/sound.js'
+import { finishBuild, getProgress, markShown, projectOf, saveFiles, useProgress } from '../game/store.js'
+import NotFound from './NotFound.jsx'
+
+const ENDINGS = { spring: '.java', node: '.js', mongo: '.js', sql: '.sql' }
+
+export default function Build() {
+  const { module } = useParams()
+  const m = moduleById(module)
+  if (!m) return <NotFound />
+  return <Fetch key={module} m={m} />
+}
+
+function Fetch({ m }) {
+  const build = use(loadCourse(m.line)).get(m.build.id)
+  return build ? <Workshop build={build} m={m} /> : <NotFound />
+}
+
+/** How each part of the work scored, with the checks behind it. */
+function Report({ result, limited }) {
+  const { parts, score } = scoreBuild(result.tests)
+  return (
+    <div className="report">
+      <p className="report-score"><b>{limited ? Math.min(score, SHOWN_LIMIT) : score}</b> of 100{limited && score > SHOWN_LIMIT ? `, because you’ve seen the answer. On its own this would be ${score}.` : ''}</p>
+      {parts.map(p => (
+        <section key={p.id}>
+          <h3>{p.name}<span>{p.got} of {p.of}</span></h3>
+          <Checks tests={p.tests} />
+        </section>
+      ))}
+    </div>
+  )
+}
+
+const PRACTICE = {
+  later: 'Your project has already moved on from this build, so this is a practice copy. Your score counts, and your project stays as it is.',
+  gap: 'You haven’t done the builds before this one yet, so this is a practice copy that starts from Sage’s files. Do the builds in order to grow your own project.',
+}
+const DRAFT = id => `codesage.practice.${id}`
+const readPractice = id => { try { return JSON.parse(sessionStorage.getItem(DRAFT(id))) } catch { return null } }
+
+function Help({ build, code, file, problem, shown, onShow, onRestart }) {
+  const [hints, setHints] = useState(0)
+  const [asking, setAsking] = useState(null)
+  return (
+    <section className="help">
+      <div className="sage-story"><Owl size={76} mood="thinking" /><p className="bubble">Hints cost nothing here. A build is about getting it to work, whatever you need to look up on the way.</p></div>
+      <ol className="hints" aria-live="polite">{build.hints.slice(0, hints).map(h => <li key={h}><Rich>{h}</Rich></li>)}</ol>
+      <div className="help-actions">
+        {hints < build.hints.length && <button className="btn btn-line" onClick={() => setHints(hints + 1)}>{hints === 0 ? 'Show a hint' : 'Show another hint'}</button>}
+        {hints === build.hints.length && !shown && asking !== 'answer' && <button className="btn btn-quiet" onClick={() => setAsking('answer')}>Show Sage’s answer</button>}
+        {asking !== 'restart' && <button className="btn btn-quiet" onClick={() => setAsking('restart')}>Start this build again</button>}
+      </div>
+      {asking === 'answer' && (
+        <div className="confirm"><p>Once you’ve seen the answer, this build counts for {SHOWN_LIMIT} points at most.</p><button className="btn btn-main" onClick={() => { onShow(); setAsking(null) }}>Show it</button><button className="btn btn-quiet" onClick={() => setAsking(null)}>Keep trying</button></div>
+      )}
+      {asking === 'restart' && (
+        <div className="confirm"><p>This replaces all your files here with the ones Sage would start this build with. Your own code in them is lost.</p><button className="btn btn-danger" onClick={() => { onRestart(); setAsking(null) }}>Replace my files</button><button className="btn btn-quiet" onClick={() => setAsking(null)}>Keep my files</button></div>
+      )}
+      <AskSage level={{ kind: build.kind, task: `${build.name}. ${build.steps.join(' ')}` }} code={`// ${file}\n${code}`} problem={problem} onAsked={() => {}} />
+    </section>
+  )
+}
+
+/** Sage's files, next to the learner's own. Only the ones this build is about. */
+const Answer = ({ build }) => (
+  <>
+    <p className="quiet">This is one good way to do it. If yours works and reads well, there’s no need to change it.</p>
+    {Object.entries(build.solution).filter(([name, code]) => build.before[name] !== code).map(([name, code]) => <section key={name} className="file"><h2>{name}</h2><CodeBlock kind={build.kind}>{code}</CodeBlock></section>)}
+  </>
+)
+
+function Workshop({ build, m }) {
+  const line = lineOf(build.line)
+  const progress = useProgress()
+  const [start] = useState(() => openBuild(build, projectOf(build.line)))
+  const [files, setFiles] = useState(() => (start.practice && readPractice(build.id)) || start.files)
+  const fixed = useMemo(() => Object.keys({ ...build.before, ...build.adds }), [build])
+  const [open, setOpen] = useState(() => Object.keys(build.adds ?? {})[0] ?? Object.keys(start.files)[0])
+  const [tab, setTab] = useState('job')
+  const [result, setResult] = useState(null)
+  const [reward, setReward] = useState(null)
+  const [party, setParty] = useState(false)
+  const { status, busy, check, alive } = useGrader(build.kind)
+  const bench = useRef(null)
+  const next = after(build)
+  const best = progress.builds[build.id]?.best
+  const shown = projectOf(build.line, progress).shown.includes(build.id)
+  const report = result?.tests && scoreBuild(result.tests)
+
+  useEffect(() => { document.title = `${build.name} | CodeSage` }, [build])
+
+  const keep = now => {
+    setFiles(now)
+    if (!start.practice) saveFiles(build.line, now, build.number)
+    else try { sessionStorage.setItem(DRAFT(build.id), JSON.stringify(now)) } catch { /* A full disk only costs the practice copy. */ }
+  }
+  const add = name => { keep({ ...files, [name]: '' }); setOpen(name) }
+  const remove = name => {
+    const { [name]: _, ...rest } = files
+    keep(rest)
+    setOpen(Object.keys(rest)[0])
+  }
+  const restart = () => {
+    const now = setOut(build, build.before)
+    keep(now)
+    setOpen(Object.keys(build.adds ?? now)[0])
+    setResult(null)
+  }
+
+  const run = async () => {
+    if (busy) return
+    if (!start.practice) saveFiles(build.line, files, build.number)
+    const outcome = await check(build.id, files)
+    if (!outcome) return
+    setResult(outcome)
+    if (outcome.error?.file) setOpen(outcome.error.file)
+    const judged = outcome.tests && scoreBuild(outcome.tests)
+    if (judged?.passed) {
+      const first = !getProgress().builds[build.id]
+      setReward(finishBuild(build, shown ? Math.min(judged.score, SHOWN_LIMIT) : judged.score))
+      play('depart')
+      if (first || judged.score === 100) setTimeout(() => { if (alive.current) setParty(true) }, 900)
+    } else {
+      setReward(null)
+      play('wrong')
+    }
+    requestAnimationFrame(() => bench.current?.querySelector('.sage-line')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }
+
+  const passed = report?.passed
+  const problem = !result || result.ok ? '' : result.failure ?? result.error?.message ?? result.tests.filter(t => !t.ok).slice(0, 4).map(t => `${t.name}: ${t.message}`).join(' ')
+  const says = busy ? { mood: 'thinking', text: waiting(status, build.kind) }
+    : !result ? { mood: 'calm', text: 'Work through the steps, and check as often as you like. Your files are saved while you type.' }
+    : result.failure ? { mood: 'worried', text: result.failure }
+    : result.error ? { mood: 'worried', text: 'Your code doesn’t start yet. Here’s why.' }
+    : result.ok ? { mood: 'happy', text: 'Every check passed. That’s a clean piece of work.' }
+    : passed ? { mood: 'happy', text: 'It works, so this build is done. There are still points to win below.' }
+    : { mood: 'worried', text: 'Not finished yet. Everything under “It works” has to pass.' }
+
+  const TABS = [['job', 'The job'], build.given && ['files', 'Files'], (build.tables || build.collections) && ['data', 'Data'], ['help', 'Help'], (shown || best) && ['answer', 'Sage’s answer']].filter(Boolean)
+
+  return (
+    <div className="play build" data-line={build.line}>
+      <div className="play-head">
+        <Link to={`/map/${build.line}`} className="play-line" aria-label={`${line.name} line map`}><Bullet line={build.line} /></Link>
+        <Strip item={build} arrived={Boolean(reward)} />
+        <span className="play-xp">{best === undefined ? 'Up to 100 points' : `Best score ${best}`}</span>
+      </div>
+
+      <article className="brief">
+        <header className="brief-head">
+          <h1>{build.name}</h1>
+          <p className="quiet">Build {m.number} of {line.modules.length} for <Link to={`/project/${build.line}`}>{line.project.name}</Link></p>
+        </header>
+        <Tabs tabs={TABS} open={tab} onOpen={setTab} label="Build" />
+        <div className="lesson" id="lesson" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+          {start.practice && tab === 'job' && <p className="note">{PRACTICE[start.practice]}</p>}
+          {tab === 'job' && (
+            <>
+              <div className="sage-story"><Owl size={76} /><p className="bubble">{build.intro}</p></div>
+              <ol className="steps">{build.steps.map(s => <li key={s}><Rich>{s}</Rich></li>)}</ol>
+              <p className="judged">You’re judged on whether it works ({GROUPS.works.points} points), how it handles bad input ({GROUPS.careful.points}) and how well it’s organised ({GROUPS.tidy.points}).</p>
+            </>
+          )}
+          {tab === 'files' && <GivenFiles files={build.given} kind={build.kind} />}
+          {tab === 'data' && <DataPeek tables={build.tables} extra={build.extraTables} collections={build.collections} />}
+          <div className="lesson-part" hidden={tab !== 'help'}><Help build={build} code={files[open] ?? ''} file={open} problem={problem} shown={shown} onShow={() => { markShown(build); setTab('answer') }} onRestart={restart} /></div>
+          {tab === 'answer' && <Answer build={build} />}
+        </div>
+      </article>
+
+      <div className="bench" ref={bench} data-result={result ? (passed ? 'go' : 'stop') : undefined}>
+        <FileTabs files={Object.keys(files)} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]} />
+        <section className="bench-code" aria-label={open}>
+          <Editor key={open} kind={build.kind} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} label={`${open}. Press Escape then Tab to leave the editor.`} />
+          <div className="bench-bar">
+            <button className="btn btn-main btn-big" onClick={run} disabled={busy}>{busy ? 'Checking…' : 'Check my build'}</button>
+            {reward && !party && next && <Link className="btn btn-line" to={next.to}>Take the module test</Link>}
+          </div>
+        </section>
+        <section className="bench-out" aria-label="Result">
+          <Rails line={build.line} state={busy ? 'check' : !result ? 'wait' : passed ? 'go' : 'stop'} />
+          <div className="sage-line" role="status"><Owl size={58} mood={says.mood} /><p className="bubble">{says.text}</p></div>
+          {result && !busy && !result.failure && (
+            <div className="details">
+              {result.error ? <Problem error={result.error} /> : <Report result={result} limited={shown} />}
+              <Logs logs={result.logs} />
+            </div>
+          )}
+        </section>
+      </div>
+      {party && (
+        <Celebrate line={build.line} reward={reward} title={`${build.name} is built`} learned={build.takeaway} next={next} stay="Look at my score" onClose={() => setParty(false)}>
+          <p className="celebrate-score"><b>{shown ? Math.min(report.score, SHOWN_LIMIT) : report.score}</b> of 100</p>
+        </Celebrate>
+      )}
+    </div>
+  )
+}

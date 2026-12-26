@@ -1,0 +1,57 @@
+// Tools for making the animations that explain an example, one step at a time.
+// `on` lists the lines of the example to light up.
+
+/** Builds the frames of a table animation. Each step says what changes. */
+export function film(title, cols, rows, as = 'table') {
+  let now = { title, cols, rows }
+  const frames = []
+  const api = {
+    step(on, say, change = {}) {
+      const { title: t, cols: c, rows: r, ...marks } = typeof change === 'function' ? change(now) : change
+      now = { title: t ?? now.title, cols: c ?? now.cols, rows: r ?? now.rows }
+      frames.push({ on, say, ...now, ...marks })
+      return api
+    },
+    done: extra => ({ kind: 'table', as, frames, ...extra }),
+  }
+  return api
+}
+export const failing = test => ({ rows }) => ({ off: rows.filter(r => !test(r)).map(r => r.key) })
+export const keep = test => ({ rows }) => ({ rows: rows.filter(test) })
+export const sortBy = (field, way = 1) => ({ rows }) => ({ rows: [...rows].sort((a, b) => (a[field] > b[field] ? way : a[field] < b[field] ? -way : 0)), hot: [field] })
+export const both = (...changes) => now => changes.reduce((all, c) => ({ ...all, ...(typeof c === 'function' ? c({ ...now, ...all }) : c) }), {})
+
+/** Rows that share a value slide together into one. */
+export function pile(field, make) {
+  return ({ rows }) => {
+    const groups = new Map()
+    for (const r of rows) groups.set(r[field], [...(groups.get(r[field]) ?? []), r])
+    const into = {}
+    const merged = [...groups].map(([value, items]) => {
+      items.slice(1).forEach(r => { into[r.key] = items[0].key })
+      return { key: items[0].key, [field]: value, ...make(items, value) }
+    })
+    return { rows: merged, into }
+  }
+}
+export const sum = (rows, f) => rows.reduce((n, r) => n + r[f], 0)
+export const flow = (stations, frames, extra) => ({ kind: 'flow', stations, frames, ...extra })
+
+/**
+ * Named boxes with a value in each, for code that works something out.
+ * Every step is [lines, what to say, { name: value }]. Boxes stay until they
+ * are set to undefined. `answer` is drawn as the result.
+ */
+export function watch(...steps) {
+  let boxes = {}
+  return {
+    kind: 'boxes',
+    frames: steps.map(([on, say, change = {}]) => {
+      boxes = Object.fromEntries(Object.entries({ ...boxes, ...change }).filter(([, v]) => v !== undefined))
+      return { on: [on].flat(), say, boxes, fresh: Object.keys(change) }
+    }),
+  }
+}
+
+/** A short way to write a flow: each step is [lines, station, card, what to say, { tone, notes }]. */
+export const travel = (stations, ...steps) => flow(stations, steps.map(([on, at, card, say, more]) => ({ on: [on].flat(), at, card, say, ...more })))

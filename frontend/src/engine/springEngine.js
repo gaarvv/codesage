@@ -4,29 +4,33 @@ import { Thrown } from './java/values.js'
 import { startApp } from './spring/app.js'
 import { assert } from './nodeEngine.js'
 import { checkRules } from './compare.js'
+import { createSources, look } from './sources.js'
 
-// The learner's code comes first, so its line numbers are the ones in the editor.
-const withGiven = (code, given = []) => [code, ...given.map(f => f.code)].join('\n')
+/** The learner's code comes first, so its line numbers are the ones in the editor. */
+const sourcesOf = (level, code, files) => createSources([
+  ...(files ? Object.entries(files).map(([name, text]) => ({ name, code: text, mine: true })) : [{ name: level?.file ?? 'App.java', code, mine: true, alone: true }]),
+  ...(level?.given ?? []),
+])
 
-function explain(e, code) {
-  const mine = code.split('\n').length
-  const where = !e.line ? '' : e.line > mine ? 'In one of the files you were given: ' : `Line ${e.line}: `
-  if (e instanceof JavaError) return { message: `${where}${e.message}`, hint: e.hint, line: e.line <= mine ? e.line : null }
-  if (e instanceof Thrown) return { message: `${where}${e.obj.cls.name}${e.obj.message ? `: ${e.obj.message}` : ''}`, hint: e.obj.hint ?? null, line: e.line <= mine ? e.line : null }
+function explain(e, sources) {
+  const at = sources.find(e?.line)
+  if (e instanceof JavaError) return { message: `${at.where}${e.message}`, hint: e.hint, line: at.line, file: at.file }
+  if (e instanceof Thrown) return { message: `${at.where}${e.obj.cls.name}${e.obj.message ? `: ${e.obj.message}` : ''}`, hint: e.obj.hint ?? null, line: at.line, file: at.file }
   if (e instanceof RangeError) return { message: 'A method keeps calling itself and never stops.', hint: null }
   return { message: `${e?.message ?? e}`, hint: null }
 }
 
 /** Records each request, so the learner sees what was sent and what came back. */
-function client(app, code) {
+function client(app, sources) {
   const trace = []
   const request = (method, url, options) => {
     try {
       const res = app.request(method, url, options)
-      trace.push({ method, url, body: options?.body ?? options?.rawBody, status: res.status, reply: res.body, thrown: res.thrown ? `${res.thrown.line && res.thrown.line <= code.split('\n').length ? `Line ${res.thrown.line}: ` : ''}${res.thrown.text.replace('java.lang.', '')}${res.thrown.hint ? `. ${res.thrown.hint}` : ''}` : null })
+      const { thrown } = res
+      trace.push({ method, url, body: options?.body ?? options?.rawBody, status: res.status, reply: res.body, thrown: thrown ? `${sources.find(thrown.line).where.replace(/^In .*/, '')}${thrown.text.replace('java.lang.', '')}${thrown.hint ? `. ${thrown.hint}` : ''}` : null })
       return res
     } catch (e) {
-      const { message, hint } = explain(e, code)
+      const { message, hint } = explain(e, sources)
       throw new Error([message, hint].filter(Boolean).join('. ').replace(/([.?!])\. /g, '$1 '), { cause: e })
     }
   }
@@ -37,40 +41,61 @@ export const warm = async () => true
 
 /** Sandbox: lines like "// GET /trains" are sent as requests once the app is up. */
 export async function run({ code }) {
+  const sources = sourcesOf(null, code)
   try {
-    const app = startApp(code)
-    const { request, trace } = client(app, code)
+    const app = startApp(sources.list)
+    const { request, trace } = client(app, sources)
     for (const [, method, url, body] of code.matchAll(/^\s*\/\/\s*(GET|POST|PUT|PATCH|DELETE)\s+(\/\S*)[ \t]*(.*)$/gm)) {
-      try { request(method, url, body ? { rawBody: body } : {}) } catch (e) { return { error: explain(e.cause ?? e, code), logs: app.logs, trace } }
+      try { request(method, url, body ? { rawBody: body } : {}) } catch (e) { return { error: explain(e.cause ?? e, sources), logs: app.logs, trace } }
     }
     return { logs: app.logs, trace, routes: app.routes.map(r => `${r.verb} ${r.full}`) }
   } catch (e) {
-    return { error: explain(e, code), logs: [] }
+    return { error: explain(e, sources), logs: [] }
   }
 }
 
-export async function grade({ level, code }) {
-  const full = withGiven(code, level.given)
+/**
+ * Runs the learner's own JUnit tests. `suite: 'passes'` means they must pass on this
+ * code. `suite: 'fails'` swaps in a file with a mistake, and one of them must notice.
+ */
+function runSuite(test, sources) {
+  const list = sources.list.map(f => (test.swap && f.name in test.swap ? { ...f, code: test.swap[f.name] } : f))
+  const results = startApp(list).runTests()
+  if (!results.length) throw new Error('There are no tests yet. A test is a void method with @Test above it.')
+  const failed = results.filter(r => !r.ok)
+  if (test.suite === 'passes' && failed.length) throw new Error(`${failed[0].name}() fails, but the code it tests is right: ${failed[0].message}`)
+  if (test.suite === 'fails' && !failed.length) throw new Error('All your tests still passed with this mistake in the code. Add one that notices it.')
+}
+
+export async function grade({ level, code, files }) {
+  const sources = sourcesOf(level, code, files)
   let logs
   try {
-    logs = startApp(full).logs
+    logs = startApp(sources.list).logs
   } catch (e) {
-    return { ok: false, error: explain(e, code), logs: [] }
+    return { ok: false, error: explain(e, sources), logs: [] }
   }
+  const checks = level.checks ?? level.tests
   const tests = []
-  for (const test of level.tests) {
-    const app = startApp(full) // every check gets a fresh app and a fresh database
-    const { request, trace } = client(app, code)
+  for (const test of checks.filter(c => !c.look)) {
+    const { name, group } = test
+    let trace
     try {
-      await test.run({ request, assert })
-      tests.push({ name: test.name, ok: true, trace })
+      if (test.suite) { runSuite(test, sources); tests.push({ name, group, ok: true }); continue }
+      const app = startApp(sources.list, { settings: test.settings }) // every check gets a fresh app and a fresh database
+      const visitor = client(app, sources)
+      trace = visitor.trace
+      await test.run({ request: visitor.request, http: visitor.request, assert, logs: app.logs })
+      tests.push({ name, group, ok: true, trace })
     } catch (e) {
-      const thrown = trace.at(-1)?.thrown
-      tests.push({ name: test.name, ok: false, message: thrown ?? (e?.message ?? String(e)).replace(/but got undefined$/, 'but nothing came back'), trace })
+      const thrown = trace?.at(-1)?.thrown
+      const message = e instanceof JavaError || e instanceof Thrown ? explain(e, sources).message : (e?.message ?? String(e)).replace(/but got undefined$/, 'but nothing came back')
+      tests.push({ name, group, ok: false, message: thrown ?? message, trace })
     }
   }
+  tests.push(...look(checks, sources.list.filter(f => f.mine)))
   const failed = tests.filter(t => !t.ok)
-  const rule = checkRules(code, level.rules)
+  const rule = checkRules(sources.list.filter(f => f.mine).map(f => f.code).join('\n'), level.rules)
   return {
     ok: failed.length === 0 && rule.ok,
     message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null,

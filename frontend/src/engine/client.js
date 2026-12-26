@@ -57,9 +57,11 @@ export function warm(kind) {
 
 const TOO_LONG = 'Stopped: your code ran for too long. Look for a loop that never ends.'
 
-export async function grade(kind, levelId, code) {
+/** Checks a stop or a test task (`code`), or a build (`files`, which has many more checks). */
+export async function grade(kind, id, work) {
   await warm(kind)
-  return send(kind, { action: 'grade', levelId, code }, GRADE_LIMIT[kind], TOO_LONG)
+  const build = typeof work !== 'string'
+  return send(kind, { action: 'grade', levelId: id, [build ? 'files' : 'code']: work }, GRADE_LIMIT[kind] * (build ? 3 : 1), TOO_LONG)
 }
 
 export async function run(kind, code) {

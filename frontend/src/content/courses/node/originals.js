@@ -4,8 +4,7 @@ const TICKET = { from: 'Harbour Gate', to: 'Northam Central' }
 
 const levels = [
   {
-    id: 'node-1', name: 'Modules', mode: 'build', xp: 20,
-    title: 'Export your first function',
+    id: 'node-1', mode: 'build',
     story: 'The announcement system is a Node.js app. It needs a function that writes the platform message.',
     learn: [
       'Node runs JavaScript outside the browser. Code is split into files called **modules**.',
@@ -26,8 +25,7 @@ const levels = [
     takeaway: 'Return values from functions and log at the edges. Returned values can be tested; logs can’t.',
   },
   {
-    id: 'node-2', name: 'Shape data', mode: 'write', xp: 30,
-    title: 'Clean up the response',
+    id: 'node-2', mode: 'write',
     story: 'The database returns more than passengers should see, including staff notes. Tidy it before it leaves the server.',
     learn: [
       '`filter` keeps the items that pass a test. `map` turns each item into something new. Both return a new list.',
@@ -46,8 +44,7 @@ const levels = [
     takeaway: 'Never send database rows straight to the client. Choose the fields yourself.',
   },
   {
-    id: 'node-3', name: 'Async and await', mode: 'write', xp: 40,
-    title: 'Wait for the database',
+    id: 'node-3', mode: 'write',
     story: 'Looking up a train takes time. The server mustn’t freeze while it waits, and mustn’t crash when the train doesn’t exist.',
     learn: [
       'Slow work returns a **promise**: a value that arrives later. Inside an `async` function, `await` waits for it without blocking other requests.',
@@ -66,8 +63,7 @@ const levels = [
     takeaway: 'Forgetting `await` is the classic bug: you get a promise where you expected a value.',
   },
   {
-    id: 'node-4', name: 'Run in parallel', mode: 'write', xp: 40,
-    title: 'Three calls at once',
+    id: 'node-4', mode: 'write',
     story: 'The station screen loads trains, then weather, then alerts, one after another. It takes three times longer than it should.',
     learn: [
       'Two `await`s in a row run one after the other. If the calls don’t depend on each other, start them together.',
@@ -90,8 +86,7 @@ const levels = [
     takeaway: 'This is often the cheapest speed-up in a backend: same work, a third of the wait.',
   },
   {
-    id: 'node-5', name: 'Events', mode: 'write', xp: 40,
-    title: 'Ring the bell',
+    id: 'node-5', mode: 'write',
     story: 'When a train arrives, the board, the lights and the speakers all need to know. The train shouldn’t have to know about any of them.',
     learn: [
       'An `EventEmitter` lets one part of an app announce something, and any number of others listen.',
@@ -110,8 +105,7 @@ const levels = [
     takeaway: 'Events let you add a new listener later without touching the code that announces.',
   },
   {
-    id: 'node-6', name: 'First route', mode: 'write', xp: 40,
-    title: 'Answer a request',
+    id: 'node-6', mode: 'write',
     story: 'Time to open the ticket office to the internet. The first endpoint tells the monitoring system the server is alive.',
     learn: [
       '**Express** is the most used web framework for Node. You tell it which function answers which address.',
@@ -130,8 +124,7 @@ const levels = [
     takeaway: 'Hosting services poll a route like `/health` to decide whether your app needs restarting.',
   },
   {
-    id: 'node-7', name: 'Params and 404', mode: 'write', xp: 40,
-    title: 'One train, please',
+    id: 'node-7', mode: 'write',
     story: 'The app asks for a single train by its id. Sometimes that train doesn’t exist, and the app needs to be told clearly.',
     learn: [
       '`/trains/:id` matches any id. The value is in `req.params.id`, and it’s always **text**, so convert it with `Number()`.',
@@ -149,8 +142,7 @@ const levels = [
     takeaway: 'Status codes are for machines, messages are for people. A good API sends both.',
   },
   {
-    id: 'node-8', name: 'Post and validate', mode: 'write', xp: 50,
-    title: 'Sell a ticket',
+    id: 'node-8', mode: 'write',
     story: 'Passengers can now buy tickets online. Someone has already tried to buy minus four seats.',
     learn: [
       'A `POST` request creates something. Its data is in `req.body`, but only after you turn on `app.use(express.json())`.',
@@ -171,8 +163,7 @@ const levels = [
     takeaway: 'Checks in the browser are for convenience. Checks on the server are the ones that protect you.',
   },
   {
-    id: 'node-9', name: 'Middleware', mode: 'write', xp: 50,
-    title: 'Check the pass',
+    id: 'node-9', mode: 'write',
     story: 'Anyone who finds the admin address can stop the trains. Staff should need a key.',
     learn: [
       '**Middleware** is a function that runs before the route. It can answer the request itself, or call `next()` to let it through.',
@@ -193,8 +184,7 @@ const levels = [
     takeaway: 'Login checks, logging and rate limits are all middleware: written once, used on every route.',
   },
   {
-    id: 'node-10', name: 'Terminus: go live', mode: 'write', boss: true, xp: 150,
-    title: 'Open the ticket office',
+    id: 'node-10', mode: 'write',
     story: 'It’s opening night. The full API goes live, the database will fail at some point, and passengers must never see a crash.',
     learn: [
       'An error handler is middleware with **four** arguments: `(err, req, res, next)`. Put it last. Errors from `async` routes land there.',
@@ -215,4 +205,4 @@ const levels = [
   },
 ]
 
-export const LEVELS = levels.map(l => ({ ...l, line: 'node', kind: 'node' }))
+export default levels

@@ -1,13 +1,15 @@
 import { Link } from 'react-router-dom'
 import { REGIONS } from '../content/regions.js'
-import { nextStop } from '../content/lines.js'
+import { levelById, stepsOf } from '../content/lines.js'
 import { summary, useProgress } from '../game/store.js'
 import { Stars } from './Bits.jsx'
+import { Spanner } from './Icons.jsx'
+import { isDone } from './Lesson.jsx'
 import { Blossom, Block, Boat, Cloud, House, Lamp, Lookout, Mushroom, Oak, Peak, Pine, Sheep, Station } from './Props.jsx'
 import TrainArt from './TrainArt.jsx'
 
-const ROW = 132
-const TOP = 84
+const ROW = 138
+const TOP = 78
 const SWING = [26, 40, 60, 72, 60, 40] // how far across each stop sits, in percent
 const acrossOf = i => SWING[i % SWING.length]
 
@@ -30,41 +32,53 @@ function track(points) {
   }, '')
 }
 
-/** One line as a winding track, from the first stop down to the terminus. */
-export default function Journey({ line }) {
+const FLAG = <svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path d="M5 21V4h13l-2.500 4.500L18 13H7.500" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
+
+/** What stands under a step's name: stars, a score, or what it's worth. */
+function Mark({ step, progress, isNext }) {
+  if (step.type === 'stop') {
+    const result = progress.done[step.id]
+    const { xp } = levelById(step.id)
+    return result ? <Stars count={result.stars} size={19} /> : <small>{isNext ? `Your next stop, ${xp} XP` : `${xp} XP`}</small>
+  }
+  const best = (step.type === 'build' ? progress.builds : progress.tests)[step.id]?.best
+  return <small>{best === undefined ? (step.type === 'build' ? 'Build, up to 100 points' : '70 points pass the module') : `${best} of 100`}</small>
+}
+
+/** One module as a winding track: its stops, the build, and the test at the end. */
+export default function Journey({ line, module, next }) {
   const progress = useProgress()
-  const { done } = progress
   const { train } = summary(progress)
   const c = REGIONS[line.id]
-  const next = nextStop(line, done)
-  const stops = line.levels.map((level, i) => ({ level, x: level.boss ? 50 : acrossOf(i), y: TOP + i * ROW + (level.boss ? 24 : 0) }))
-  const height = stops.at(-1).y + 170
+  const steps = stepsOf(module)
+  const stops = steps.map((step, i) => ({ step, last: step.type === 'test', x: step.type === 'test' ? 50 : acrossOf(i + module.number), y: TOP + i * ROW + (step.type === 'test' ? 24 : 0) }))
+  const height = stops.at(-1).y + 150
   const points = stops.map(s => [s.x, s.y])
-  const reached = next ? stops.findIndex(s => s.level.id === next.id) : stops.length - 1
+  const at = stops.findIndex(s => s.step.id === next?.id)
+  const reached = at >= 0 ? at : stops.findLastIndex(s => isDone(s.step, progress))
 
   return (
-    <div className="journey" data-line={line.id} style={{ height }}>
+    <div className="journey" style={{ height }}>
       <svg className="journey-track" viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" aria-hidden="true">
         <path className="track-bed" d={track(points)} />
         <path className="track-ties" d={track(points)} />
-        <path className="track-done" d={track(points.slice(0, reached + 1))} />
+        {reached > 0 && <path className="track-done" d={track(points.slice(0, reached + 1))} />}
       </svg>
       <ol>
-        {stops.map(({ level, x, y }, i) => {
-          const result = done[level.id]
-          const isNext = next?.id === level.id
+        {stops.map(({ step, last, x, y }, i) => {
+          const isNext = step.id === next?.id
           const side = x < 50 ? 'right' : 'left'
           return (
-            <li key={level.id} className={`stop is-${level.boss ? 'boss' : side}${result ? ' is-done' : ''}${isNext ? ' is-next' : ''}`} style={{ '--x': `${x}%`, top: y }}>
-              {!level.boss && <svg className="stop-prop" viewBox="-90 -130 180 134" aria-hidden="true">{PROPS[line.id][i % 5]}</svg>}
-              {level.boss && <svg className="stop-station" viewBox="-110 -160 220 164" aria-hidden="true"><Station s={1.5} wall={c.cream} roof={c.accent} trim={line.id === 'node' ? '#33225f' : c.ground} /></svg>}
+            <li key={step.id} className={`stop is-${last ? 'boss' : side} is-${step.type}${isDone(step, progress) ? ' is-done' : ''}${isNext ? ' is-next' : ''}`} style={{ '--x': `${x}%`, top: y }}>
+              {!last && <svg className="stop-prop" viewBox="-90 -130 180 134" aria-hidden="true">{PROPS[line.id][(i + module.number) % 5]}</svg>}
+              {last && <svg className="stop-station" viewBox="-110 -160 220 164" aria-hidden="true"><Station s={1.5} wall={c.cream} roof={c.accent} trim={line.id === 'node' ? '#33225f' : c.ground} /></svg>}
               {isNext && <TrainArt train={{ ...train, cars: Math.min(train.cars, 2) }} className="stop-train" />}
-              <Link to={`/play/${level.id}`}>
-                <span className="stop-dot">{level.boss ? <svg viewBox="0 0 24 24" width="38" height="38" aria-hidden="true"><path d="M5 21V4h13l-2.500 4.500L18 13H7.500" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg> : i + 1}</span>
+              <Link to={step.to}>
+                <span className="stop-dot">{last ? FLAG : step.type === 'build' ? <Spanner size={34} /> : i + 1}</span>
                 <span className="stop-text">
-                  <b>{level.name}</b>
-                  <span>{level.title}</span>
-                  {result ? <Stars count={result.stars} size={19} /> : <small>{isNext ? `Your next stop, ${level.xp} XP` : `${level.xp} XP`}</small>}
+                  <b>{last ? 'Module test' : step.name}</b>
+                  <span>{last ? 'Five questions and two pieces of code' : step.title}</span>
+                  <Mark step={step} progress={progress} isNext={isNext} />
                 </span>
               </Link>
             </li>

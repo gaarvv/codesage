@@ -4,6 +4,7 @@
 import { ENGINES, LIVERIES } from '../content/depot.js'
 import { levelById } from '../content/lines.js'
 import { COINS, rankFor, xpGain } from './rules.js'
+import { PASS } from './scores.js'
 
 /** Compares by content. The database doesn't keep the order of an object's keys. */
 export function same(a, b) {
@@ -29,13 +30,26 @@ function joinDay(a, b) {
   return Object.fromEntries(Object.keys(a).map(k => [k, Array.isArray(a[k]) ? [...new Set([...a[k], ...b[k]])] : typeof a[k] === 'number' ? Math.max(a[k], b[k]) : a[k]]))
 }
 
+const joinTests = (a, b) => ({ best: max(a.best, b.best), tries: max(a.tries, b.tries), seen: [...new Set([...a.seen, ...b.seen])], on: later(a.on, b.on) })
+const NONE = { files: {}, repo: null, at: 0, shown: [] }
+/** File by file, so working on two builds on two devices loses neither. */
+function joinProjects(base, mine, theirs) {
+  const lines = [...new Set([...Object.keys(theirs), ...Object.keys(mine)])]
+  return Object.fromEntries(lines.map(l => {
+    const [b, m, t] = [base, mine, theirs].map(s => ({ ...NONE, ...s[l] }))
+    return [l, { files: settleEach(b.files, m.files, t.files, a => a), repo: settle(b.repo, m.repo, t.repo, (x, y) => x ?? y), at: settle(b.at, m.at, t.at, max), shown: settleList(b.shown, m.shown, t.shown) }]
+  }))
+}
+
 // XP and coins can't simply be added up: a stop finished on both devices would
-// pay twice. So take away what the stops, ranks and shopping explain, add up
+// pay twice. So take away what the stops, builds, tests, ranks and shopping explain, add up
 // the rest (games, jobs, bonuses), and work out the explained part again.
 const sum = (list, worth) => list.reduce((n, x) => n + worth(x), 0)
 const stops = s => Object.entries(s.done).map(([id, { stars }]) => ({ level: levelById(id), stars })).filter(x => x.level)
-const explainedXp = s => sum(stops(s), x => xpGain(x.level, x.stars))
+const bests = s => [...Object.values(s.tests), ...Object.values(s.builds)].map(x => x.best)
+const explainedXp = s => sum(stops(s), x => xpGain(x.level, x.stars)) + sum(bests(s), b => b)
 const explainedCoins = s => sum(stops(s), x => x.stars * COINS.star + (x.level.boss ? COINS.terminus : 0))
+  + Object.keys(s.builds).length * COINS.build + Object.values(s.tests).filter(t => t.best >= PASS).length * COINS.test
   + rankFor(s.xp).index * COINS.promotion
   - sum([...ENGINES, ...LIVERIES].filter(i => s.owned.includes(i.id)), i => i.price ?? 0)
 
@@ -44,6 +58,9 @@ export function merge(base, mine, theirs) {
   const next = {
     ...mine,
     done: settleEach(base.done, mine.done, theirs.done, (a, b) => (a.stars >= b.stars ? a : b)),
+    tests: settleEach(base.tests, mine.tests, theirs.tests, joinTests),
+    builds: settleEach(base.builds, mine.builds, theirs.builds, (a, b) => (a.best >= b.best ? a : b)),
+    projects: joinProjects(base.projects, mine.projects, theirs.projects),
     days: settleList(base.days, mine.days, theirs.days).sort(),
     covered: settleList(base.covered, mine.covered, theirs.covered).sort(),
     best: settleEach(base.best, mine.best, theirs.best, max),

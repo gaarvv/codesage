@@ -83,7 +83,20 @@ function Cells({ visual, step }) {
   )
 }
 
-const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells }
+function Boxes({ visual, step }) {
+  const { boxes, fresh } = visual.frames[step]
+  // Room for the fullest step, so the page doesn't jump. A box is about 72 pixels tall.
+  const most = Math.max(...visual.frames.map(f => Object.entries(f.boxes).reduce((n, [k, v]) => n + Math.max(k.length, String(v).length, 7) + 4, 0)))
+  return (
+    <div className="v-boxes" style={{ '--tall': `${Math.max(1, Math.ceil(most / 56)) * 78}px` }}>
+      {Object.entries(boxes).map(([name, value]) => (
+        <div key={name} className={`v-box${fresh.includes(name) ? ' is-fresh' : ''}${name === 'answer' ? ' is-answer' : ''}`}><span>{name}</span><b key={String(value)}>{String(value)}</b></div>
+      ))}
+    </div>
+  )
+}
+
+const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes }
 
 /** Plays a level's example one step at a time, at the learner's own pace. */
 export default function Visual({ visual, code, kind, onDone }) {

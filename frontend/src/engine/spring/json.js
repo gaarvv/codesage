@@ -30,6 +30,7 @@ export function toJson(rt, v, depth = 0) {
   if (v instanceof JEntry) return { [rt.str(v.key)]: next(v.value) }
   if (v instanceof Native && v.json) return v.json()
   if (v instanceof Native && 'value' in v) return v.value
+  if (v instanceof Native && v.text !== undefined) return v.text
   if (v instanceof JObj) {
     if (v.cls.kind === 'enum') return v.name
     const parts = properties(rt, v)
@@ -64,6 +65,7 @@ export function fromJson(rt, json, type) {
     if (Array.isArray(json)) return t === 'Map' ? bad() : new JList(json.map(x => fromJson(rt, x, { name: 'Object', args: [] })))
     return rt.library.makeMap(Object.entries(json).map(([k, v]) => [k, fromJson(rt, v, type.args[1] ?? { name: 'Object', args: [] })]))
   }
+  if (rt.time[t] && !rt.classes.has(t)) { if (typeof json !== 'string') return bad(); try { return rt.time[t](json) } catch { return bad() } }
   const cls = rt.classes.get(t)
   if (!cls || cls.native) return bad()
   if (cls.kind === 'enum') { rt.ready(cls); return typeof json === 'string' && cls.constants.some(c => c.name === json) ? cls.statics[json] : bad() }

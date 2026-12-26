@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { layRows } from '../src/components/rows.js'
-import { ALL_LEVELS } from '../src/content/lines.js'
+import { LINES } from '../src/content/lines.js'
+import { loadCourse } from '../src/content/load.js'
 import { seedCollections, TABLES } from '../src/content/railway.js'
 import { VISUALS } from '../src/content/visuals.js'
 import * as sql from '../src/engine/sqlEngine.js'
 import * as mongo from '../src/engine/mongoEngine.js'
+
+// Stops whose picture lives in visuals.js. Newer lessons carry their own, which levels.test.js checks.
+const ALL_LEVELS = (await Promise.all(LINES.map(l => loadCourse(l.id)))).flatMap(c => [...c.values()]).filter(l => VISUALS[l.id])
 
 const plain = v => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x)))
 /** What the last picture shows, in the shape a query result has. */

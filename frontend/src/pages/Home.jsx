@@ -5,20 +5,22 @@ import Owl from '../components/Owl.jsx'
 import { Crossing } from '../components/Rails.jsx'
 import Scene from '../components/Scene.jsx'
 import { GAMES } from '../content/games.js'
-import { ALL_LEVELS, levelById, LINES, suggestStop } from '../content/lines.js'
+import { ALL_LEVELS, ALL_MODULES, lineOf, LINES } from '../content/lines.js'
 import { REGIONS } from '../content/regions.js'
 import { VISUALS } from '../content/visuals.js'
+import { suggest } from '../game/scores.js'
 import { useProgress } from '../game/store.js'
 
 // This brings the code colouring with it, so the page is drawn first.
 const Visual = lazy(() => import('../components/Visual.jsx'))
 
-const SAMPLE = levelById('sql-2')
+const SAMPLE = 'SELECT name, platforms\nFROM stations\nWHERE platforms > 4;' // the example of the stop sql-2
+const SHOWN = lineOf('spring')
 
 export default function Home() {
-  const { done } = useProgress()
-  const next = suggestStop(done)
-  const returning = Object.keys(done).length > 0
+  const progress = useProgress()
+  const next = suggest(progress)
+  const returning = Object.keys(progress.done).length > 0
   const country = next?.line ?? 'spring'
   return (
     <div className="home">
@@ -26,10 +28,10 @@ export default function Home() {
         <Crossing line={country} className="hero-scene">
           <div className="hero-copy">
             <h1>Learn backend by running a railway</h1>
-            <p>SQL, Postgres, MongoDB, Node.js and Spring Boot, in short stops that each teach one idea. You write real code, and it runs right here.</p>
+            <p>SQL, Postgres, MongoDB, Node.js and Spring Boot, from the first line to a finished project. Learn one small idea at a time, build something with it, and take a test after every module.</p>
             <div className="actions">
               {next
-                ? <Link className="btn btn-main btn-big" to={`/play/${next.id}`}>{returning ? `Continue to ${next.name}` : 'Start the first stop'}</Link>
+                ? <Link className="btn btn-main btn-big" to={next.to}>{returning ? `Continue to ${next.name}` : 'Start the first stop'}</Link>
                 : <Link className="btn btn-main btn-big" to="/arcade">Play the arcade</Link>}
               <Link className="btn btn-quiet btn-big" to="/map">Open the map</Link>
             </div>
@@ -39,15 +41,15 @@ export default function Home() {
 
       <section className="home-lines" aria-labelledby="lines">
         <div className="section-head">
-          <h2 id="lines">Five lines, {ALL_LEVELS.length} stops</h2>
-          <p>Each line crosses its own country and ends at a terminus: one realistic job that uses everything before it. New to all this? Begin on the coast.</p>
+          <h2 id="lines">Five courses, {ALL_LEVELS.length} stops</h2>
+          <p>Each course crosses its own country, module by module. New to all this? Begin on the coast with SQL.</p>
         </div>
         <ul className="posters">
           {LINES.map(l => (
             <li key={l.id} data-line={l.id}>
               <Link to={`/map/${l.id}`}>
                 <Scene line={l.id} view="450 60 300 360" />
-                <span className="poster-text" style={{ background: REGIONS[l.id].ground }}><b>{l.name}</b><span>{REGIONS[l.id].name}</span></span>
+                <span className="poster-text" style={{ background: REGIONS[l.id].ground }}><b>{l.name}</b><span>{l.modules.length} modules, {l.levels.length} stops</span></span>
               </Link>
             </li>
           ))}
@@ -65,7 +67,19 @@ export default function Home() {
           </ol>
           <Owl size={120} mood="happy" />
         </div>
-        <Suspense fallback={<div className="visual visual-wait" />}><Visual visual={VISUALS[SAMPLE.id]} code={SAMPLE.example} kind="sql" /></Suspense>
+        <Suspense fallback={<div className="visual visual-wait" />}><Visual visual={VISUALS['sql-2']} code={SAMPLE} kind="sql" /></Suspense>
+      </section>
+
+      <section className="home-build" aria-labelledby="build" data-line="spring">
+        <div className="section-head">
+          <h2 id="build">Every module ends with something you built</h2>
+          <p>Your project starts as one small file and grows with each build. This is the one you make in Spring Boot. Download it whenever you like, or put it on GitHub.</p>
+        </div>
+        <ol className="growth">{SHOWN.modules.map(m => <li key={m.id}><b>{m.build.name}</b><span>{m.build.about}</span></li>)}</ol>
+        <div className="growth-end">
+          <p>Each build is judged on whether it works, how it handles bad input and how well it’s organised. Then a test of five questions and two pieces of code decides if the next module opens. All {ALL_MODULES.length} modules work this way.</p>
+          <Link className="btn btn-line btn-big" to="/map/spring">See the Spring Boot course</Link>
+        </div>
       </section>
 
       <section className="home-board" aria-labelledby="board">

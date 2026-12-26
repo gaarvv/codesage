@@ -15,7 +15,21 @@ const pick = (v, keys, clean) => Object.fromEntries(keys.map(k => [k, clean(isOb
 
 const GAMES = ['rush', 'loop', 'yard', 'switch']
 const TALLIES = ['stops', 'clean', 'service', ...GAMES, 'sandbox']
+const LINES = ['sql', 'postgres', 'mongo', 'node', 'spring']
 const MAX_DRAFT = 10_000
+const MAX_FILE = 20_000
+const FILE = /^[\w-]+(\/[\w-]+)*(\.[\w-]+)+$/
+const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/
+
+const score = v => Math.min(100, count(v))
+// Postgres can't store the character U+0000 in JSON.
+const code = (v, most) => v.replaceAll('\u0000', '').slice(0, most)
+const project = p => ({
+  files: Object.fromEntries(entries(p.files).filter(([file, text]) => file.length <= 80 && FILE.test(file) && typeof text === 'string').slice(0, 40).map(([file, text]) => [file, code(text, MAX_FILE)])),
+  repo: typeof p.repo === 'string' && REPO.test(p.repo) ? p.repo : null,
+  at: Math.min(20, count(p.at)),
+  shown: names(p.shown),
+})
 
 export function cleanProgress(p) {
   if (!isObject(p)) return null
@@ -27,8 +41,10 @@ export function cleanProgress(p) {
     covered: days(p.covered),
     best: pick(p.best, GAMES, count),
     daily: day(p.daily),
-    // Postgres can't store the character U+0000 in JSON.
-    drafts: Object.fromEntries(entries(p.drafts).filter(([id, code]) => name(id) && typeof code === 'string').slice(0, 200).map(([id, code]) => [id, code.replaceAll('\u0000', '').slice(0, MAX_DRAFT)])),
+    tests: Object.fromEntries(entries(p.tests).filter(([id, t]) => name(id) && isObject(t)).slice(0, 100).map(([id, t]) => [id, { best: score(t.best), tries: count(t.tries), seen: names(t.seen), on: day(t.on) }])),
+    builds: Object.fromEntries(entries(p.builds).filter(([id, b]) => name(id) && isObject(b)).slice(0, 100).map(([id, b]) => [id, { best: score(b.best), on: day(b.on) }])),
+    projects: Object.fromEntries(entries(p.projects).filter(([line, v]) => LINES.includes(line) && isObject(v)).map(([line, v]) => [line, project(v)])),
+    drafts: Object.fromEntries(entries(p.drafts).filter(([id, text]) => name(id) && typeof text === 'string').slice(0, 300).map(([id, text]) => [id, code(text, MAX_DRAFT)])),
     stamps: names(p.stamps),
     train: { engine: name(p.train?.engine, 'puffer'), livery: name(p.train?.livery, 'moss') },
     owned: names(p.owned),
