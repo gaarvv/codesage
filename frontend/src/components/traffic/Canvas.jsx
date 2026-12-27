@@ -84,6 +84,8 @@ export default function Canvas({ drawing, scene, minutes, at = 40, picked, targe
   const now = minutes?.[at]
   const room = size ? Math.min(size.w / plan.width, fit && !upright && size.h > 0 ? size.h / plan.height : Infinity, 1.12) : 1
   const scale = Math.max(SMALLEST, room)
+  // Whoever uses the keyboard scrolls by standing on it. If parts can be picked, those are the places to stand on.
+  const scrolls = !onPick && (!size || plan.width * scale > size.w + 1 || plan.height * scale > size.h + 1)
   const tracks = useMemo(() => drawing.tracks.map(([a, b], i) => {
     const lanes = lanesOf(drawing, scene, [a, b])
     return lanes.map((lane, n) => ({ key: `${a} ${b} ${lane}`, i, a, b, lane, path: pathOf(plan, a, b, n, lanes.length) }))
@@ -95,7 +97,7 @@ export default function Canvas({ drawing, scene, minutes, at = 40, picked, targe
   const loud = full.find(p => p.kind === longest.kind)
   const dead = id => now?.parts[id].broken
   return (
-    <div className="sys-frame" ref={frame} role="group" aria-label={label} data-upright={upright || undefined} data-loose={!fit || undefined}>
+    <div className="sys-frame" ref={frame} role="group" aria-label={label} tabIndex={scrolls ? 0 : undefined} data-upright={upright || undefined} data-loose={!fit || undefined}>
       <div className="sys-fit" style={{ width: plan.width * scale, height: plan.height * scale }}>
         <div className="sys-world" key={String(upright)} style={{ width: plan.width, height: plan.height, transform: `scale(${scale})` }}>
           <svg width={plan.width} height={plan.height} aria-hidden="true">

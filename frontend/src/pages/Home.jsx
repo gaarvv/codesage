@@ -90,6 +90,7 @@ export default function Home() {
           <h2 id="design">Will your design survive?</h2>
           <p>In System design, you decide which classes a program needs. Your code draws itself while you type, and it runs a real web page right beside it.</p>
           <p>Once everything works, we add a class that your code has never seen. A good design doesn’t mind.</p>
+          <p>Later you draw whole systems, with servers, caches and queues. Then thousands of people come at once, and you see where it jams.</p>
           <Link className="btn btn-line btn-big" to="/map/design">See the System design course</Link>
         </div>
         <Suspense fallback={<div className="demo" />}><RuleDemo /></Suspense>
