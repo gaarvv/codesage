@@ -75,6 +75,7 @@ function readJs(code) {
     const methods = []
     const made = new Map() // variables that hold a new object: name → class
     const told = new Map() // from comments: @param {Prices} prices
+    const typed = new Map() // from comments above a field: @type {Prices}
     let frozen = false
     const field = (id, value) => {
       if (!fields.has(id)) fields.set(id, { hidden: /^[#_]/.test(id), values: [], adds: [] })
@@ -92,7 +93,11 @@ function readJs(code) {
       if (member.name === 'PropertyDeclaration') {
         const value = member.getChild('Equals')?.nextSibling
         if (/^(ArrowFunction|FunctionExpression)$/.test(value?.name)) methods.push({ name: say(id), of: value })
-        else if (!isStatic) field(say(id), value)
+        else if (!isStatic) {
+          field(say(id), value)
+          const type = member.prevSibling?.name === 'BlockComment' && /@type\s*\{([^}]+)\}/.exec(say(member.prevSibling))?.[1]
+          if (type) typed.set(say(id), type)
+        }
       } else if (member.name === 'MethodDeclaration' && say(id) !== 'constructor') {
         if (member.getChild('get')) field(say(id))
         else if (!member.getChild('set')) methods.push({ name: say(id), of: member })
@@ -118,12 +123,15 @@ function readJs(code) {
       }
     })
 
+    /** The classes in a type from a comment, such as Listener[] or Map<string, Delay>. */
+    const named = (type, known) => [...known].filter(k => new RegExp(`\\b${k}\\b`).test(type)).map(k => [k, /\[\]|<|\*/.test(type)])
     /** What a value is made of: [class, many], or undefined. */
     function classOf(value, known) {
       if (value.name === 'VariableName') {
         const id = say(value)
         if (made.has(id)) return known.has(made.get(id)) ? [made.get(id), false] : undefined
-        if (told.has(id)) { const type = [...known].find(k => new RegExp(`\\b${k}\\b`).test(told.get(id))); if (type) return [type, /\[\]|<|\*/.test(told.get(id))] }
+        const type = told.has(id) && named(told.get(id), known)[0]
+        if (type) return type
         return meant(id, known)
       }
       if (value.name === 'MemberExpression') return meant(say(value.lastChild), known)
@@ -142,6 +150,8 @@ function readJs(code) {
       methods: methods.map(m => ({ name: plain(m.name), params: (m.of.getChild('ParamList') ? children(m.of.getChild('ParamList')) : []).filter(p => p.name === 'VariableDefinition').map(say), hidden: /^[#_]/.test(m.name), open: false })),
       parents: parent ? [parent] : [],
       holds: known => [...fields].flatMap(([id, { values, adds }]) => {
+        const typedAs = typed.has(id) ? named(typed.get(id), known) : []
+        if (typedAs.length) return typedAs
         const added = adds.map(a => classOf(a, known)).filter(Boolean).map(([c]) => [c, true])
         if (added.length) return added
         const given = values.filter(v => !EMPTY.test(say(v)) && !SIMPLE.has(v.name))

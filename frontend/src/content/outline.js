@@ -175,11 +175,15 @@ export const OUTLINE = [
         project: { name: 'Split the bill', repo: 'split-the-bill', about: 'Friends on a trip write down who paid for what, split it in different ways, and settle up with as few payments as possible.' },
         stops: [['design-strategy', 'Swap the rule, not the code', 'Another discount, another if', 45], ['design-interfaces', 'Small, honest interfaces', 'The ticket you can’t refund', 45], ['design-injection', 'Ask for what you need', 'The sign that broke at midnight', 45], ['design-factory', 'One place that chooses', 'What would you like to eat?', 50], ['design-cents', 'Money that adds up', 'The cent nobody wanted', 50]],
       },
+      {
+        name: 'Patterns', about: 'Six ways out of a mess that others have found before you.', build: ['Delay alerts', 'E-mails and text messages about late trains, but never at night.'],
+        project: { name: 'Delay alerts', repo: 'delay-alerts', about: 'Passengers sign up for their train, and hear about delays by e-mail or text message, except during their quiet hours.' },
+        stops: [['design-observer', 'Tell everyone who asked', 'Train 12 is late', 45], ['design-decorator', 'Wrap it', 'Try that again', 50], ['design-adapter', 'A plug that fits', 'Their code, your words', 45], ['design-state', 'What may happen next', 'The life of a ticket', 50], ['design-undo', 'Do it, and undo it', 'Who deleted platform 4?', 55], ['design-simple', 'When to leave it out', 'Eleven classes for one sum', 45]],
+      },
     ],
     soon: [
       {
         name: 'Code design', modules: [
-          ['Patterns', 'Six ways out of a mess that others have found before you.', 'Delay alerts by e-mail and text message'],
           ['Many people at once', 'Two people click at the same moment, and nobody loses.', 'A cinema that never sells a seat twice'],
         ],
       },
