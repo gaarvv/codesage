@@ -162,9 +162,8 @@ export async function grade({ level, code, files, beat = () => {} }) {
   const checks = level.checks ?? level.tests
   let said = null
   let slow = 0
-  const tests = await inOrder(checks.filter(c => !c.look), async test => {
+  const tests = await inOrder(checks, async test => {
     const { name, group } = test
-    beat()
     if (slow >= 4) return { name, group, ok: false, message: 'Not checked yet, as too many checks before this one got no answer.' }
     if (test.suite) {
       try { await withLimit(() => runSuite(test, level, project, start), 9000); return { name, group, ok: true } } catch (e) { return { name, group, ok: false, message: e.message } }
@@ -186,7 +185,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
       const misfit = group === 'rule' && (e instanceof NodeProblem || e instanceof Problem || e instanceof TypeError || e instanceof ReferenceError)
       return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace }
     } finally { program.stop() }
-  })
+  }, beat)
   tests.push(...look(checks, Object.entries(project.mine).map(([name, text]) => ({ name, code: text })), undefined, level.given))
   const failed = tests.filter(t => !t.ok)
   const rule = checkRules(Object.values(project.mine).join('\n'), level.rules)

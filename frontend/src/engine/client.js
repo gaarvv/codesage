@@ -22,7 +22,7 @@ function connect(kind) {
   worker.onmessage = ({ data }) => {
     const job = waiting.get(data.id)
     if (!job) return
-    if (data.beat) return job.wait() // Still busy, but getting somewhere.
+    if (data.beat) return job.wait(data.beat) // Still busy, but getting somewhere.
     waiting.delete(data.id)
     clearTimeout(job.timer)
     if ('failure' in data) job.reject(new Error(data.failure))
@@ -44,7 +44,14 @@ function send(kind, message, limit, reason) {
   const entry = connect(kind)
   return new Promise((resolve, reject) => {
     const id = nextId++
-    const job = { resolve, reject, wait() { clearTimeout(job.timer); job.timer = setTimeout(() => stop(kind, reason), limit) } }
+    const job = {
+      resolve, reject,
+      /** `halfway` is what we'd have to show if nothing more came. */
+      wait(halfway) {
+        clearTimeout(job.timer)
+        job.timer = setTimeout(() => { if (halfway) { entry.waiting.delete(id); resolve(halfway) } stop(kind, reason) }, limit)
+      },
+    }
     job.wait()
     entry.waiting.set(id, job)
     entry.worker.postMessage({ ...message, id })

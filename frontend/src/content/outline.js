@@ -170,11 +170,15 @@ export const OUTLINE = [
         project: { name: 'Station car park', repo: 'station-car-park', about: 'A car park with a page for the barrier: drivers take a ticket, and pay for the hours they stayed.' },
         stops: [['design-words', 'From words to classes', 'The left luggage office', 35], ['design-private', 'Keep it private', 'The card that went below zero', 40], ['design-parts', 'Has a, or is a', 'A train is not an engine', 40], ['design-one-job', 'One reason to change', 'The machine that did it all', 45], ['design-values', 'Values that never change', 'Ten cents too many', 45]],
       },
+      {
+        name: 'Change without breaking', about: 'Add new rules without touching the code that works.', build: ['Split the bill', 'Friends on a trip, three ways to divide a bill, and who pays whom.'],
+        project: { name: 'Split the bill', repo: 'split-the-bill', about: 'Friends on a trip write down who paid for what, split it in different ways, and settle up with as few payments as possible.' },
+        stops: [['design-strategy', 'Swap the rule, not the code', 'Another discount, another if', 45], ['design-interfaces', 'Small, honest interfaces', 'The ticket you can’t refund', 45], ['design-injection', 'Ask for what you need', 'The sign that broke at midnight', 45], ['design-factory', 'One place that chooses', 'What would you like to eat?', 50], ['design-cents', 'Money that adds up', 'The cent nobody wanted', 50]],
+      },
     ],
     soon: [
       {
         name: 'Code design', modules: [
-          ['Change without breaking', 'Add new rules without touching the code that works.', 'A bill splitter for a group trip'],
           ['Patterns', 'Six ways out of a mess that others have found before you.', 'Delay alerts by e-mail and text message'],
           ['Many people at once', 'Two people click at the same moment, and nobody loses.', 'A cinema that never sells a seat twice'],
         ],

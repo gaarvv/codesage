@@ -15,7 +15,7 @@ export function listen(engine, items, more) {
   }
   self.onmessage = async ({ data: { id, action, levelId, ...input } }) => {
     try {
-      const result = await (engine[action] ?? nothing)({ ...input, level: await find(levelId), beat: () => self.postMessage({ id, beat: true }) })
+      const result = await (engine[action] ?? nothing)({ ...input, level: await find(levelId), beat: halfway => self.postMessage({ id, beat: halfway }) })
       self.postMessage({ id, result })
     } catch (e) {
       self.postMessage({ id, failure: e?.message ?? String(e) })

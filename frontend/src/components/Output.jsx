@@ -77,7 +77,7 @@ export const Checks = ({ tests }) => (
     {tests.map(t => (
       <li key={t.name} className={t.waiting ? 'is-waiting' : t.ok ? 'is-ok' : 'is-bad'}>
         {t.waiting ? <Pause /> : t.ok ? <Check /> : <Cross />}
-        <div><b>{t.name}</b>{t.message && <p>{t.group === 'tidy' ? <Rich>{t.message}</Rich> : t.message}</p>}{!t.ok && t.trace?.length > 0 && <Trace trace={t.trace} />}{t.tables && <details><summary>Compare the results</summary><Tables tables={t.tables} /></details>}</div>
+        <div><b><Rich>{t.name}</Rich></b>{t.message && <p>{t.tip || t.group === 'tidy' ? <Rich>{t.message}</Rich> : t.message}</p>}{!t.ok && t.trace?.length > 0 && <Trace trace={t.trace} />}{t.tables && <details><summary>Compare the results</summary><Tables tables={t.tables} /></details>}</div>
         <span className="sr-only">{t.waiting ? 'not checked yet' : t.ok ? 'passed' : 'failed'}</span>
       </li>
     ))}

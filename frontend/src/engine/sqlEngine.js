@@ -2,7 +2,7 @@
 import { PGlite } from '@electric-sql/pglite'
 import { seedSql } from '../content/railway.js'
 import { checkRules, compareTables, normalise } from './compare.js'
-import { bare, look } from './sources.js'
+import { bare, halfway, look } from './sources.js'
 
 let ready
 const open = () => (ready ??= PGlite.create())
@@ -149,8 +149,10 @@ async function judge(level, code, files, beat) {
   }
 
   const tests = []
-  for (const test of (level.checks ?? level.tests).filter(c => !c.look)) {
+  const checks = level.checks ?? level.tests
+  for (const test of checks.filter(c => !c.look)) {
     const { name, group } = test
+    beat(halfway(checks, tests, test))
     const tables = []
     const t = {
       assert, files: mine, code,
@@ -186,7 +188,6 @@ async function judge(level, code, files, beat) {
     } catch (e) {
       tests.push({ name, group, ok: false, message: `${e.message}${e.hint && !(e instanceof FileProblem) ? ` (${e.hint})` : ''}`, ...(tables.length && { tables }) })
     }
-    beat()
   }
   await db.exec('rollback').catch(() => {})
   const written = files ? Object.entries(mine) : [['code', code]]

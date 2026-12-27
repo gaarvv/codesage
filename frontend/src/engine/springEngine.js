@@ -105,8 +105,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
   }
   const checks = level.checks ?? level.tests
   let said = null // what the first failing check printed, or else the first one
-  const tests = await inOrder(checks.filter(c => !c.look), async test => {
-    beat()
+  const tests = await inOrder(checks, async test => {
     const { name, group } = test
     const more = extras(level, test)
     const all = more.length ? sourcesOf(level, code, files, more) : sources
@@ -133,7 +132,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
       const misfit = group === 'rule' && (e instanceof JavaError || e instanceof Problem)
       return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace }
     }
-  })
+  }, beat)
   tests.push(...look(checks, sources.list.filter(f => f.mine), undefined, level.given))
   const failed = tests.filter(t => !t.ok)
   const rule = checkRules(sources.list.filter(f => f.mine).map(f => f.code).join('\n'), level.rules)

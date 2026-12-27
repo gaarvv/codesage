@@ -28,21 +28,35 @@ export function look(checks, files, strip = bare, came = []) {
   const all = Object.values(own).join('\n')
   return checks.filter(c => c.look).map(c => {
     const ok = c.look instanceof RegExp ? c.look.test(all) : Boolean(c.look(all, own, raw, given))
-    return { name: c.name, group: c.group, ok, message: ok ? undefined : c.tip }
+    return { name: c.name, group: c.group, ok, message: ok ? undefined : c.tip, tip: true }
   })
 }
 
 /**
- * Runs a build's checks one by one. Those for the new rule come last, and only
- * if everything under “It works” passes: before that they would fail for the
- * same reasons again. `run` checks one, and gives back its result.
+ * What the page shows if the check that comes now never ends: the results so far, and
+ * the reason next to the check that hangs. The page can only stop the whole engine then.
  */
-export async function inOrder(checks, run) {
+export const halfway = (checks, done, now) => ({
+  ok: false, message: 'Your code ran for too long, so we stopped it.', logs: [],
+  tests: [
+    ...done, { name: now.name, group: now.group, ok: false, message: 'This never ended, so we stopped it. Look for a loop that can’t finish. If a check above it failed too, start there.' },
+    ...checks.filter(c => c !== now && !done.some(t => t.name === c.name)).map(c => ({ name: c.name, group: c.group, ok: false, waiting: true, message: 'Not checked yet.' })),
+  ],
+})
+
+/**
+ * Runs a build's checks one by one, but not those that only look at the code. Those for the new rule come last, and only
+ * if everything under “It works” passes: before that they would fail for the
+ * same reasons again. `run` checks one, and gives back its result. `beat` hears about each one before it starts.
+ */
+export async function inOrder(all, run, beat) {
   const out = []
+  const checks = all.filter(c => !c.look)
   const isLate = c => c.group === 'rule'
-  for (const c of checks.filter(c => !isLate(c))) out.push(await run(c))
+  const one = c => { beat(halfway(all, out, c)); return run(c) }
+  for (const c of checks.filter(c => !isLate(c))) out.push(await one(c))
   const ready = out.every(t => t.ok || t.group !== 'works')
-  for (const c of checks.filter(isLate)) out.push(ready ? await run(c) : { name: c.name, group: c.group, ok: false, waiting: true, message: 'Comes when everything under “It works” passes.' })
+  for (const c of checks.filter(isLate)) out.push(ready ? await one(c) : { name: c.name, group: c.group, ok: false, waiting: true, message: 'Comes when everything under “It works” passes.' })
   return out
 }
 /** Our own files for one check: helpers for all checks of an item, or for this one, and the class that the new rule brings. */

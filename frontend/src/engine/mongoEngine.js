@@ -9,7 +9,7 @@ import { createStore } from './mongo/store.js'
 import { ObjectId, shown } from './mongo/values.js'
 import { startProgram, syntaxError } from './node/program.js'
 import { assert, complaint, explain as explainFile, projectOf, wait, withLimit } from './node/project.js'
-import { look } from './sources.js'
+import { halfway, look } from './sources.js'
 
 /** The collections of a level: those of the railway, and its own. */
 export const dataOf = (level, change) => {
@@ -156,7 +156,7 @@ async function judgeFiles(level, project, beat) {
   let said = null
   for (const test of checks.filter(c => !c.look)) {
     const { name, group } = test
-    beat()
+    beat(halfway(checks, tests, test))
     const opened = open(test)
     try {
       await withLimit(async () => test.run(helpers(opened)), 4000)

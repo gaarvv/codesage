@@ -4,6 +4,7 @@ import { inLanguage } from '../src/content/language.js'
 import { loadCourse } from '../src/content/load.js'
 import * as node from '../src/engine/nodeEngine.js'
 import * as spring from '../src/engine/springEngine.js'
+import { inOrder } from '../src/engine/sources.js'
 import { framed } from '../src/engine/window.js'
 
 const course = await loadCourse('design')
@@ -99,6 +100,24 @@ describe('the page side', () => {
     expect(await Promise.all([app.ask({ url: '/' }), app.ask({ url: '/' })])).toEqual([{ status: 200, text: '2' }, { status: 200, text: '2' }])
     expect(made[1].seen.filter(a => a === 'open')).toHaveLength(1)
     expect(lost).toBe(1)
+  })
+  it('keeps the results so far when a check never ends, and says which one it was', async () => {
+    vi.useFakeTimers()
+    const checks = ['The sum is right', 'Everybody is even', 'It says no'].map(name => ({ name, group: 'works' }))
+    const { grade, made } = await withWorker((m, number, worker) => {
+      if (m.action !== 'grade') return true
+      const beat = halfway => worker.onmessage({ data: { id: m.id, beat: halfway } })
+      inOrder(checks, async c => (c === checks[1] ? new Promise(() => {}) : { name: c.name, group: c.group, ok: false, message: 'Not 5.' }), beat)
+      return undefined
+    })
+    const result = grade('node', 'design-m2-build', {})
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect((await result).tests).toMatchObject([
+      { name: 'The sum is right', ok: false, message: 'Not 5.' },
+      { name: 'Everybody is even', ok: false, message: expect.stringContaining('This never ended') },
+      { name: 'It says no', ok: false, waiting: true },
+    ])
+    expect(made[0].ended).toBe(true)
   })
   it('answers a page that numbers its requests itself', async () => {
     const { openWindow } = await withWorker(m => (m.action === 'ask' ? { status: 200, text: Object.keys(m).sort().join() } : m.action === 'open' ? { ok: true } : true))
