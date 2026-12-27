@@ -80,7 +80,7 @@ async function play(steps, make, tools) {
   return { out, heard: [...new Set(heard)] }
 }
 for (const { name, steps } of PROBES) {
-  await real.empty()
+  await real.fresh()
   let current
   const theirs = await play(steps, o => (current = createClient({ url: real.url, socket: { reconnectStrategy: 5 }, ...o })), real.tools(null, async () => { for (let i = 0; i < 400 && !current.isReady; i++) await new Promise(r => { setTimeout(r, 5) }) }))
   const server = createRedis()

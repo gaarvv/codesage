@@ -38,43 +38,61 @@ function driverFor(ask) {
     refused: e => e.refused ?? null,
     tell: e => e.message,
     collect(calls) { race = calls },
+    template: port => go({ do: 'redis', port }),
   }
 }
 
-/** Everything a check gets to work with. `home` is the package of the classes. */
-export function realJava(jvm, home, { rounds, patience, pages }) {
+/** Everything a check gets to work with. `home` is the package of the classes, and `redis` a real one if they want it. */
+export function realJava(jvm, home, { rounds, patience, pages, redis }) {
   const ask = async wish => JSON.parse(await jvm.start(JSON.stringify(wish)))
-  let request = null
-  const http = async (...args) => {
-    if (!request) {
-      const said = await jvm.start(home, NO_SECURITY, ...(pages ? [`--spring.web.resources.static-locations=file:${pages}/`] : []))
+  const settings = [NO_SECURITY, ...(pages ? [`--spring.web.resources.static-locations=file:${pages}/`] : []), ...(redis ? [`--spring.data.redis.port=${redis.port}`] : [])]
+  /** Starts the app when somebody asks it something. `delays` holds back the next requests by so many milliseconds. */
+  const app = delays => {
+    let running
+    const start = async () => {
+      const said = await jvm.start(home, ...settings)
       if (!said.startsWith('port')) throw new Error(said)
-      request = realRequest(said.slice(5), home)
+      return realRequest(said.slice(5), home)
     }
-    return request(...args)
+    return async (...args) => {
+      const later = delays.shift()
+      const request = await (running ??= start())
+      if (later) await new Promise(done => { setTimeout(done, later) })
+      return request(...args)
+    }
   }
   const fresh = async () => {
+    await redis?.fresh()
     await ask({ do: 'begin', home })
     const driver = driverFor(ask)
-    return { driver, t: { ...tools(driver), assert, http, request: http, together } }
+    const delays = []
+    const http = app(delays)
+    const own = redis?.tools(() => driver.template(redis.port))
+    return { driver, delays, t: { ...tools(driver), assert, http, request: http, together, redis: own } }
   }
 
-  /** Two real threads, again and again. Each round has its own objects. */
+  /** Two real threads, again and again. Each round has its own objects. In a build, it's two requests, and each round has its own app. */
   async function together({ start, callers, judge }) {
     const until = performance.now() + patience
     for (let round = 1; round <= rounds && performance.now() < until; round++) {
-      const { driver, t } = await fresh()
+      const { driver, t, delays } = await fresh()
       const thing = await start(t)
+      const by = Math.random() < 0.3 ? 0 : Math.random() * 20
+      delays.push(...(Math.random() < 0.5 ? [0, by] : [by, 0]))
       const calls = []
       driver.collect(calls)
       const going = callers.map(([, call]) => (async () => call(thing))())
       driver.collect(null)
-      if (calls.length !== 2) throw new Error('Each caller has to make one call, and at once')
-      const { results, stuck, problem } = await ask({ do: 'race', calls: calls.map(c => c.wish) })
-      if (stuck || problem) throw new Error(`${stuck ?? problem} (round ${round})`)
-      calls.forEach((c, i) => c.settle(results[i]))
+      const byRequests = !delays.length
+      delays.length = 0
+      if (!byRequests) {
+        if (calls.length !== 2) throw new Error('Each caller has to make one call, and at once')
+        const { results, stuck, problem } = await ask({ do: 'race', calls: calls.map(c => c.wish) })
+        if (stuck || problem) throw new Error(`${stuck ?? problem} (round ${round})`)
+        calls.forEach((c, i) => c.settle(results[i]))
+      }
       const got = await Promise.all(going.map((work, i) => outcome(work, callers[i][0], driver.refused, driver.tell)))
-      const complaint = await verdict({ results: got, thing, judge: (r, x) => judge(r, x, t), story: `Two real threads, round ${round}.` })
+      const complaint = await verdict({ results: got, thing, judge: (r, x) => judge(r, x, t), story: `Two real ${byRequests ? 'requests' : 'threads'}, round ${round}.` })
       if (complaint) throw new Error(complaint)
       together.rounds = round
     }

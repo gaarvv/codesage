@@ -18,8 +18,8 @@ const OWN = /^(hello|client|info|config|command|ping|select|auth|flushall)\b/
 const running = new Set()
 process.on('exit', () => running.forEach(s => s.kill('SIGKILL')))
 
-export async function startRedis() {
-  const port = await freePort()
+export async function startRedis(port) {
+  port ??= await freePort()
   let server = null
   const start = () => new Promise((done, fail) => {
     server = spawn('redis-server', ['--port', String(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no', '--loglevel', 'notice'])
@@ -34,10 +34,14 @@ export async function startRedis() {
   let own = 0 // looks of ours since the last count
   const quietly = work => { own++; return work() }
   const back = async client => { for (let i = 0; i < 400 && !client.isReady; i++) await wait(5) }
+  /** How many others are connected. After a restart, they look for it in their own time. */
+  const others = async () => { const all = await quietly(() => look.sendCommand(['CLIENT', 'LIST'])); return all.trim().split('\n').length - 1 }
+  let guests = 0
+  const settled = async () => { for (let i = 0; i < 1000 && await others() < guests; i++) await wait(5) }
   return {
     port, url, look, stop, start,
-    /** `client` makes what the learner's classes get. `settled` waits until they have noticed that Redis is back. */
-    tools: (client, settled = async () => {}) => ({
+    /** `client` makes what the learner's classes get. */
+    tools: client => ({
       client,
       async trips() {
         const text = await look.sendCommand(['INFO', 'commandstats'])
@@ -52,11 +56,17 @@ export async function startRedis() {
       set: (key, value, ...more) => quietly(() => look.sendCommand(['SET', key, value, ...more])),
       expire: (key, seconds) => quietly(() => look.expire(key, seconds)),
       empty: () => quietly(() => look.flushAll()),
-      restart: async () => { own = 0; await stop(); await start(); await back(look); await settled() },
-      stop: async () => { await stop(); await wait(30) },
+      restart: async () => { guests = await others(); own = 0; await stop(); await start(); await back(look); await settled() },
+      stop: async () => { guests = await others(); await stop(); await wait(30) },
       start: async () => { own = 0; await start(); await back(look); await settled() },
     }),
-    empty: () => look.flushAll(),
+    /** For the next check: running, with nothing in it, and nothing counted yet. */
+    fresh: async () => {
+      if (!server) { await start(); await back(look) }
+      await look.flushAll()
+      await look.sendCommand(['CONFIG', 'RESETSTAT'])
+      own = 0
+    },
     end: async () => { look.destroy(); await stop() },
   }
 }

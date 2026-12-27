@@ -66,6 +66,16 @@ describe('Java', () => {
   ])('is happy with %s', async (_, code) => {
     expect(await java(code, javaSeat)).toMatchObject({ ok: true })
   })
+  it('knows a Semaphore: one place is a lock, two aren’t, and whoever takes the last one shuts others out', async () => {
+    const code = (places, get, free = 'free.release();') => seats(`  void book(String seat, String name) {\n    ${get}\n    try {\n      if (sold.containsKey(seat)) throw new IllegalStateException("Taken");\n      sold.put(seat, name);\n    } finally {\n      ${free}\n    }\n  }`, `private final Semaphore free = new Semaphore(${places});\n  private final Map<String, String> sold = new HashMap<>();\n  `)
+    const waits = 'free.acquireUninterruptibly();'
+    expect(await java(code(1, waits), javaSeat)).toMatchObject({ ok: true })
+    expect(await java(code(1, 'while (!free.tryAcquire()) { }'), javaSeat)).toMatchObject({ ok: true })
+    expect((await java(code(2, waits), javaSeat)).message).toMatch(/^Ann and Ben both got seat A1/)
+    expect((await java(code(1, waits, ''), javaSeat)).message).toMatch(/^Ben’s call never ends \(line \d+\)/)
+    expect((await java(code(0, waits), javaSeat)).message).toMatch(/^Ben’s call never ends/)
+    expect((await java(code(0, waits), async t => { const all = await t.make('Seats'); await all.book('A1', 'Ann') })).message).toMatch(/No place is free here, and nobody is going to give one back/)
+  })
   it('is happy with a set that many can share', async () => {
     const code = set => `class Seats {\n  private final Set<String> sold = ${set};\n  void book(String seat, String name) { if (!sold.add(seat)) throw new IllegalStateException("Taken"); }\n}`
     const only = t => t.together({ start: t2 => t2.make('Seats'), callers: [['Ann', s => s.book('A1', 'Ann')], ['Ben', s => s.book('A1', 'Ben')]], judge: r => (r.filter(x => !x.error).length === 1 ? null : 'Not one of them.') })

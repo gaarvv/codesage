@@ -454,6 +454,17 @@ export function createLibrary(rt) {
     tryLock: l => { if (rt.turns && !rt.turns.tryEnter(l)) return false; l.holds++; return true },
     isLocked: l => l.holds > 0, isHeldByCurrentThread: l => l.holds > 0, getHoldCount: l => l.holds,
   }
+  const places = n => { if (n < 0) raise('IllegalArgumentException', null); return n }
+  const semaphore = {
+    acquire: (s, n = 1) => {
+      if (rt.turns ? !rt.turns.enter(s, places(n)) : s.permits < places(n)) throw new JavaError('No place is free here, and nobody is going to give one back. So this waits for ever', rt.line, 'Give it back with release() in a finally block, or ask with tryAcquire(), which doesn’t wait.')
+      s.permits -= n
+    },
+    acquireUninterruptibly: (s, n) => semaphore.acquire(s, n),
+    tryAcquire: (s, n = 1) => { if (rt.turns ? !rt.turns.tryEnter(s, places(n)) : s.permits < places(n)) return false; s.permits -= n; return true },
+    release: (s, n = 1) => { s.permits += places(n); rt.turns?.leave(s, n) },
+    availablePermits: s => s.permits, drainPermits: s => { const all = s.permits; s.permits = 0; rt.turns?.tryEnter(s, 0); return all },
+  }
 
   const builder = {
     append: (b, v) => { b.text += str(v); return b }, toString: b => b.text, length: b => b.text.length, isEmpty: b => b.text === '', reverse: b => { b.text = [...b.text].reverse().join(''); return b },
@@ -504,7 +515,7 @@ export function createLibrary(rt) {
     Statistics: { getSum: s => same(s.items, total(s.items)), getCount: s => s.items.length, getAverage: s => D(s.items.length ? total(s.items) / s.items.length : 0), getMax: s => (s.items.length ? best(s.items, compare, 1) : -2147483648), getMin: s => (s.items.length ? best(s.items, compare, -1) : 2147483647) },
     AtomicLong: counter, AtomicInteger: counter, AtomicBoolean: cell, AtomicReference: { ...cell, ...changing },
     LongAdder: { increment: a => { a.value++ }, decrement: a => { a.value-- }, add: (a, n) => { a.value += n }, sum: a => a.value, reset: a => { a.value = 0 }, intValue: a => a.value, longValue: a => a.value },
-    ReentrantLock: lock, ReadWriteLock: { readLock: l => l.read, writeLock: l => l.write },
+    ReentrantLock: lock, Semaphore: semaphore, ReadWriteLock: { readLock: l => l.read, writeLock: l => l.write },
     StringBuilder: builder, Random: random,
     PrintStream: { println: (o, v = '') => rt.log(o.level, v instanceof JArray && v.items[0] instanceof Chr ? v.items.map(str).join('') : str(v)), print: (o, v) => rt.log(o.level, str(v)), printf: (o, p, ...a) => rt.log(o.level, format(p, a).replace(/\n$/, '')) },
     Logger: Object.fromEntries([['info', 'log'], ['debug', 'log'], ['warn', 'warn'], ['error', 'error']].map(([name, level]) => [name, (_, message, ...a) => {
@@ -655,7 +666,7 @@ export function createLibrary(rt) {
     HashSet: setFrom('hash', 'HashSet'), LinkedHashSet: setFrom('linked', 'LinkedHashSet'), TreeSet: setFrom('sorted', 'TreeSet'),
     HashMap: mapFrom('hash', 'HashMap'), LinkedHashMap: mapFrom('linked', 'LinkedHashMap'), ConcurrentHashMap: mapFrom('hash', 'ConcurrentHashMap'), TreeMap: mapFrom('sorted', 'TreeMap'), EnumMap: mapFrom('sorted', 'EnumMap'),
     AtomicLong: (v = 0) => new Native('AtomicLong', { value: v }), AtomicInteger: (v = 0) => new Native('AtomicInteger', { value: v }), AtomicBoolean: (v = false) => new Native('AtomicBoolean', { value: v }), AtomicReference: (v = null) => new Native('AtomicReference', { value: v }), LongAdder: () => new Native('LongAdder', { value: 0 }),
-    ReentrantLock: () => new Native('ReentrantLock', { holds: 0 }), ReentrantReadWriteLock: () => { const pair = new Native('ReentrantReadWriteLock'); return Object.assign(pair, { read: new Native('ReentrantLock', { holds: 0, pair, reads: true }), write: new Native('ReentrantLock', { holds: 0, pair }) }) },
+    ReentrantLock: () => new Native('ReentrantLock', { holds: 0 }), Semaphore: n => new Native('Semaphore', { permits: num(n), most: num(n) }), ReentrantReadWriteLock: () => { const pair = new Native('ReentrantReadWriteLock'); return Object.assign(pair, { read: new Native('ReentrantLock', { holds: 0, pair, reads: true }), write: new Native('ReentrantLock', { holds: 0, pair }) }) },
     StringBuilder: (v = '') => new Native('StringBuilder', { text: typeof v === 'number' ? '' : str(v) }), String: (v = '') => (v instanceof JArray ? v.items.map(str).join('') : str(v)), Object: () => new JObj({ name: 'Object', kind: 'class', supers: [], methods: [], fields: [], annotations: [], mods: new Set(), nested: [] }),
     Random: seed => new Native('Random', { seed: (BigInt(seed ?? Math.floor(Math.random() * 2 ** 48)) ^ 0x5DEECE66Dn) & MASK }), SimpleEntry: (k, v) => new JEntry(k, v),
   }
@@ -696,7 +707,7 @@ export const TABLES = {
   String: 'String', List: 'List', ArrayList: 'List', CopyOnWriteArrayList: 'List', LinkedList: 'LinkedList', Stack: 'Stack', Queue: 'Queue', PriorityQueue: 'PriorityQueue', Deque: 'Deque', ArrayDeque: 'Deque', Collection: 'Collection',
   Set: 'Set', HashSet: 'Set', LinkedHashSet: 'LinkedSet', EnumSet: 'Set', TreeSet: 'SortedSet', SortedSet: 'SortedSet', NavigableSet: 'SortedSet', Map: 'Map', HashMap: 'Map', LinkedHashMap: 'LinkedMap', ConcurrentHashMap: 'Map', ConcurrentMap: 'Map', EnumMap: 'Map', TreeMap: 'SortedMap', SortedMap: 'SortedMap', NavigableMap: 'SortedMap',
   Iterator: 'Iterator', Entry: 'Entry', Optional: 'Optional', OptionalInt: 'OptionalNumber', OptionalLong: 'OptionalNumber', OptionalDouble: 'OptionalNumber', Stream: 'Stream', IntStream: 'NumberStream', LongStream: 'NumberStream', DoubleStream: 'NumberStream',
-  AtomicInteger: 'AtomicInteger', AtomicLong: 'AtomicLong', AtomicBoolean: 'AtomicBoolean', AtomicReference: 'AtomicReference', LongAdder: 'LongAdder', Lock: 'ReentrantLock', ReentrantLock: 'ReentrantLock', ReadWriteLock: 'ReadWriteLock', ReentrantReadWriteLock: 'ReadWriteLock', StringBuilder: 'StringBuilder', Random: 'Random',
+  AtomicInteger: 'AtomicInteger', AtomicLong: 'AtomicLong', AtomicBoolean: 'AtomicBoolean', AtomicReference: 'AtomicReference', LongAdder: 'LongAdder', Lock: 'ReentrantLock', ReentrantLock: 'ReentrantLock', ReadWriteLock: 'ReadWriteLock', ReentrantReadWriteLock: 'ReadWriteLock', Semaphore: 'Semaphore', StringBuilder: 'StringBuilder', Random: 'Random',
 }
 
 // Names the checker accepts even though no code declares them.
@@ -709,6 +720,6 @@ const THREADS = 'The checks call your code from several threads by themselves, s
 /** Real Java has these. What to do instead, here. */
 export const ELSEWHERE = {
   BigDecimal: 'Count whole cents in a long. That’s exact as well.', BigInteger: 'Use a long.', Scanner: 'Nobody can type anything here. Take the value as a parameter.', Vector: 'Use an ArrayList.', Hashtable: 'Use a HashMap, or a ConcurrentHashMap if several threads use it.',
-  ExecutorService: THREADS, Executors: THREADS, CompletableFuture: THREADS, Future: THREADS, CountDownLatch: THREADS, Semaphore: 'Use a ReentrantLock.', Condition: 'Use synchronized or a ReentrantLock. Waiting for a signal isn’t part of this course.', Timer: THREADS, ScheduledExecutorService: THREADS,
+  ExecutorService: THREADS, Executors: THREADS, CompletableFuture: THREADS, Future: THREADS, CountDownLatch: THREADS, Condition: 'Use synchronized or a ReentrantLock. Waiting for a signal isn’t part of this course.', Timer: THREADS, ScheduledExecutorService: THREADS,
   Date: 'Use LocalDateTime or Instant.', Calendar: 'Use LocalDate or LocalDateTime.', File: 'There are no files here.', Files: 'There are no files here.',
 }

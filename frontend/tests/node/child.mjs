@@ -15,6 +15,7 @@ import { assert } from '../../src/engine/node/project.js'
 import { tools } from '../../src/engine/objects.js'
 import { extras, planted } from '../../src/engine/sources.js'
 import { outcome, verdict } from '../../src/engine/turns.js'
+import { createClient, startRedis } from '../redis/real.mjs'
 import { PROBES, probe } from './probes.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -67,10 +68,10 @@ function send(port, method, url, { body, rawBody, headers = {}, ip } = {}) {
   })
 }
 
-/** Two callers at the same moment, with real timers: 200 times, and one of them always comes a little later. */
-const togetherIn = fresh => async ({ start, callers, judge }) => {
+/** Two callers at the same moment, with real timers: 200 times, and one of them always comes a little later. If they share something, like a database, it’s one after the other, and fewer times. */
+const togetherIn = (fresh, shared) => async ({ start, callers, judge }) => {
   const play = async () => {
-    const { t, driver } = fresh()
+    const { t, driver } = await fresh()
     const thing = await start(t)
     const [late, by] = [Math.random() < 0.5 ? 0 : 1, Math.random() < 0.3 ? 0 : Math.random() * 25]
     const calls = callers.map(async ([, call], i) => { if (i === late && by) await wait(by); return call(thing) })
@@ -79,13 +80,15 @@ const togetherIn = fresh => async ({ start, callers, judge }) => {
     const complaint = await verdict({ results, thing, judge: (r, x) => judge(r, x, t), story: `One came ${by.toFixed(1)} ms after the other.` })
     if (complaint) throw new Error(complaint)
   }
-  for (let batch = 0; batch < 4; batch++) await Promise.all(Array.from({ length: 50 }, play))
+  for (let i = 0, end = performance.now() + 4000; shared && i < 100 && performance.now() < end; i++) await play()
+  if (!shared) for (let batch = 0; batch < 4; batch++) await Promise.all(Array.from({ length: 50 }, play))
 }
 
 /** The same helpers as in nodeEngine.js, but with the real thing behind them. */
-function helpers(level, main, files = {}) {
+function helpers(level, main, files = {}, { redis, setup } = {}) {
   const load = name => require(join(folder, name))
-  for (const key of Object.keys(require.cache)) if (key.startsWith(folder)) delete require.cache[key]
+  const forget = () => { for (const key of Object.keys(require.cache)) if (key.startsWith(folder)) delete require.cache[key] }
+  forget()
   const request = async (app, ...args) => send(await portOf(app), ...args)
   let app
   const t = {
@@ -95,8 +98,17 @@ function helpers(level, main, files = {}) {
     sql: async (text, params) => (await database.query(text, params)).rows,
     serve: async other => `http://localhost:${await portOf(other)}`,
   }
-  const objects = () => { const driver = jsObjects({ load }, files, e => e.message); return { driver, t: { assert, wait, ...tools(driver) } } }
-  if (level.language) Object.assign(t, tools(objects().driver), { together: togetherIn(objects) })
+  const objects = () => { const driver = jsObjects({ load }, files, e => e.message); return { driver, t: { assert, wait, redis: own, ...tools(driver) } } }
+  const own = redis?.tools(() => createClient({ url: redis.url, disableOfflineQueue: true }).on('error', () => {}).connect())
+  /** A build is an app: each round has a new one, and nothing is left of the last one. */
+  const again = async () => {
+    await reset(setup)
+    await redis?.fresh()
+    forget()
+    let app
+    return { ...objects(), t: { ...objects().t, sql: t.sql, http: async (...args) => request(await (app ??= t.exports), ...args) } }
+  }
+  if (level.language) Object.assign(t, tools(objects().driver), { redis: own, together: level.page ? togetherIn(again, true) : togetherIn(redis ? async () => { await redis.fresh(); return objects() } : objects, redis) })
   return t
 }
 
@@ -136,14 +148,17 @@ process.on('message', async ({ id, probe: index, code: other, only, example }) =
   const main = level.file ?? 'app.js'
   if (example) {
     write({ [main]: level.example })
+    const redis = /require\('redis'\)/.test(level.example) ? await startRedis(6379) : undefined // where everybody looks for it
     start()
     try { require(join(folder, main)); await wait(400) } catch (e) { said.push({ text: e.message }) }
+    await redis?.end()
     process.send({ printed: said.map(s => s.text).join('\n') })
     return process.send({ done: true })
   }
   const answer = other ?? level.solution
   const files = { ...(level.page && { 'public/index.html': level.page }), ...Object.fromEntries((level.given ?? []).map(f => [f.name, f.code])), ...(typeof answer === 'string' ? { [main]: answer } : answer) }
   const setup = typeof level.database === 'function' ? level.database(files) : level.database
+  const redis = level.language && /redis/i.test(JSON.stringify(files)) ? await startRedis() : undefined
   for (const test of (level.checks ?? level.tests).filter(c => !c.look && !c.hereOnly && (!only || only.includes(c.name)))) {
     let result = { name: test.name, ok: true }
     try {
@@ -152,12 +167,15 @@ process.on('message', async ({ id, probe: index, code: other, only, example }) =
       else {
         const all = { ...files, ...Object.fromEntries((level.language ? extras(level, test) : []).map(f => [f.name, f.code])) }
         write(all)
-        start({ ...level.env, ...test.env })
-        await Promise.race([test.run(helpers(level, main, all)), wait(20_000).then(() => { throw new Error('Took longer than 20 seconds') })])
+        start({ ...level.env, ...test.env, ...(redis && { REDIS_URL: redis.url }) })
+        const t = helpers(level, main, all, { redis, setup })
+        await redis?.fresh()
+        await Promise.race([test.run(t), wait(20_000).then(() => { throw new Error('Took longer than 20 seconds') })])
       }
     } catch (e) { result = { name: test.name, ok: false, message: String(e?.message ?? e).slice(0, 1500) } }
     process.send(result)
   }
   original.log // The real console stays reachable for debugging.
+  await redis?.end()
   process.send({ done: true })
 })

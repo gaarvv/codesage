@@ -49,10 +49,12 @@ function follow(rt, stop, guest) {
   const lockOf = l => l.pair ?? l
   const stateOf = l => { const key = lockOf(l); if (!locks.has(key)) locks.set(key, { by: [0, 0], shared: [0, 0] }); return locks.get(key) }
   /** Whether somebody else keeps this caller out. Readers don't mind each other. */
-  const isTaken = l => { const s = stateOf(l); const other = 1 - who; return s.by[other] > 0 || (!l.reads && s.shared[other] > 0) }
+  const isTaken = (l, places) => { if (l.type === 'Semaphore') return l.permits < places; const s = stateOf(l); const other = 1 - who; return s.by[other] > 0 || (!l.reads && s.shared[other] > 0) }
   const isWaitedFor = l => { const s = stateOf(l); return s.by[0] > 0 || (!l.reads && s.shared[0] > 0) }
-  const take = l => { const s = stateOf(l); s[l.reads ? 'shared' : 'by'][who]++ }
-  const held = () => new Map([...locks].filter(([, s]) => s.by[who] || s.shared[who]).map(([l, s]) => [l, s.by[who] > 0]))
+  const take = (l, places = 1) => { const s = stateOf(l); s[l.reads ? 'shared' : 'by'][who] += places }
+  /** Whoever has it keeps everybody else out. A Semaphore with two places doesn't. */
+  const isAlone = l => l.type !== 'Semaphore' || l.most === 1
+  const held = () => new Map([...locks].filter(([l, s]) => isAlone(l) && (s.by[who] || s.shared[who])).map(([l, s]) => [l, s.by[who] > 0]))
 
   /** Somebody can't go on without this lock. If the other one has just come in, it has to come back later. */
   function wait(lock) {
@@ -102,21 +104,30 @@ function follow(rt, stop, guest) {
     },
     /** Whether this caller has the lock already. */
     has: lock => stateOf(lock).by[who] > 0,
-    enter(lock) {
+    /** Whether the caller got in. It only doesn't if it would have to wait for itself. */
+    enter(lock, places) {
       if (!lock.entry) step()
-      if (isTaken(lock)) wait(lock)
-      if (!lock.reads && !stateOf(lock).by[who]) nested.push({ who, to: lockOf(lock), line: rt.line, held: [...held()].filter(([, alone]) => alone).map(([l]) => l) })
-      take(lock)
+      if (isTaken(lock, places)) { if (lock.type === 'Semaphore' && !who && !stateOf(lock).by[1]) return false; wait(lock) }
+      if (!lock.reads && isAlone(lock) && !stateOf(lock).by[who]) nested.push({ who, to: lockOf(lock), line: rt.line, held: [...held()].filter(([, alone]) => alone).map(([l]) => l) })
+      take(lock, places)
+      return true
     },
-    tryEnter(lock) { step(); if (isTaken(lock)) { if (++tries[who] > TRIES) wait(lock); return false } take(lock); return true },
-    leave(lock) { if (!gone) { const s = stateOf(lock); s[lock.reads ? 'shared' : 'by'][who]-- } },
+    tryEnter(lock, places) { step(); if (isTaken(lock, places)) { if (++tries[who] > TRIES) wait(lock); return false } take(lock, places); return true },
+    /** Anybody may give back a place of a Semaphore, also somebody else's. */
+    leave(lock, places = 1) {
+      if (gone) return
+      const has = stateOf(lock)[lock.reads ? 'shared' : 'by']
+      const mine = Math.min(places, has[who])
+      has[who] -= mine
+      has[1 - who] = Math.max(0, has[1 - who] - (places - mine))
+    },
     pause(ms) {
       if (who || came || steps++ !== stop) return
       seen.slowly = ms >= SLOW
       letIn()
     },
     /** A caller has finished. Whatever it still holds, it holds for ever. */
-    done(caller) { if (!gone && [...locks.values()].some(s => s.by[caller] || s.shared[caller])) seen.kept ??= caller },
+    done(caller) { if (!gone && [...locks].some(([l, s]) => l.type !== 'Semaphore' && (s.by[caller] || s.shared[caller]))) seen.kept ??= caller },
     get steps() { return steps },
     get came() { return came },
     second() { who = 1 },

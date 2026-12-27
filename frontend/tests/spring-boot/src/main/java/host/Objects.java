@@ -14,6 +14,7 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -30,6 +31,10 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.BaseStream;
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -77,6 +82,7 @@ class Objects {
           shake(objects.get((Integer) wish.get("on")));
           yield Map.of();
         }
+        case "redis" -> Map.of("value", view(template((Integer) wish.get("port"))));
         case "race" -> race((List<Map<String, Object>>) wish.get("calls"));
         default -> outcome(prepare(wish));
       };
@@ -84,6 +90,19 @@ class Objects {
       out = failed(e);
     }
     return JSON.writeValueAsString(out);
+  }
+
+  private static final Map<Integer, StringRedisTemplate> templates = new LinkedHashMap<>();
+
+  /** What Spring would hand to a class that wants to talk to Redis. */
+  private static StringRedisTemplate template(int port) {
+    return templates.computeIfAbsent(port, p -> {
+      LettuceConnectionFactory factory = new LettuceConnectionFactory(new RedisStandaloneConfiguration("127.0.0.1", p),
+          LettuceClientConfiguration.builder().commandTimeout(Duration.ofMillis(300)).build());
+      factory.afterPropertiesSet();
+      factory.start();
+      return new StringRedisTemplate(factory);
+    });
   }
 
   // ---- Doing things ----
@@ -334,6 +353,9 @@ class Objects {
       out.put("id", number(o));
     } else if (o instanceof Map.Entry<?, ?> e) {
       out.put("map", List.of(List.of(String.valueOf(e.getKey()), view(e.getValue()))));
+      out.put("id", number(o));
+    } else if (o instanceof StringRedisTemplate) {
+      out.put("type", "StringRedisTemplate");
       out.put("id", number(o));
     } else if (o.getClass().getName().startsWith(home + ".")) {
       out.put("type", o.getClass().getSimpleName());

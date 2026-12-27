@@ -8,7 +8,7 @@ import { called, Chr, ClassRef, Dbl, didYouMean, exact, EXCEPTIONS, isNumber, JA
 const SMALL = { int: 32, Integer: 32, short: 16, Short: 16, byte: 8, Byte: 8 }
 const WHOLE = new Set([...Object.keys(SMALL), 'long', 'Long'])
 const PRIMITIVE = new Set(['int', 'long', 'short', 'byte', 'double', 'float', 'boolean', 'char'])
-const LIBRARY_OBJECTS = new Set([...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'AtomicBoolean', 'AtomicReference', 'LongAdder', 'Random', 'StringBuilder', 'Logger', 'Lock', 'ReadWriteLock', 'ReentrantLock', 'ReentrantReadWriteLock'])
+const LIBRARY_OBJECTS = new Set([...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'AtomicBoolean', 'AtomicReference', 'LongAdder', 'Random', 'StringBuilder', 'Logger', 'Lock', 'ReadWriteLock', 'ReentrantLock', 'ReentrantReadWriteLock', 'Semaphore'])
 const HELD = { Optional: JOptional, Stream: JStream, IntStream: JStream, LongStream: JStream, DoubleStream: JStream, OptionalInt: JOptional, OptionalLong: JOptional, OptionalDouble: JOptional, Entry: JEntry, Class: ClassRef }
 const FUNCTIONS = new Set(Object.keys(FACES).filter(n => !['Comparable', 'Iterable', 'Iterator', 'CommandLineRunner'].includes(n)))
 const DOUBLES = new Set(['DoubleSupplier', 'ToDoubleFunction', 'ToDoubleBiFunction', 'DoubleUnaryOperator', 'DoubleBinaryOperator'])

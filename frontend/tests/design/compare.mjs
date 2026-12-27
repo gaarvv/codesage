@@ -21,6 +21,7 @@ import * as nodeEngine from '../../src/engine/nodeEngine.js'
 import * as springEngine from '../../src/engine/springEngine.js'
 import { extras } from '../../src/engine/sources.js'
 import { startPostgres } from '../postgres.mjs'
+import { startRedis } from '../redis/real.mjs'
 import { compile, host, startFresh, write } from '../spring-boot/host.mjs'
 import { RIGHT, WRONG } from './answers.mjs'
 import { realJava, runMain } from './java.mjs'
@@ -48,7 +49,7 @@ function changed(solution, changes) {
 const jobs = [] // { title, item, language, code, checks, race }
 const examples = []
 for (const plain of joinCourse('design', design).values()) {
-  if (plain.questions || ['sql', 'traffic'].includes(plain.kind) || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
+  if (plain.questions || !(plain.checks ?? plain.tests) || ['sql', 'traffic'].includes(plain.kind) || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
   for (const language of ['java', 'js']) {
     const item = inLanguage(plain, language)
     const checks = (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly)
@@ -114,10 +115,12 @@ const compiling = compile()
 let rounds = 0
 let seen = 0
 let unseen = 0
-async function inJava(job, jvm) {
+const wantsRedis = job => /StringRedisTemplate/.test(JSON.stringify([job.code, job.item.given]))
+async function inJava(job, jvm, lane) {
   const pages = pageOf(job.item)
+  const redis = wantsRedis(job) ? await (lane.redis ??= startRedis()) : undefined
   for (const [i, check] of job.checks.entries()) {
-    const t = await realJava(jvm, job.homes[i], job.race ? { pages, rounds: 20_000, patience: job.rare ? 3_000 : 15_000 } : { pages, rounds: job.other ? 500 : 2_000, patience: 5_000 })
+    const t = await realJava(jvm, job.homes[i], job.race ? { pages, redis, rounds: 20_000, patience: job.rare ? 3_000 : 15_000 } : { pages, redis, rounds: job.other ? 500 : 2_000, patience: 5_000 })
     let problem = null
     const at = performance.now()
     try { await check.run(t) } catch (e) { problem = e.message }
@@ -134,8 +137,10 @@ async function allJava() {
   const queue = [...javaJobs].sort((a, b) => b.checks.filter(isRace).length - a.checks.filter(isRace).length)
   await Promise.all([1, 2].map(async () => {
     const jvm = host(classpath)
+    const lane = {}
     await jvm.next()
-    while (queue.length) await inJava(queue.shift(), jvm)
+    while (queue.length) await inJava(queue.shift(), jvm, lane)
+    await (await lane.redis)?.end()
     while (javaExamples.length) await compareExample(javaExamples.shift(), e => runMain(jvm, e.home, e.item.example))
     jvm.stop()
   }))
@@ -163,7 +168,7 @@ async function allNode() {
       if (!job.checks) { await compareExample(job, async e => (await inNode({ id: e.item.id, example: true }, lane)).answers[0]?.printed); continue }
       if (!job.checks.length) continue
       const { answers, said } = await inNode({ id: job.item.id, code: job.code, only: job.checks.map(c => c.name) }, lane)
-      for (const r of answers) report(`${job.title}: ${r.name}`, job.race ? !r.ok : r.ok, r.message ?? 'Our engine calls this a race, but it went well.')
+      for (const r of answers) if (job.rare && r.ok) unseen++; else report(`${job.title}: ${r.name}`, job.race ? !r.ok : r.ok, r.message ?? 'Our engine calls this a race, but it went well.')
       if (job.race) seen += answers.filter(r => !r.ok).length
       if (answers.length !== job.checks.length) report(job.title, false, `Only ${answers.length} of ${job.checks.length} checks came back. ${said.slice(-800)}`)
     }

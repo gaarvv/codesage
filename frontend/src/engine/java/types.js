@@ -35,7 +35,7 @@ export const ABOVE = {
   ArrayList: ['List'], CopyOnWriteArrayList: ['List'], Stack: ['List'], LinkedList: ['List', 'Deque'], List: ['Collection'], ArrayDeque: ['Deque'], Deque: ['Queue'], PriorityQueue: ['Queue'], Queue: ['Collection'],
   HashSet: ['Set'], LinkedHashSet: ['HashSet'], TreeSet: ['SortedSet'], NavigableSet: ['SortedSet'], SortedSet: ['Set'], EnumSet: ['Set'], KeySetView: ['Set'], Set: ['Collection'], Collection: ['Iterable'], Iterable: [],
   HashMap: ['Map'], LinkedHashMap: ['HashMap'], TreeMap: ['SortedMap'], NavigableMap: ['SortedMap'], SortedMap: ['Map'], ConcurrentHashMap: ['ConcurrentMap'], ConcurrentMap: ['Map'], EnumMap: ['Map'], Map: [],
-  ReentrantLock: ['Lock'], Lock: [], ReentrantReadWriteLock: ['ReadWriteLock'], ReadWriteLock: [],
+  ReentrantLock: ['Lock'], Lock: [], ReentrantReadWriteLock: ['ReadWriteLock'], ReadWriteLock: [], Semaphore: [],
 }
 /** Is ArrayList a List? */
 export const under = (a, b) => a === b || (ABOVE[a] ?? []).some(x => under(x, b))
@@ -64,7 +64,7 @@ const GIVES = Object.fromEntries(Object.entries({
   AtomicLong: 'long get incrementAndGet getAndIncrement decrementAndGet getAndDecrement addAndGet getAndAdd updateAndGet getAndUpdate accumulateAndGet getAndSet longValue; int intValue; boolean compareAndSet',
   AtomicBoolean: 'boolean get getAndSet compareAndSet', AtomicReference: '0 get getAndSet updateAndGet getAndUpdate accumulateAndGet; boolean compareAndSet', LongAdder: 'long sum longValue; int intValue',
   Integer: 'int intValue compareTo; long longValue; double doubleValue', Long: 'int intValue compareTo; long longValue; double doubleValue', Double: 'int intValue compareTo; long longValue; double doubleValue', Boolean: 'boolean booleanValue', Character: 'char charValue; int compareTo',
-  Lock: 'boolean tryLock', ReentrantLock: 'boolean isLocked isHeldByCurrentThread; int getHoldCount', ReadWriteLock: 'Lock readLock writeLock',
+  Lock: 'boolean tryLock', ReentrantLock: 'boolean isLocked isHeldByCurrentThread; int getHoldCount', ReadWriteLock: 'Lock readLock writeLock', Semaphore: 'boolean tryAcquire; int availablePermits drainPermits',
   LocalTime: 'int getHour getMinute getSecond compareTo; boolean isBefore isAfter', LocalDate: 'int getYear getMonthValue getDayOfMonth compareTo; boolean isBefore isAfter', LocalDateTime: 'int getHour getMinute getSecond getYear getMonthValue getDayOfMonth compareTo; boolean isBefore isAfter',
   Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter', Clock: 'Instant instant; long millis',
 }).map(([name, text]) => [name, read(text)]))
