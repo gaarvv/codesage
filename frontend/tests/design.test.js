@@ -180,14 +180,14 @@ describe('taking a module home', () => {
     const named = Object.keys(files)
     const inside = name => named.find(path => path.split('/').at(-1) === name)
     expect(files[language === 'java' ? 'src/main/resources/static/index.html' : 'public/index.html']).toBe(build.page)
-    for (const f of [...build.rule.files, ...build.home]) expect(inside(f.name), f.name).toBeTruthy()
+    for (const f of build.home.concat(build.rule.stays ? [] : build.rule.files)) expect(inside(f.name), f.name).toBeTruthy()
     expect(named.filter(n => /Test\.java$|\.test\.js$/.test(n)).length).toBeGreaterThan(1)
     if (language === 'java') expect(named.filter(n => n.endsWith('.java')).every(n => n.includes(`/java/${build.project?.repo ?? projectFor(build).repo.replace(/\W/g, '')}/`))).toBe(true)
     const readme = files['README.md']
     expect(readme).toContain(`# ${projectFor(build).name}`)
     expect(readme).toContain('```mermaid\nclassDiagram')
     expect(readme).toMatch(/It’s the project of the module “[^”]+”, in the System design course\./)
-    expect(readme).toMatch(/\| (GET|POST) \| `\/api\//)
+    expect(readme).toMatch(/\| (GET|POST) \| `\/(api\/|links`)/)
   })
   it('works with half-finished code too', () => {
     const build = java('design-m1-build')

@@ -72,7 +72,7 @@ before(() => new Promise(ready => { server = app.listen(0, ready) }))
 after(() => server.close())
 
 test('the app starts, and knows what it does not have', async () => {
-  const response = await fetch(\`http://localhost:\${server.address().port}/no-such-page\`)
+  const response = await fetch(\`http://localhost:\${server.address().port}/no/such/page\`)
   assert.equal(response.status, 404)
 })
 `
@@ -80,9 +80,10 @@ test('the app starts, and knows what it does not have', async () => {
 /** Every address the app answers, with the paths that its routers are mounted at. */
 function routes(files) {
   const app = bare(files['app.js'] ?? '')
-  const home = Object.fromEntries([...app.matchAll(/(\w+)\s*=\s*require\(\s*['"]\.\/([\w./-]+?)(?:\.js)?['"]\s*\)/g)].map(m => [m[1], `${m[2]}.js`]))
+  // const trips = require('./trips'), or const { tripRoutes } = require('./trips')
+  const home = Object.fromEntries([...app.matchAll(/(\w+)\s*\}?\s*=\s*require\(\s*['"]\.\/([\w./-]+?)(?:\.js)?['"]\s*\)/g)].map(m => [m[1], `${m[2]}.js`]))
   const mounts = { 'app.js': '' }
-  for (const [, path = '', name] of app.matchAll(/app\.use\(\s*(?:['"]([^'"]*)['"]\s*,\s*)?(\w+)\s*\)/g)) if (home[name] in files) mounts[home[name]] = path
+  for (const [, path = '', name] of app.matchAll(/app\.use\(\s*(?:['"]([^'"]*)['"]\s*,\s*)?(\w+)\s*(?:\([\w\s,]*\)\s*)?\)/g)) if (home[name] in files) mounts[home[name]] = path
   return Object.entries(mounts).flatMap(([file, path]) => [...bare(files[file] ?? '').matchAll(/\b(?:app|router)\.(get|post|put|patch|delete)\(\s*['"]([^'"]*)['"]\s*,/g)].map(([, verb, rest]) => address(verb.toUpperCase(), `${path}/${rest}`)))
 }
 
@@ -111,6 +112,7 @@ export function nodeProject({ files, given, project, stage, site, page, more }) 
   }
   const api = hasApp ? routes(all) : []
   const open = api.find(r => r.verb === 'GET' && !r.path.includes(':'))
+  const asksTables = tables.length > 0 && Object.entries(all).some(([name, c]) => name.endsWith('.test.js') && /DATABASE_URL/.test(c))
   const staff = /'staff'/.test(schema ?? '')
   return {
     'README.md': readme({
@@ -130,7 +132,7 @@ export function nodeProject({ files, given, project, stage, site, page, more }) 
       name: project.repo, version: '1.0.0', private: true, description: project.about, type: 'commonjs',
       ...(hasApp && { main: 'server.js' }),
       engines: { node: '>=22.9' },
-      scripts: { ...(hasApp && { start: `${start} server.js` }), ...(tables.length && { setup: `${start} setup.js` }), test: 'node --test' },
+      scripts: { ...(hasApp && { start: `${start} server.js` }), ...(tables.length && { setup: `${start} setup.js` }), test: `${asksTables ? start : 'node'} --test` },
       ...(packages.length && { dependencies: Object.fromEntries(packages.map(p => [p, VERSIONS[p]])) }),
     }, null, 2)}\n`,
     ...own,

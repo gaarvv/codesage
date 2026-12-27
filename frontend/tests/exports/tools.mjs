@@ -24,7 +24,7 @@ const must = (ok, what) => { if (!ok) throw new Error(what) }
 /** An empty database in a real Postgres. */
 async function database(id, folder) {
   postgres ??= startPostgres()
-  const name = id.replace('-', '_')
+  const name = id.replace(/-/g, '_')
   const made = await run(`psql "${postgres.url('postgres')}" -c "CREATE DATABASE ${name}"`, folder)
   must(made.ok, made.said)
   return postgres.url(name)
@@ -67,19 +67,22 @@ async function runApp(folder, id) {
   return 'has its demo, and fills a real MongoDB'
 }
 
+/** Creates the tables in a database of their own, as the README says, and puts its address into `env`. */
+async function tables(folder, id, env) {
+  env.DATABASE_URL = await database(id, folder)
+  const first = await run('npm run -s setup', folder, env)
+  must(first.ok && /ready/.test(first.said), `npm run setup: ${first.said}`)
+  const second = await run('npm run -s setup', folder, env)
+  must(!second.ok && /already/.test(second.said), `The second npm run setup should refuse: ${second.said}`)
+  const again = await run('npm run -s setup -- --reset', folder, env)
+  must(again.ok, `npm run setup -- --reset: ${again.said}`)
+}
+
 /** Follows the README of a Node.js project: creates the tables, starts it, asks it something, stops it. */
 async function startNode(folder, id, port) {
   if (!existsSync(join(folder, 'server.js'))) return 'no server yet'
   const env = { PORT: String(port) }
-  if (existsSync(join(folder, 'schema.sql'))) {
-    env.DATABASE_URL = await database(id, folder)
-    const first = await run('npm run -s setup', folder, env)
-    must(first.ok && /ready/.test(first.said), `npm run setup: ${first.said}`)
-    const second = await run('npm run -s setup', folder, env)
-    must(!second.ok && /already/.test(second.said), `The second npm run setup should refuse: ${second.said}`)
-    const again = await run('npm run -s setup -- --reset', folder, env)
-    must(again.ok, `npm run setup -- --reset: ${again.said}`)
-  }
+  if (existsSync(join(folder, 'schema.sql'))) await tables(folder, id, env)
   const server = spawn('node', ['server.js'], { cwd: folder, env: { ...process.env, ...env } })
   let said = ''
   server.stdout.on('data', d => { said += d })
@@ -95,13 +98,20 @@ async function startNode(folder, id, port) {
 
 /** Starts a project of system design as its README says, opens its page, and asks what the build asks (`live`). */
 const startDesign = (command, setting) => async (folder, id, port, { live }) => {
-  const server = spawn('sh', ['-c', `exec ${command}`], { cwd: folder, env: { ...process.env, [setting]: String(port) } })
+  const env = { [setting]: String(port) }
+  const stored = existsSync(join(folder, 'schema.sql'))
+  if (stored) {
+    await tables(folder, id, env)
+    const tests = await run('npm test', folder, env)
+    must(tests.ok && /^(?:#|ℹ) skipped 0$/m.test(tests.said), `npm test, with a database: ${tests.said}`)
+  }
+  const server = spawn('sh', ['-c', `exec ${command}`], { cwd: folder, env: { ...process.env, ...env } })
   let said = ''
   server.stdout.on('data', d => { said += d })
   server.stderr.on('data', d => { said += d })
   const ended = new Promise(done => server.on('close', (code, signal) => done(code ?? signal)))
   const ask = async (method, url, body) => {
-    const answer = await fetch(`http://localhost:${port}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    const answer = await fetch(`http://localhost:${port}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body), redirect: 'manual' })
     return { status: answer.status, type: answer.headers.get('content-type'), text: await answer.text() }
   }
   try {
@@ -115,7 +125,7 @@ const startDesign = (command, setting) => async (folder, id, port, { live }) => 
     }
   } finally { server.kill('SIGTERM') }
   await ended
-  return `opens its page, and answers ${live.length} requests`
+  return `${stored ? 'passes with a real Postgres, ' : ''}opens its page, and answers ${live.length} requests`
 }
 
 const MAVEN = { test: 'mvn -B -ntp package', count: said => /Tests run: (\d+), Failures: 0, Errors: 0, Skipped: 0\s*$/m.exec(said.split('Results:')[1] ?? '')?.[0].trim() }

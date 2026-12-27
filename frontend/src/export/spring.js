@@ -26,6 +26,7 @@ export const PACKAGES = {
   'org.springframework.beans.factory.annotation': 'Autowired Qualifier Value',
   'org.springframework.boot': 'CommandLineRunner',
   'org.springframework.boot.autoconfigure': 'SpringBootApplication',
+  'org.springframework.boot.test.context': 'SpringBootTest',
   'org.springframework.cache.annotation': 'EnableCaching Cacheable CacheEvict CachePut',
   'org.springframework.context.annotation': 'Bean Configuration Primary',
   'org.springframework.core.annotation': 'Order',

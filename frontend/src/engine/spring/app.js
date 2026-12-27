@@ -17,6 +17,9 @@ const plain = v => (v === undefined ? undefined : Array.isArray(v) ? v[0] : v)
 /** Spring's own exceptions carry the status they should answer with. */
 const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadableException: 400, MethodArgumentTypeMismatchException: 400, MissingServletRequestParameterException: 400 }
 
+/** A part of a path in braces: its name, and what has to fit, if it says so. */
+const VARIABLE = /\{(\w+)(?::((?:[^{}]|\{[^{}]*\})+))?\}/g
+
 // ---- HTTP types: ResponseEntity, HttpStatus, ProblemDetail ----
 function installHttp(rt) {
   const status = Object.fromEntries(Object.entries(STATUS).map(([name, code]) => [name, new Native('HttpStatus', { name, code, show: () => `${code} ${name}` })]))
@@ -218,20 +221,24 @@ export function startApp(code, { settings = {} } = {}) {
       for (const base of pathsOf(mark(cls, 'RequestMapping'))) for (const path of pathsOf(a)) {
         const full = clean(`${base}/${path}`)
         const names = []
-        const pattern = new RegExp(`^${full.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, (_, n) => { names.push(n); return '([^/]+)' })}$`)
-        const shape = `${verb} ${full.replace(/\{\w+\}/g, '{}')}`
+        // {code} takes anything up to the next slash. {code:[a-z]+} only takes what fits.
+        const grouped = fits => /(?<!\\)\((?!\?)/.test(fits ?? '')
+        const pattern = new RegExp(`^${full.split(VARIABLE).map((part, i) => (i % 3 === 0 ? part.replace(/[.*+?^$()|[\]\\]/g, '\\$&') : i % 3 === 1 ? (names.push(part), '') : `(${part && !grouped(part) ? part : '[^/]+'})`)).join('')}$`)
+        const bad = [...full.matchAll(VARIABLE)].find(([, , fits]) => grouped(fits))
+        const length = full.replace(VARIABLE, '#').length
+        const shape = `${verb} ${full.replace(VARIABLE, (_, name, fits) => `{${fits ?? ''}}`)}`
         const twin = routes.find(r => r.shape === shape)
         if (twin) throw new JavaError(`Two methods both answer ${verb} ${full}: ${twin.method.name} and ${m.name}`, m.line, 'Change the path or the verb of one of them.')
-        routes.push({ verb, full, pattern, names, shape, cls, method: m, body: web || mark(m, 'ResponseBody') })
+        routes.push({ verb, full, pattern, names, shape, length, bad: bad?.[2], cls, method: m, body: web || mark(m, 'ResponseBody') })
       }
       for (const p of m.params) {
-        if (mark(p, 'PathVariable') && !pathsOf(a).concat(pathsOf(mark(cls, 'RequestMapping'))).some(x => x.includes(`{${plain(constant(mark(p, 'PathVariable').args.value ?? mark(p, 'PathVariable').args.name)) ?? p.name}}`))) {
+        if (mark(p, 'PathVariable') && !pathsOf(a).concat(pathsOf(mark(cls, 'RequestMapping'))).some(x => [...x.matchAll(VARIABLE)].some(([, name]) => name === (plain(constant(mark(p, 'PathVariable').args.value ?? mark(p, 'PathVariable').args.name)) ?? p.name)))) {
           throw new JavaError(`${m.name} wants the path variable ${p.name}, but its path has no {${p.name}}`, m.line, 'The name in the braces and the parameter name must match.')
         }
       }
     }
   }
-  routes.sort((a, b) => a.names.length - b.names.length)
+  routes.sort((a, b) => a.names.length - b.names.length || b.length - a.length)
 
   // Repositories are checked first, as a misspelt query method stops a real app too.
   db.checkEntities(own)
@@ -333,8 +340,11 @@ export function startApp(code, { settings = {} } = {}) {
     if (door.status) return door.status === 401 ? refused(401) : shown({ status: door.status, body: errorBody(door.status, path), headers: {}, errorPage: true, ...(door.why && rt.log('hint', door.why)) })
     const req = { me: door.me, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower }
     const here = routes.filter(r => r.pattern.test(path))
-    const route = here.find(r => r.verb === verb || r.verb === 'ANY')
+    const [route, rival] = here.filter(r => r.verb === verb || r.verb === 'ANY')
     try {
+      const puzzled = route?.bad ? ['IllegalArgumentException', `No capture groups allowed in the constraint regex: ${route.bad}`, 'Write (?: … ) instead of ( … ).']
+        : rival && rival.verb === route.verb && rival.names.length === route.names.length && rival.length === route.length ? ['IllegalStateException', `Ambiguous handler methods mapped for '${path}': {${route.method.name}(), ${rival.method.name}()}`, 'Two paths fit this address equally well. Change one of them.'] : null
+      if (puzzled) try { rt.raise(...puzzled) } catch (e) { return shown(handleError(e, route, path, req)) }
       if (!route) return shown({ status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true })
       if (!route.body) throw new JavaError(`${route.cls.name} is a @Controller, so Spring looks for a web page named after what it returns`, route.cls.line, 'Use @RestController to send the value itself.')
       const params = Object.fromEntries(route.pattern.exec(path).slice(1).map((v, i) => [route.names[i], decodeURIComponent(v)]))

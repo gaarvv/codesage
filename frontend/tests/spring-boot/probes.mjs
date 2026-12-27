@@ -423,4 +423,11 @@ ${controller(`
   @GetMapping("/number") String number(@RequestParam Integer n) { return "n" + n; }
   @GetMapping("/names") String names() { return HttpStatus.FOUND.value() + HttpStatus.SEE_OTHER.getReasonPhrase() + HttpStatus.MOVED_PERMANENTLY + HttpStatus.valueOf(308); }`)}`,
     requests: [...get('/gone', '/names', '/empty?a=&b=&c=&d=&e=', '/empty?a=1', '/empty', '/number?n=', '/number'), ['POST', '/made'], ...['https://example.com', 'https://example.com:8443/a/b?c=d&e=f#g', 'http://a_b.com/', 'http://', 'http:', 'https:///x', 'example.com', 'example.com/x', 'mailto:ann@example.com', 'javascript:alert(1)', 'not a link', '', ':x', '1a:b', 'http://exa mple.com', 'http://1.2.3.4/x', 'http://[::1]:80/', 'http://user@host.org/', 'http://example.com:abc/', 'http://example.com/{id}', 'http://example.com/50%', 'http://example.com/a%20b', '//host/x', '/only/a/path?x', 'http://-a.com', 'http://a.b-', 'ftp://files.example.com', 'HTTPS://EXAMPLE.com', 'http://example.com/ü', 'http://ü.example/', 'http://example.123', 'http://localhost', 'a:b:c'].map(u => ['GET', `/parts?of=${encodeURIComponent(u)}`])] },
+  { name: 'paths that only fit some words', code: `${controller(`
+  @GetMapping("/{code:[0-9A-Za-z-]+}") String code(@PathVariable String code) { return "code " + code; }
+  @GetMapping("/links") String links() { return "links"; }
+  @GetMapping("/links/{id:[0-9]{1,3}}") String number(@PathVariable("id") int n) { return "number " + n; }
+  @GetMapping("/links/{name}") String name(@PathVariable String name) { return "name " + name; }
+  @GetMapping("/day/{day:(?:mon|tues)day}/{hour:(1|2)[0-9]}") String day(@PathVariable String day, @PathVariable int hour) { return day + hour; }`)}`,
+    requests: get('/links', '/abc-1', '/some.html', '/links/12', '/links/1234', '/links/ann', '/day/monday/15', '/day/sunday/15', '/day/tuesday/9') },
 ]

@@ -19,7 +19,7 @@ export const projectFor = build => moduleById(build.module).project
 
 /** In system design, every module is a project of its own, with our class, its own tests and a drawing. */
 function designProject({ build, files, project, ...rest }) {
-  const given = [...partsOf(build), ...(build.rule?.files ?? []), ...(build.home ?? [])]
+  const given = [...partsOf(build), ...(build.rule?.stays ? [] : build.rule?.files ?? []), ...(build.home ?? [])]
   const model = readClasses({ ...Object.fromEntries(given.map(g => [g.name, g.code])), ...files }, build.language)
   const drawing = model?.classes.length > 1 && ['## How it fits together', code(mermaid(model), 'mermaid')]
   return MAKERS[build.kind]({ files, given, build, project, page: build.page, home: project.repo.replace(/\W/g, ''), more: drawing || [], ...rest })
