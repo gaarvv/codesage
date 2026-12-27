@@ -1,5 +1,8 @@
 // Tools for making the animations that explain an example, one step at a time.
 // `on` lists the lines of the example to light up.
+import { each } from './language.js'
+
+const lines = on => each(on, v => [v].flat())
 
 /** Builds the frames of a table animation. Each step says what changes. */
 export function film(title, cols, rows, as = 'table') {
@@ -9,7 +12,7 @@ export function film(title, cols, rows, as = 'table') {
     step(on, say, change = {}) {
       const { title: t, cols: c, rows: r, ...marks } = typeof change === 'function' ? change(now) : change
       now = { title: t ?? now.title, cols: c ?? now.cols, rows: r ?? now.rows }
-      frames.push({ on: [on].flat(), say, ...now, ...marks })
+      frames.push({ on: lines(on), say, ...now, ...marks })
       return api
     },
     done: extra => ({ kind: 'table', as, frames, ...extra }),
@@ -48,10 +51,10 @@ export function watch(...steps) {
     kind: 'boxes',
     frames: steps.map(([on, say, change = {}]) => {
       boxes = Object.fromEntries(Object.entries({ ...boxes, ...change }).filter(([, v]) => v !== undefined))
-      return { on: [on].flat(), say, boxes, fresh: Object.keys(change) }
+      return { on: lines(on), say, boxes, fresh: Object.keys(change) }
     }),
   }
 }
 
 /** A short way to write a flow: each step is [lines, station, card, what to say, { tone, notes }]. */
-export const travel = (stations, ...steps) => flow(stations, steps.map(([on, at, card, say, more]) => ({ on: [on].flat(), at, card, say, ...more })))
+export const travel = (stations, ...steps) => flow(stations, steps.map(([on, at, card, say, more]) => ({ on: lines(on), at, card, say, ...more })))
