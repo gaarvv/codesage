@@ -98,7 +98,7 @@ export function startApp(code, { settings = {} } = {}) {
   let line = 1
   for (const f of files) {
     if (f.name.endsWith('.properties')) settings = { ...readSettings(f.code), ...settings }
-    else java.push({ code: f.code, line })
+    else if (!/\.(html|css|js)$/.test(f.name)) java.push({ code: f.code, line })
     line += f.code.split('\n').length
   }
   const program = parseAll(java)
@@ -346,5 +346,13 @@ export function startApp(code, { settings = {} } = {}) {
     } finally { db.endRequest() }
   }
 
-  return { rt, request, routes, logs: rt.logs, http, runTests, suggest: didYouMean }
+  /** Runs `public static void main`, for programs without Spring. */
+  function main() {
+    const [at] = own.flatMap(c => c.methods.filter(m => m.name === 'main' && m.mods.has('static')).map(m => ({ c, m })))
+    if (!at || mark(at.c, 'SpringBootApplication')) return
+    rt.ready(at.c)
+    rt.invokeMethod(null, at.m, at.m.params.map(() => new JArray([], 'String')))
+  }
+
+  return { rt, request, routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
 }

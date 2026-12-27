@@ -53,8 +53,10 @@ describe('rules', () => {
   })
   it('has unique level ids', () => {
     expect(new Set(ALL_LEVELS.map(l => l.id)).size).toBe(ALL_LEVELS.length)
-    expect(LINES.map(l => l.levels.filter(v => v.boss).length)).toEqual(LINES.map(() => 1))
-    expect(LINES.map(l => l.modules.length)).toEqual([4, 5, 6, 8, 8])
+    // The last stop of a line is its terminus. System design gets one when its last part is there.
+    const ready = LINES.filter(l => !l.soon)
+    expect(ready.map(l => l.levels.filter(v => v.boss).length)).toEqual(ready.map(() => 1))
+    expect(ready.map(l => l.modules.length)).toEqual([4, 5, 6, 8, 8])
   })
 })
 

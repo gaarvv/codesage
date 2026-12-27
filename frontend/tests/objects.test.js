@@ -256,6 +256,17 @@ describe('a rule that comes later', () => {
   })
 })
 
+describe('fields that others can write into', () => {
+  const card = (java, js) => ({ java: { 'Card.java': java }, js: { 'card.js': `${js}\nmodule.exports = { Card }` } })
+  const ask = async ({ make, closed }) => closed(await make('Card'))
+  both('are fine when the class keeps them', card('class Card { private int cents = 5; int cents() { return cents; } }', 'class Card { #cents = 5; cents() { return this.#cents } }'), (language, files) => passes(language, files, ask))
+  both('are fine when nothing in it can change', card('class Card { final int cents = 5; final String name = "x"; }', 'class Card { constructor() { this.cents = 5; Object.freeze(this) } }'), (language, files) => passes(language, files, ask))
+  both('are fine when the language refuses to write', card('record Card(int cents) { Card() { this(5); } }', 'class Card { #cents = 5; get cents() { return this.#cents } }'), (language, files) => passes(language, files, ask))
+  both('are a gap when anybody can set them', card('class Card { int cents = 5; }', 'class Card { cents = 5 }'), (language, files) => fails(/^Anybody can change cents of your Card, without asking the Card\. /, language, files, ask))
+  both('are a gap in a parent too', card('class Paper { int cents = 5; } class Card extends Paper { }', 'class Paper { cents = 5 }\nclass Card extends Paper {}'), (language, files) => fails(/Anybody can change cents of your Card/, language, files, ask))
+  it('are a gap with an underscore in JavaScript: that’s only a wish', () => fails(/Anybody can change _cents/, 'js', card('', 'class Card { _cents = 5 }').js, ask))
+})
+
 describe('files of ours that only the checks need', () => {
   const LOUD = { java: { 'Bell.java': 'interface Listener { void ring(String text); }\nclass Bell { private final Listener listener; Bell(Listener listener) { this.listener = listener; } void press() { listener.ring("ding"); } }' }, js: { 'bell.js': "class Bell { constructor(listener) { this.listener = listener } press() { this.listener.ring('ding') } }\nmodule.exports = { Bell }" } }
   const EAR = { java: [{ name: 'Ear.java', code: 'import java.util.*;\nclass Ear implements Listener { private final List<String> heard = new ArrayList<>(); public void ring(String text) { heard.add(text); } List<String> heard() { return heard; } }' }], js: [{ name: 'ear.js', code: 'class Ear { list = []; ring(text) { this.list.push(text) } heard() { return this.list } }\nmodule.exports = { Ear }' }] }

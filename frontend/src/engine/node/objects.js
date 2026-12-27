@@ -2,7 +2,7 @@
 import { didYouMean } from '../java/values.js'
 import { Problem } from '../objects.js'
 import { bare } from '../sources.js'
-import { Exit, NodeProblem, placeOf } from './program.js'
+import { Exit, NodeProblem, placeOf, readable } from './program.js'
 
 const ACCIDENTS = new Set(['TypeError', 'ReferenceError', 'SyntaxError'])
 const isClass = v => typeof v === 'function' && /^class\b/.test(Function.prototype.toString.call(v))
@@ -64,6 +64,10 @@ export function jsObjects(program, files, tell) {
       if (v instanceof Map || v instanceof Set) return v.size ? v.clear() : v instanceof Set ? v.add(null) : v.set('x', null)
       if (Array.isArray(v)) { if (v.length) v.length = 0; else v.push(null) } else if (v !== null && typeof v === 'object') for (const k of Object.keys(v)) delete v[k]
     },
+    exposed(object) {
+      const name = Object.keys(object).find(k => Object.getOwnPropertyDescriptor(object, k).writable && typeof object[k] !== 'function')
+      return name && [name, `Call it #${name.replace(/^_/, '')}, or end the constructor with Object.freeze(this) if nothing in it ever changes.`]
+    },
     refused(e) {
       if (e instanceof Problem || e instanceof NodeProblem || e instanceof Exit) return null
       if (!(e instanceof Error)) return { type: 'Text', message: String(e), accident: true }
@@ -71,7 +75,7 @@ export function jsObjects(program, files, tell) {
       if (!at) return null // Not from the learner's code: one of our own complaints.
       const line = files[at.name].split('\n')[at.line - 1] ?? ''
       const accident = (ACCIDENTS.has(e.name) || /call stack|Invalid array length/.test(e.message)) && !/Error\(/.test(line)
-      return { type: e.name, message: e.message, accident }
+      return { type: e.name, message: readable(e.message), accident }
     },
     tell: e => (e instanceof Error ? tell(e) : `it threw the text “${e}”. Throw an error instead: throw new Error('${e}')`),
   }

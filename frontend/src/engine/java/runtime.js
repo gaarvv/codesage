@@ -202,9 +202,9 @@ export function createRuntime(program) {
     if (t === 'boolean' || t === 'Boolean') return typeof v === 'boolean'
     if (t === 'String') return typeof v === 'string'
     if (t === 'char' || t === 'Character') return v instanceof Chr
-    if (HELD[t]) return v instanceof HELD[t]
     const cls = classes.get(t)
     if (cls) return v instanceof JObj ? isA(v.cls, t) : typeof v === 'function' && cls.kind === 'interface'
+    if (HELD[t]) return v instanceof HELD[t]
     if (v instanceof JObj && (t in ABOVE || FUNCTIONS.has(t) || LIBRARY_OBJECTS.has(t) || rt.libraryTypes?.has(t))) return isA(v.cls, t)
     if (LIBRARY_OBJECTS.has(t) || rt.libraryTypes?.has(t)) return v instanceof Native ? under(v.type, t) || Boolean(rt.also[v.type]?.includes(t)) : typeof v === 'function' && Boolean(rt.functional?.has(t))
     if (t in ABOVE && !FUNCTIONS.has(t)) return typeof v === 'function' ? t === 'Iterable' : typeof v === 'object' && typeof v.type === 'string' && under(v.type, t)

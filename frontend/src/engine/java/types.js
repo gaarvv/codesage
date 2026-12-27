@@ -144,6 +144,7 @@ export function createTypes(classes) {
    * 'lossy' if some of it could get lost, or 'no'.
    */
   function fits(from, to, isParam = () => false) {
+    const library = t => t.name in ABOVE && !classes.has(t.name) // Their own Lock or Queue takes the place of ours.
     if (!from || !to || isParam(from.name) || isParam(to.name) || ['?', 'var', 'Object'].includes(to.name) || from.name === '?') return null
     if (from.name === 'null') return isPrimitive(to) ? 'no' : 'yes'
     if (from.name === 'void' || (from.name === 'Object' && !from.dims)) return 'no'
@@ -151,7 +152,7 @@ export function createTypes(classes) {
     if (from.dims) return isPrimitive({ ...from, dims: 0 }) || isPrimitive({ ...to, dims: 0 }) ? (from.name === to.name ? 'yes' : 'no') : null
     const [p, q] = [plain(from), plain(to)]
     if (isPrimitive(to)) {
-      if (!p) return isText(from) || classes.has(from.name) || from.name in ABOVE ? 'no' : null
+      if (!p) return isText(from) || classes.has(from.name) || library(from) ? 'no' : null
       if (p === q) return 'yes'
       if (p === 'boolean' || q === 'boolean') return 'no'
       if (from.fixed && p === 'int' && small(q)) return 'yes' // char c = 65
@@ -159,15 +160,15 @@ export function createTypes(classes) {
     }
     if (q) {
       if (p) return p === q || (from.fixed && p === 'int' && small(q)) ? 'yes' : 'no'
-      return isText(from) || classes.has(from.name) || from.name in ABOVE ? 'no' : null
+      return isText(from) || classes.has(from.name) || library(from) ? 'no' : null
     }
-    if (isText(to)) return isText(from) ? 'yes' : p || classes.has(from.name) || from.name in ABOVE ? 'no' : null
+    if (isText(to)) return isText(from) ? 'yes' : p || classes.has(from.name) || library(from) ? 'no' : null
     if (classes.has(to.name)) {
-      if (p || isText(from) || from.name in ABOVE) return 'no'
+      if (p || isText(from) || library(from)) return 'no'
       return { true: 'yes', false: 'no', null: null }[isA(from.name, to.name)]
     }
-    if (to.name in ABOVE) return p || isText(from) ? 'no' : from.name in ABOVE ? (under(from.name, to.name) ? 'yes' : 'no') : null
-    if (to.name === 'ResponseEntity') return from.name === to.name ? 'yes' : p || isText(from) || classes.has(from.name) || from.name in ABOVE ? 'no' : null
+    if (library(to)) return p || isText(from) ? 'no' : library(from) ? (under(from.name, to.name) ? 'yes' : 'no') : null
+    if (to.name === 'ResponseEntity') return from.name === to.name ? 'yes' : p || isText(from) || classes.has(from.name) || library(from) ? 'no' : null
     return null
   }
   return { isA, fits, family, viewed, swap, parentsOf }

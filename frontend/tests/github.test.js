@@ -124,7 +124,9 @@ describe('connecting to GitHub', () => {
 
   it('only goes back to a page of ours', async () => {
     const { send } = browser()
-    for (const bad of ['//evil.example', 'https://evil.example', '../x', '']) expect((await send('GET', `?go=${encodeURIComponent(bad)}`)).status).toBe(200)
+    const module = new URL((await send('GET', '?go=design-m1')).to).searchParams.get('state')
+    expect((await send('GET', `?error=access_denied&state=${module}`)).to).toBe('/project/design-m1?github=no')
+    for (const bad of ['//evil.example', 'https://evil.example', '../x', 'design-m1/../x', 'design-m123', '']) expect((await send('GET', `?go=${encodeURIComponent(bad)}`)).status).toBe(200)
   })
 
   it('forgets the key on both sides', async () => {

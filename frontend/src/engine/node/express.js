@@ -108,8 +108,24 @@ const json = ({ limit = '100kb', strict = true } = {}) => function jsonParser(re
   next()
 }
 
-/** @param network  where listening apps are found by their port. @param complain prints an error nobody handled. */
-export function makeExpress(network, complain) {
+const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', json: 'application/json', svg: 'image/svg+xml', txt: 'text/plain' }
+/** Sends the files of a folder, like the real express.static. `read` gives the text of a file, or undefined. */
+const filesFrom = read => folder => {
+  if (typeof folder !== 'string') throw new TypeError(folder === undefined ? 'root path required' : 'root path must be a string')
+  return (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+    let path
+    try { path = decodeURIComponent(req.path) } catch { return next() }
+    const name = path.endsWith('/') ? `${path}index.html` : path
+    const text = /\/\./.test(name) ? undefined : read(`${folder}/${name}`)
+    if (text === undefined) return next()
+    const type = TYPES[/\.(\w+)$/.exec(name)?.[1]] ?? 'application/octet-stream'
+    res.set('Cache-Control', 'public, max-age=0').set('Content-Type', /svg|octet/.test(type) ? type : `${type}; charset=utf-8`).send(text)
+  }
+}
+
+/** @param network  where listening apps are found by their port. @param complain prints an error nobody handled. @param read finds a file of the project. */
+export function makeExpress(network, complain, read = () => undefined) {
   function express() {
     const router = createRouter()
     const settings = {}
@@ -123,7 +139,7 @@ export function makeExpress(network, complain) {
     for (const m of ['use', 'all', ...METHODS.filter(x => x !== 'get')]) app[m] = (...args) => { router[m](...args); return app }
     return app
   }
-  return Object.assign(express, { Router: createRouter, json })
+  return Object.assign(express, { Router: createRouter, json, static: filesFrom(read) })
 }
 
 const lower = headers => Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))

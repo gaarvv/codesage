@@ -34,8 +34,8 @@ const joinTests = (a, b) => ({ best: max(a.best, b.best), tries: max(a.tries, b.
 const NONE = { files: {}, repo: null, sent: [], at: 0, shown: [] }
 /** File by file, so working on two builds on two devices loses neither. */
 function joinProjects(base, mine, theirs) {
-  const lines = [...new Set([...Object.keys(theirs), ...Object.keys(mine)])]
-  return Object.fromEntries(lines.map(l => {
+  const keys = [...new Set([...Object.keys(theirs), ...Object.keys(mine)])]
+  return Object.fromEntries(keys.map(l => {
     const [b, m, t] = [base, mine, theirs].map(s => ({ ...NONE, ...s[l] }))
     return [l, { files: settleEach(b.files, m.files, t.files, a => a), ...settle({ repo: b.repo, sent: b.sent }, { repo: m.repo, sent: m.sent }, { repo: t.repo, sent: t.sent }, (x, y) => (x.repo ? x : y)), at: settle(b.at, m.at, t.at, max), shown: settleList(b.shown, m.shown, t.shown) }]
   }))
@@ -61,6 +61,7 @@ export function merge(base, mine, theirs) {
     tests: settleEach(base.tests, mine.tests, theirs.tests, joinTests),
     builds: settleEach(base.builds, mine.builds, theirs.builds, (a, b) => (a.best >= b.best ? a : b)),
     projects: joinProjects(base.projects, mine.projects, theirs.projects),
+    language: settle(base.language, mine.language, theirs.language, (a, b) => a ?? b) ?? null,
     days: settleList(base.days, mine.days, theirs.days).sort(),
     covered: settleList(base.covered, mine.covered, theirs.covered).sort(),
     best: settleEach(base.best, mine.best, theirs.best, max),

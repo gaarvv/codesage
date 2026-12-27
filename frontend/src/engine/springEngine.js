@@ -40,18 +40,20 @@ function client(app, sources, trace = []) {
 
 export const warm = async () => true
 
-/** Sandbox: lines like "// GET /trains" are sent as requests once the app is up. */
+/** Sandbox: a main method runs, and lines like "// GET /trains" are sent as requests once the app is up. */
 export async function run({ code }) {
   const sources = sourcesOf(null, code)
+  let app
   try {
-    const app = startApp(sources.list)
+    app = startApp(sources.list)
+    app.main()
     const { request, trace } = client(app, sources)
     for (const [, method, url, body] of code.matchAll(/^\s*\/\/\s*(GET|POST|PUT|PATCH|DELETE)\s+(\/\S*)[ \t]*(.*)$/gm)) {
       try { request(method, url, body ? { rawBody: body } : {}) } catch (e) { return { error: explain(e.cause ?? e, sources), logs: app.logs, trace } }
     }
     return { logs: app.logs, trace, routes: app.routes.map(r => `${r.verb} ${r.full}`) }
   } catch (e) {
-    return { error: explain(e, sources), logs: [] }
+    return { error: explain(e, sources), logs: app?.logs ?? [] }
   }
 }
 
@@ -89,8 +91,8 @@ export async function grade({ level, code, files, beat = () => {} }) {
       if (test.suite) { runSuite(test, sources); return { name, group, ok: true } }
       app = startApp(all.list, { settings: test.settings }) // every check gets a fresh app and a fresh database
       const { request } = client(app, all, trace)
-      const { make, statics, read, refusal, meddle } = tools(javaObjects(app.rt, e => explain(e, all).message), trace)
-      await test.run({ request, http: request, assert, logs: app.logs, make, statics, read, refusal, meddle })
+      const objects = tools(javaObjects(app.rt, e => explain(e, all).message), trace)
+      await test.run({ request, http: request, assert, logs: app.logs, ...objects })
       said ??= { ok: true, logs: app.logs }
       return { name, group, ok: true, trace }
     } catch (e) {
@@ -101,7 +103,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
       return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace }
     }
   })
-  tests.push(...look(checks, sources.list.filter(f => f.mine)))
+  tests.push(...look(checks, sources.list.filter(f => f.mine), undefined, level.given))
   const failed = tests.filter(t => !t.ok)
   const rule = checkRules(sources.list.filter(f => f.mine).map(f => f.code).join('\n'), level.rules)
   return {

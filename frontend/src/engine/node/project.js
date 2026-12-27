@@ -3,7 +3,7 @@
 import { normalise } from '../compare.js'
 import { inspect } from './inspect.js'
 import { notAMethod } from '../objects.js'
-import { NodeProblem, placeOf } from './program.js'
+import { NodeProblem, placeOf, readable } from './program.js'
 
 export const wait = ms => new Promise(r => setTimeout(r, ms))
 
@@ -33,14 +33,14 @@ const LESSON_FILE = 'app.js'
 /** `mine` is what the learner wrote. `all` has the files that came with it too. */
 export const projectOf = (level, code, files) => {
   const mine = files ?? { [level?.file ?? LESSON_FILE]: code }
-  return { mine, main: level?.file ?? LESSON_FILE, alone: !files, all: { ...Object.fromEntries((level?.given ?? []).map(f => [f.name, f.code])), ...mine } }
+  return { mine, main: level?.file ?? LESSON_FILE, alone: !files, all: { ...(level?.page && { 'public/index.html': level.page }), ...Object.fromEntries((level?.given ?? []).map(f => [f.name, f.code])), ...mine } }
 }
 
 export function explain(e, { mine, all, alone, ours = [] }) {
   const at = e instanceof NodeProblem ? (e.cause?.line ? { name: e.file, line: e.cause.line } : placeOf(e, all)) : placeOf(e, all)
   const own = at && at.name in mine
   const where = !at ? '' : !own ? `In ${at.name}, ${ours.includes(at.name) ? 'a file of ours' : 'which you were given'}: ` : alone ? `Line ${at.line}: ` : `${at.name}, line ${at.line}: `
-  const what = e instanceof NodeProblem ? e.message : `${e?.name ?? 'Error'}: ${e?.message ?? e}`
+  const what = e instanceof NodeProblem ? e.message : `${e?.name ?? 'Error'}: ${readable(e?.message ?? e)}`
   return { message: `${where}${what}`, hint: null, ...(own && { line: at.line, file: at.name }) }
 }
 /** Messages of the checks stand on their own. Errors out of the learner's code also say where. */

@@ -57,7 +57,14 @@ export function moduleState(line, m, s) {
 
 /** Half tests, half builds, over every module. What isn't done yet counts as 0. */
 export const courseScore = (line, s) => Math.round(line.modules.reduce((n, m) => n + (s.tests[m.test.id]?.best ?? 0) + (s.builds[m.build.id]?.best ?? 0), 0) / (line.modules.length * 2))
-export const courseFinished = (line, s) => line.modules.every(m => testPassed(m, s) && buildPassed(m, s))
+const passed = (m, s) => testPassed(m, s) && buildPassed(m, s)
+/** A line can't be finished while parts of it are still to come. */
+export const courseFinished = (line, s) => !line.soon && line.modules.every(m => passed(m, s))
+/** `size` is how many modules a part has. Parts stand one after another. */
+export function partFinished(line, part, s) {
+  const from = line.parts.slice(0, line.parts.indexOf(part)).reduce((n, p) => n + p.size, 0)
+  return line.modules.length >= from + part.size && line.modules.slice(from, from + part.size).every(m => passed(m, s))
+}
 
 /** The next thing to do on a line: lessons, then the build, then the test. */
 export function nextStep(line, s) {

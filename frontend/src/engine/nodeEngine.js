@@ -34,9 +34,9 @@ function helpers(program, level, project, db) {
     return { ...res, unhandled: Boolean(thrown) }
   }
   let app
-  const { make, statics, read, refusal, meddle } = tools(jsObjects(program, project.all, e => complaint(e, project)), trace)
+  const objects = tools(jsObjects(program, project.all, e => complaint(e, project)), trace)
   const t = {
-    assert, wait, make, statics, read, refusal, meddle, request, logs: program.logs, load: program.load, fetch: program.fetch, signal: program.signal, env: program.env, exits: program.exits, express: program.express,
+    ...objects, assert, wait, request, logs: program.logs, load: program.load, fetch: program.fetch, signal: program.signal, env: program.env, exits: program.exits, express: program.express,
     get exports() { return program.load(project.main) },
     /** One app for the whole check, opened with the first request. */
     http: async (...args) => request(await (app ??= level.open ? level.open(t) : t.exports), ...args),
@@ -143,7 +143,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
       return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace }
     } finally { program.stop() }
   })
-  tests.push(...look(checks, Object.entries(project.mine).map(([name, text]) => ({ name, code: text }))))
+  tests.push(...look(checks, Object.entries(project.mine).map(([name, text]) => ({ name, code: text })), undefined, level.given))
   const failed = tests.filter(t => !t.ok)
   const rule = checkRules(Object.values(project.mine).join('\n'), level.rules)
   return {

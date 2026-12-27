@@ -15,7 +15,9 @@ const pick = (v, keys, clean) => Object.fromEntries(keys.map(k => [k, clean(isOb
 
 const GAMES = ['rush', 'loop', 'yard', 'switch']
 const TALLIES = ['stops', 'clean', 'service', ...GAMES, 'sandbox']
-const LINES = ['sql', 'postgres', 'mongo', 'node', 'spring']
+/** One project for each course, and in system design one for each module and language. */
+const PROJECT = /^(sql|postgres|mongo|node|spring|design-m([1-9]|1[0-2])-(java|js))$/
+const LANGUAGES = ['java', 'js']
 const MAX_DRAFT = 10_000
 const MAX_FILE = 20_000
 const MAX_FILES = 150 // The finished Spring Boot project has 42, and learners add their own.
@@ -47,8 +49,10 @@ export function cleanProgress(p) {
     daily: day(p.daily),
     tests: Object.fromEntries(entries(p.tests).filter(([id, t]) => name(id) && isObject(t)).slice(0, 100).map(([id, t]) => [id, { best: score(t.best), tries: count(t.tries), seen: names(t.seen), on: day(t.on) }])),
     builds: Object.fromEntries(entries(p.builds).filter(([id, b]) => name(id) && isObject(b)).slice(0, 100).map(([id, b]) => [id, { best: score(b.best), on: day(b.on) }])),
-    projects: Object.fromEntries(entries(p.projects).filter(([line, v]) => LINES.includes(line) && isObject(v)).map(([line, v]) => [line, project(v)])),
-    drafts: Object.fromEntries(entries(p.drafts).filter(([id, text]) => name(id) && typeof text === 'string').slice(0, 300).map(([id, text]) => [id, code(text, MAX_DRAFT)])),
+    projects: Object.fromEntries(entries(p.projects).filter(([key, v]) => PROJECT.test(key) && isObject(v)).map(([key, v]) => [key, project(v)])),
+    // Copies from before there were two languages don't have this. Leaving it out keeps what is saved.
+    ...(p.language !== undefined && { language: LANGUAGES.includes(p.language) ? p.language : null }),
+    drafts: Object.fromEntries(entries(p.drafts).filter(([id, text]) => name(id) && typeof text === 'string').slice(0, 500).map(([id, text]) => [id, code(text, MAX_DRAFT)])),
     stamps: names(p.stamps),
     train: { engine: name(p.train?.engine, 'puffer'), livery: name(p.train?.livery, 'moss') },
     owned: names(p.owned),

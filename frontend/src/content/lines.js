@@ -1,7 +1,7 @@
 // The courses, ready to use: every stop, build and test knows its line and module.
 import { OUTLINE } from './outline.js'
 
-/** Which engine and code colours a line uses. */
+/** Which engine and code colours a line uses. For `design`, the learner's language decides: see language.js. */
 export const kindOf = line => (line === 'postgres' ? 'sql' : line)
 
 export const LINES = OUTLINE.map(line => {
@@ -10,7 +10,7 @@ export const LINES = OUTLINE.map(line => {
     const id = `${line.id}-m${i + 1}`
     const own = { line: line.id, kind, module: id }
     return {
-      id, number: i + 1, line: line.id, name: m.name, about: m.about,
+      id, number: i + 1, line: line.id, name: m.name, about: m.about, project: m.project ?? line.project,
       levels: m.stops.map(([stop, name, title, xp, last]) => ({ id: stop, name, title, xp, boss: last === 'last', ...own })),
       build: { id: `${id}-build`, name: m.build[0], about: m.build[1], ...own },
       test: { id: `${id}-test`, name: `Module ${i + 1} test`, ...own },
@@ -27,8 +27,8 @@ export const moduleById = id => ALL_MODULES.find(m => m.id === id)
 const byId = new Map(ALL_LEVELS.map(l => [l.id, l]))
 export const levelById = id => byId.get(id)
 
-/** The first two modules of each line suit everyone, so the daily stop comes from there. */
-export const DAILY_POOL = LINES.flatMap(l => l.modules.slice(0, 2).flatMap(m => m.levels))
+/** The first two modules of a line suit everyone, so the daily stop comes from there. Design needs a language first. */
+export const DAILY_POOL = LINES.filter(l => !l.languages).flatMap(l => l.modules.slice(0, 2).flatMap(m => m.levels))
 
 export const toStop = level => ({ type: 'stop', name: level.name, title: level.title, line: level.line, to: `/play/${level.id}`, id: level.id })
 export const toBuild = m => ({ type: 'build', name: m.build.name, title: m.build.about, line: m.line, to: `/build/${m.id}`, id: m.build.id })

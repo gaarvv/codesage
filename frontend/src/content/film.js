@@ -58,3 +58,12 @@ export function watch(...steps) {
 
 /** A short way to write a flow: each step is [lines, station, card, what to say, { tone, notes }]. */
 export const travel = (stations, ...steps) => flow(stations, steps.map(([on, at, card, say, more]) => ({ on: lines(on), at, card, say, ...more })))
+
+/**
+ * A drawing of the example's classes that grows. Each step is [lines, what to say, names of
+ * classes]. Those stand out, and stay in the picture from there on.
+ */
+export function classes(...steps) {
+  const show = new Set()
+  return { kind: 'classes', frames: steps.map(([on, say, fresh = []]) => { fresh.forEach(n => show.add(n)); return { on: lines(on), say, show: [...show], fresh } }) }
+}

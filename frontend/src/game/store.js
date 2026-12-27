@@ -2,14 +2,15 @@
 // account.js also keeps a copy on the server.
 import { useSyncExternalStore } from 'react'
 import { ENGINES, LIVERIES, SPARE } from '../content/depot.js'
-import { LINES, levelById } from '../content/lines.js'
+import { LANGUAGES } from '../content/language.js'
+import { LINES, levelById, lineOf } from '../content/lines.js'
 import { carriages, COINS, coverGap, dailyJobs, dayKey, EMPTY_DAY, rankFor, STAMPS, starsFor, streakFor, xpGain } from './rules.js'
-import { courseFinished, PASS } from './scores.js'
+import { courseFinished, partFinished, PASS } from './scores.js'
 
 const KEY = 'codesage.progress'
 const EMPTY = {
   xp: 0, coins: 0, done: {}, days: [], covered: [], best: { rush: 0, loop: 0, yard: 0, switch: 0 }, daily: null, drafts: {}, stamps: [],
-  tests: {}, builds: {}, projects: {},
+  tests: {}, builds: {}, projects: {}, language: null,
   train: { engine: 'puffer', livery: 'moss' }, owned: [], spares: 0, today: { day: null, claimed: [], ...EMPTY_DAY }, fullShift: false, sound: true, theme: null,
 }
 const countStars = done => Object.values(done ?? {}).reduce((n, r) => n + r.stars, 0)
@@ -55,7 +56,9 @@ export function summary(s = state) {
     streak: streakFor([...s.days, ...s.covered]),
     best: s.best,
     linesDone,
-    allDone: linesDone.length === LINES.length,
+    partsDone: LINES.flatMap(l => (l.parts ?? []).filter(p => partFinished(l, p, s)).map(p => p.id)),
+    // A line that's still being built can't be finished, so it doesn't count yet.
+    allDone: LINES.every(l => l.soon || linesDone.includes(l.id)),
     fullShift: s.fullShift,
     bought: s.owned.length > 0,
     builds: Object.keys(s.builds).length,
@@ -159,20 +162,39 @@ export function finishBuild(build, score) {
   return improve(build.line, old?.best ?? 0, score, old ? 0 : COINS.build, { builds: { ...state.builds, [build.id]: record } })
 }
 
+// ---- Two languages ----
+// System design is taught in Java and JavaScript. Code is kept once for each
+// language, so switching loses nothing. Stars and scores count once.
+
+/** The learner's choice, or else the language of the course they did more of. */
+export function languageOf(s = state) {
+  if (s.language) return s.language
+  const [java, js] = LANGUAGES.map(l => lineOf(l.kind).levels.filter(v => s.done[v.id]).length)
+  return js > java ? 'js' : 'java'
+}
+export const setLanguage = language => set({ language })
+/** Where the code for a stop is kept: "design-race-java". In other courses, that's its id. */
+export const workKey = item => (item.language ? `${item.id}-${item.language}` : item.id)
+
 // ---- Projects ----
 // `at` is the build the files belong to. `shown` lists builds whose answer was looked at.
 // `repo` is where it is on GitHub, and `sent` lists the paths that were uploaded.
 const NO_PROJECT = { files: {}, repo: null, sent: [], at: 0, shown: [] }
-export const projectOf = (line, s = state) => ({ ...NO_PROJECT, ...s.projects[line] })
-const change = (line, part) => set({ projects: { ...state.projects, [line]: { ...projectOf(line), ...part } } })
-export const saveFiles = (line, files, at) => change(line, { files, at })
-export const markShown = build => change(build.line, { shown: [...new Set([...projectOf(build.line).shown, build.id])] })
-export function published(line, repo, sent) {
-  change(line, { repo, sent })
+/**
+ * Where the files of a build or a module are kept. A course has one project that grows, under
+ * its own id. In system design each module has one, once for each language: "design-m1-java".
+ */
+export const projectKey = (item, language = item.language) => (lineOf(item.line).languages ? `${item.module ?? item.id}-${language}` : item.line)
+export const projectOf = (key, s = state) => ({ ...NO_PROJECT, ...s.projects[key] })
+const change = (key, part) => set({ projects: { ...state.projects, [key]: { ...projectOf(key), ...part } } })
+export const saveFiles = (key, files, at) => change(key, { files, at })
+export const markShown = build => { const key = projectKey(build); change(key, { shown: [...new Set([...projectOf(key).shown, build.id])] }) }
+export function published(key, repo, sent) {
+  change(key, { repo, sent })
   return awardStamps()
 }
 /** Back to an empty project. Scores and the repository on GitHub stay. */
-export const restartProject = line => change(line, { files: {}, at: 0 })
+export const restartProject = key => change(key, { files: {}, at: 0 })
 
 /** Arcade games pay a little XP, once per run. */
 export function finishGame(game, score) {

@@ -94,8 +94,9 @@ const settingsOf = (text, checked) => Object.entries({
   PROXIES: '0',
 }).filter(([name]) => name === 'PORT' || new RegExp(`\\b${name}\\b`).test(text))
 
-export function nodeProject({ files, given, project, stage, site }) {
-  const all = { ...Object.fromEntries(given.map(g => [g.name, g.code])), ...files }
+/** @param page the web page of the app, if it has one. @param more further parts of the README. */
+export function nodeProject({ files, given, project, stage, site, page, more }) {
+  const all = { ...Object.fromEntries(given.map(g => [g.name, g.code])), ...(page && { 'public/index.html': page }), ...files }
   const text = Object.entries(all).filter(([name]) => name.endsWith('.js')).map(([, c]) => bare(c)).join('\n')
   const uses = name => new RegExp(`require\\(\\s*['"]${name}['"]\\s*\\)`).test(text)
   const schema = all['schema.sql']
@@ -117,12 +118,12 @@ export function nodeProject({ files, given, project, stage, site }) {
       run: [
         `You need Node.js 22.9 or later${tables.length ? ', and a Postgres database. If you have Docker, `docker compose up -d` starts one' : ''}.`,
         ...(tables.length ? [code('npm install\ncp .env.example .env\nnpm run setup\nnpm start'), 'Put the address of your database in `.env`. `npm run setup` creates the tables, and leaves tables alone that are already there.'] : hasApp ? [code('npm install\nnpm start')] : ['There’s no server yet, only the parts for one. Try them in a terminal:', code('node -p "require(\'./fares\').price(3, 40)"')]),
-        ...(hasApp ? [`The app then listens on http://localhost:3000${open ? `. Try http://localhost:3000${open.path}` : ''}`] : []),
+        ...(page ? ['Then open http://localhost:3000 in your browser.'] : hasApp ? [`The app then listens on http://localhost:3000${open ? `. Try http://localhost:3000${open.path}` : ''}`] : []),
         ...(staff ? ['Everyone who signs up is a customer. To make someone staff, change it in the database:', code('UPDATE accounts SET role = \'staff\' WHERE email = \'you@example.com\';', 'sql')] : []),
       ],
       settings: hasApp ? settingsOf(text, 'config.js' in all) : [],
       test: 'npm test',
-      api,
+      api, more,
     }),
     '.gitignore': 'node_modules/\n.env\n',
     'package.json': `${JSON.stringify({

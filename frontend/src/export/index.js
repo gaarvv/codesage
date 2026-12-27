@@ -1,7 +1,11 @@
 // What a learner takes home: their files, plus everything needed to run them
 // outside of CodeSage.
+import { moduleById } from '../content/lines.js'
+import { mermaid } from '../diagram/mermaid.js'
+import { readClasses } from '../diagram/read.js'
 import { mongoProject } from './mongo.js'
 import { nodeProject } from './node.js'
+import { code } from './readme.js'
 import { springProject } from './spring.js'
 import { postgresProject, sqlProject } from './sql.js'
 
@@ -9,6 +13,17 @@ const MAKERS = { node: nodeProject, spring: springProject, sql: sqlProject, post
 
 /** Files of the build that aren't the learner's own, but that their code needs. */
 const partsOf = build => (build?.given ?? []).filter(g => !g.forChecks)
+
+/** Which project a build belongs to: the one of its course, or in system design the one of its module. */
+export const projectFor = build => moduleById(build.module).project
+
+/** In system design, every module is a project of its own, with our class, its own tests and a drawing. */
+function designProject({ build, files, project, ...rest }) {
+  const given = [...partsOf(build), ...(build.rule?.files ?? []), ...(build.home ?? [])]
+  const model = readClasses({ ...Object.fromEntries(given.map(g => [g.name, g.code])), ...files }, build.language)
+  const drawing = model?.classes.length > 1 && ['## How it fits together', code(mermaid(model), 'mermaid')]
+  return MAKERS[build.kind]({ files, given, build, project, page: build.page, home: project.repo.replace(/\W/g, ''), more: drawing || [], ...rest })
+}
 
 /**
  * @param line    the course
@@ -18,6 +33,8 @@ const partsOf = build => (build?.given ?? []).filter(g => !g.forChecks)
  */
 export function takeHome({ line, build, files, site }) {
   const total = line.modules.length
+  const project = projectFor(build)
+  if (line.languages) return designProject({ files, build, project, site, stage: `It’s the project of the module “${moduleById(build.module).name}”, in the ${line.name} course.` })
   const stage = build.number === total ? `It’s finished: all ${total} modules are in here.` : `So far it holds module 1${build.number > 1 ? ` to ${build.number}` : ''} of ${total}.`
-  return MAKERS[line.id]({ files, given: partsOf(build), build, project: line.project, stage, site })
+  return MAKERS[line.id]({ files, given: partsOf(build), build, project, stage, site })
 }

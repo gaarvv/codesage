@@ -1,7 +1,7 @@
 // One course in two languages: how its content is turned into one of them.
 import { describe, expect, it } from 'vitest'
-import { each, either, inLanguage, LANGUAGES, speakIn, text } from '../src/content/language.js'
-import { travel, watch } from '../src/content/film.js'
+import { each, either, inLanguage, LANGUAGES, speakIn } from '../src/content/language.js'
+import { classes, travel, watch } from '../src/content/film.js'
 
 const run = () => 'never called'
 const item = {
@@ -38,9 +38,12 @@ describe('one course, two languages', () => {
     const done = inLanguage(item, 'js')
     expect(inLanguage(done, 'js')).toBe(done)
   })
-  it('puts differing words into a sentence', () => {
-    const say = text`Write ${either('Luggage.java', 'luggage.js')} and ${2} tests.`
-    expect([say.java, say.js]).toEqual(['Write Luggage.java and 2 tests.', 'Write luggage.js and 2 tests.'])
+  it('picks the right words inside a sentence', () => {
+    const say = { kind: 'design', task: 'Write `«Luggage.java¦luggage.js»`, and «throw an exception¦throw an error».', list: ['«a || b¦a ?? b»', '«only Java¦»x'] }
+    expect(inLanguage(say, 'java')).toMatchObject({ task: 'Write `Luggage.java`, and throw an exception.', list: ['a || b', 'only Javax'] })
+    expect(inLanguage(say, 'js')).toMatchObject({ task: 'Write `luggage.js`, and throw an error.', list: ['a ?? b', 'x'] })
+  })
+  it('changes both sides of a value', () => {
     expect(each(either(1, 2), n => n * 10)).toEqual(either(10, 20))
     expect(each(3, n => n * 10)).toBe(30)
   })
@@ -52,6 +55,9 @@ describe('one course, two languages', () => {
     expect([java.frames[1].say, js.frames[1].say]).toEqual(['Java waits.', 'JavaScript doesn’t.'])
     const boxes = inLanguage({ kind: 'design', visual: watch([either(1, [5, 6]), 'Look.', { free: either('3', 3) }]) }, 'js').visual
     expect(boxes.frames[0]).toMatchObject({ on: [5, 6], boxes: { free: 3 } })
+  })
+  it('lets a class drawing grow', () => {
+    expect(classes([1, 'One.', ['A']], [either(2, 3), 'Two.', ['B']], [4, 'Done.']).frames).toMatchObject([{ on: [1], show: ['A'], fresh: ['A'] }, { show: ['A', 'B'], fresh: ['B'] }, { on: [4], show: ['A', 'B'], fresh: [] }])
   })
   it('turns a whole course into one language', () => {
     const course = speakIn(new Map([[item.id, item]]), 'js')

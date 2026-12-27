@@ -93,9 +93,37 @@ async function startNode(folder, id, port) {
   return `started, answered and ended with ${await ended}`
 }
 
+/** Starts a project of system design as its README says, opens its page, and asks what the build asks (`live`). */
+const startDesign = (command, setting) => async (folder, id, port, { live }) => {
+  const server = spawn('sh', ['-c', `exec ${command}`], { cwd: folder, env: { ...process.env, [setting]: String(port) } })
+  let said = ''
+  server.stdout.on('data', d => { said += d })
+  server.stderr.on('data', d => { said += d })
+  const ended = new Promise(done => server.on('close', (code, signal) => done(code ?? signal)))
+  const ask = async (method, url, body) => {
+    const answer = await fetch(`http://localhost:${port}${url}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })
+    return { status: answer.status, type: answer.headers.get('content-type'), text: await answer.text() }
+  }
+  try {
+    let page
+    for (let i = 0; i < 300 && !page && server.exitCode === null; i++) page = await ask('GET', '/').catch(() => new Promise(r => setTimeout(r, 100)))
+    must(page?.status === 200 && /text\/html/.test(page.type) && page.text.includes('</html>'), `The page: ${page?.status} ${page?.type} ${said.slice(-3000)}`)
+    for (const [line, body, status, part] of live) {
+      const [method, url] = line.split(' ')
+      const answer = await ask(method, url, body)
+      must(answer.status === status && answer.text.includes(part), `${line} should answer ${status} with ${part}: ${answer.status} ${answer.text}`)
+    }
+  } finally { server.kill('SIGTERM') }
+  await ended
+  return `opens its page, and answers ${live.length} requests`
+}
+
+const MAVEN = { test: 'mvn -B -ntp package', count: said => /Tests run: (\d+), Failures: 0, Errors: 0, Skipped: 0\s*$/m.exec(said.split('Results:')[1] ?? '')?.[0].trim() }
 const NPM = { test: 'npm install --silent --no-audit --no-fund && npm test', count: said => /^# fail 0$|^ℹ fail 0$/m.test(said) && `${/^(?:#|ℹ) pass (\d+)$/m.exec(said)?.[1]} tests` }
 export const TOOLS = {
-  spring: { test: 'mvn -B -ntp test', count: said => /Tests run: (\d+), Failures: 0, Errors: 0, Skipped: 0\s*$/m.exec(said.split('Results:')[1] ?? '')?.[0].trim() },
+  spring: { ...MAVEN, test: 'mvn -B -ntp test' },
+  'design-java': { ...MAVEN, live: startDesign('java -jar target/*.jar', 'SERVER_PORT') },
+  'design-js': { ...NPM, live: startDesign('node server.js', 'PORT') },
   node: { ...NPM, live: startNode },
   sql: { ...NPM, live: runReports },
   postgres: { ...NPM, live: runOffice },

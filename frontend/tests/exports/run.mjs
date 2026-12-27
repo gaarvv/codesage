@@ -6,9 +6,11 @@
 //   npm run check:exports -- node sql     Node.js, SQL and Postgres need Postgres' own programs
 //   npm run check:exports -- mongo        needs a mongod, in PATH or named by MONGOD
 //   npm run check:exports -- spring-m8    one module
+//   npm run check:exports -- design       needs Java 21 and Maven, as every project exists in both languages
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { inLanguage, LANGUAGES } from '../../src/content/language.js'
 import { LINES } from '../../src/content/lines.js'
 import { loadCourse } from '../../src/content/load.js'
 import { takeHome } from '../../src/export/index.js'
@@ -20,25 +22,28 @@ const jobs = []
 for (const line of LINES) {
   const course = await loadCourse(line.id)
   for (const m of line.modules) {
-    const build = course.get(m.build.id)
-    if (!build || (only.length && !only.includes(line.id) && !only.includes(m.id))) continue
-    const folder = join(root, m.id)
-    for (const [path, text] of Object.entries(takeHome({ line, build, files: build.solution, site: 'https://codesage.example' }))) {
-      mkdirSync(dirname(join(folder, path)), { recursive: true })
-      writeFileSync(join(folder, path), text)
+    if (!course.has(m.build.id) || (only.length && !only.includes(line.id) && !only.includes(m.id))) continue
+    for (const language of line.languages ? LANGUAGES.map(l => l.id) : [null]) {
+      const build = inLanguage(course.get(m.build.id), language)
+      const id = language ? `${m.id}-${language}` : m.id
+      const folder = join(root, id)
+      for (const [path, text] of Object.entries(takeHome({ line, build, files: build.solution, site: 'https://codesage.example' }))) {
+        mkdirSync(dirname(join(folder, path)), { recursive: true })
+        writeFileSync(join(folder, path), text)
+      }
+      jobs.push({ id, folder, build, tools: TOOLS[language ? `design-${language}` : line.id] })
     }
-    jobs.push({ id: m.id, folder, tools: TOOLS[line.id] })
   }
 }
 
 let bad = 0
 await Promise.all(Array.from({ length: 3 }, async () => {
   while (jobs.length) {
-    const { id, folder, tools } = jobs.shift()
+    const { id, folder, build, tools } = jobs.shift()
     const { ok, said } = await run(tools.test, folder)
     const count = tools.count(said)
     let live = ''
-    if (ok && count && tools.live) try { live = `, ${await tools.live(folder, id, 45000 + Math.floor(Math.random() * 5000))}` } catch (e) { live = null; bad++; console.log(`✗ ${id}: ${e.message}`) }
+    if (ok && count && tools.live) try { live = `, ${await tools.live(folder, id, 45000 + Math.floor(Math.random() * 5000), build)}` } catch (e) { live = null; bad++; console.log(`✗ ${id}: ${e.message}`) }
     if (live === null) continue
     if (ok && count) console.log(`✓ ${id}: ${count}${live}`)
     else { bad++; console.log(`✗ ${id}\n${said.split('\n').filter(l => !/^\s+at |Picked up/.test(l)).slice(-45).join('\n')}`) }

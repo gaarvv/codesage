@@ -6,7 +6,9 @@ import * as node from '../../src/engine/nodeEngine.js'
 import * as spring from '../../src/engine/springEngine.js'
 import { LINES } from '../../src/content/lines.js'
 import { VISUALS } from '../../src/content/visuals.js'
+import { LANGUAGES, speakIn } from '../../src/content/language.js'
 import { loadCourse } from '../../src/content/load.js'
+import { readClasses } from '../../src/diagram/read.js'
 import { bare } from '../../src/engine/sources.js'
 
 const engines = { sql, mongo, node, spring }
@@ -14,12 +16,18 @@ const show = r => JSON.stringify(r, (k, v) => (k === 'trace' ? undefined : v), 1
 const START = level => level.starter ?? ''
 
 /** The code in a lesson's words, so that a typo in a hint can't slip through. */
-const words = x => [x.story, x.task, x.intro, x.takeaway, ...(x.learn ?? []), ...(x.hints ?? []), ...(x.steps ?? [])].filter(Boolean)
+const words = x => [x.story, x.task, x.intro, x.takeaway, x.rule?.story, ...(x.learn ?? []), ...(x.hints ?? []), ...(x.steps ?? []), ...(x.interview ?? []).flat(), ...(x.visual?.frames ?? []).map(f => f.say)].filter(Boolean)
+const paired = text => text.replace(/``.+?``/g, '').split('`').length % 2 === 1
 
 /** Checks one course, or some of its modules. Each file next to this one is one part, so that they can run side by side. */
 export async function checkCourse(id, wanted = () => true) {
   const line = LINES.find(l => l.id === id)
   const course = await loadCourse(id)
+  if (!line.languages) return checkItems(line, course, wanted)
+  for (const { id: language, name } of LANGUAGES) describe(name, () => checkItems(line, speakIn(course, language), wanted))
+}
+
+function checkItems(line, course, wanted) {
   const all = line.modules.filter(m => wanted(m.number)).flatMap(m => [...m.levels, m.build, m.test].map(x => course.get(x.id)).filter(Boolean))
   const stops = all.filter(x => x.hints && !x.checks)
   const builds = all.filter(x => x.checks)
@@ -41,7 +49,7 @@ export async function checkCourse(id, wanted = () => true) {
       expect(level.hints).toHaveLength(3)
       for (const field of ['title', 'story', 'example', 'task', 'takeaway']) expect(level[field]).toBeTruthy()
       if (level.mode === 'write') expect(level.starter).toBeTruthy()
-      for (const text of words(level)) expect(text.replace(/``.+?``/g, '').split('`').length % 2, text).toBe(1)
+      for (const text of words(level)) expect(paired(text), text).toBe(true)
     })
 
     it('has a picture that follows its example', () => {
@@ -51,6 +59,11 @@ export async function checkCourse(id, wanted = () => true) {
         expect(Math.max(0, ...f.on), f.say).toBeLessThanOrEqual(lines)
         if (stations) expect(f.at).toBeLessThan(stations.length)
         expect(f.say.length).toBeLessThan(150)
+      }
+      if (line.languages) for (const f of frames) expect(f.on.length, f.say).toBeGreaterThan(0)
+      if (level.visual?.kind === 'classes') {
+        const { classes } = readClasses({ [`example.${level.language}`]: level.example }, level.language)
+        for (const f of frames) for (const name of [...f.show, ...f.fresh]) expect(classes.map(c => c.name)).toContain(name)
       }
     })
 
@@ -76,6 +89,7 @@ export async function checkCourse(id, wanted = () => true) {
         if (level.id === 'pg-3' || level.exampleOnly) return // uses something that only exists in the example
         const result = await engine.run({ code: level.example, setup: level.setup, level: { ...level, given: level.exampleGiven } })
         expect(result.error, show(result.error)).toBeUndefined()
+        if (line.languages) expect(result.logs.length).toBeGreaterThan(0)
       })
     }
   })
@@ -99,8 +113,23 @@ export async function checkCourse(id, wanted = () => true) {
       expect(build.steps.length).toBeGreaterThan(1)
       expect(new Set(build.checks.map(c => c.group)).has('works')).toBe(true)
       expect(new Set(build.checks.map(c => c.name)).size).toBe(build.checks.length)
-      for (const text of words(build)) expect(text.replace(/``.+?``/g, '').split('`').length % 2, text).toBe(1)
+      for (const text of words(build)) expect(paired(text), text).toBe(true)
     })
+    if (line.languages) {
+      it('waits with the new rule until the rest works', async () => {
+        const result = await engine.grade({ level: build, files: start })
+        expect(result.error, 'a build should start with files that run').toBeUndefined()
+        const late = result.tests.filter(t => t.group === 'rule')
+        expect(late.length).toBeGreaterThan(1)
+        for (const t of late) expect(t).toMatchObject({ ok: false, waiting: true })
+      })
+      it('has a page, and questions like those of an interview', () => {
+        expect(build.page).toMatch(/^<!doctype html>/)
+        expect(build.interview.length).toBeGreaterThanOrEqual(5)
+        for (const [question, answer] of build.interview) expect(question && answer).toBeTruthy()
+        expect(build.rule.name && build.rule.story && build.rule.files.length).toBeTruthy()
+      })
+    }
   })
 
   describe.each(tests)('$id', test => {
@@ -111,7 +140,7 @@ export async function checkCourse(id, wanted = () => true) {
         expect(q.options, q.question).toHaveLength(4)
         expect(new Set(q.options).size, q.question).toBe(4)
         expect(q.why).toBeTruthy()
-        for (const text of [q.question, q.why, ...q.options]) expect(text.replace(/``.+?``/g, '').split('`').length % 2, text).toBe(1)
+        for (const text of [q.question, q.why, ...q.options]) expect(paired(text), text).toBe(true)
       }
     })
     it.each(test.tasks)('$id $name', async task => {

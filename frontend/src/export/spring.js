@@ -3,7 +3,6 @@ import { bare } from '../engine/sources.js'
 import { address, code, readme } from './readme.js'
 
 const SPRING_BOOT = '4.2.1'
-const HOME = 'ticketoffice'
 
 /** Where every name comes from that a learner may use without an import on CodeSage. */
 export const PACKAGES = {
@@ -68,7 +67,7 @@ const words = text => bare(text).replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\])*"/g, '"
 const declared = text => [...words(text).matchAll(/\b(?:class|interface|record|enum)\s+([A-Z]\w*)/g)].map(m => m[1])
 
 /** Adds the package and the imports, and leaves the rest as the learner wrote it. */
-export function javaFile(name, text, own) {
+export function javaFile(name, text, own, home) {
   const body = text.replace(/^\s*package .*;\s*$/m, '').replace(/^\s*import .*;[ \t]*\n?/gm, '').trim()
   const plain = words(body)
   const used = new Set([...plain.matchAll(/(?<![.\w])[A-Z]\w*/g)].map(m => m[0]).filter(n => HOME_OF[n] && !own.has(n)).map(n => HOME_OF[n]))
@@ -79,7 +78,7 @@ export function javaFile(name, text, own) {
   // Java wants a public type to be in a file of its own name.
   const main = name.replace(/\.java$/, '').split('/').pop()
   const visible = body.replace(/^public (?=(?:final |abstract |sealed )*(?:class|interface|record|enum)\s+(\w+))/gm, (all, type) => (type === main ? all : ''))
-  return `package ${HOME};\n\n${imports.length ? `${imports.join('\n').trim()}\n\n` : ''}${visible}\n`
+  return `package ${home};\n\n${imports.length ? `${imports.join('\n').trim()}\n\n` : ''}${visible}\n`
 }
 
 const starter = (id, scope) => `    <dependency>
@@ -135,7 +134,7 @@ ${parts.filter(Boolean).join('\n')}
 `
 }
 
-const APPLICATION = `package ${HOME};
+const APPLICATION = home => `package ${home};
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -147,7 +146,7 @@ public class Application {
   }
 }
 `
-const STARTS = `package ${HOME};
+const STARTS = home => `package ${home};
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -168,42 +167,48 @@ const DATABASE = `
 # spring.jpa.hibernate.ddl-auto=update
 `
 
+/** Every class with the annotations above it. */
+const HEAD = /((?:@\w+(?:\([^)]*\))?\s*)+)(?:(?:public|final)\s+)*class\s/g
 function routes(files) {
+  const path = args => /"([^"]*)"/.exec(args ?? '')?.[1] ?? ''
   return Object.values(files).flatMap(text => {
     const plain = bare(text)
-    const at = plain.search(/\bclass\s/)
-    const path = args => /"([^"]*)"/.exec(args ?? '')?.[1] ?? ''
-    const base = path(/@RequestMapping\(([^)]*)\)/.exec(plain.slice(0, Math.max(at, 0)))?.[1])
-    return [...plain.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping(?:\(([^)]*)\))?/g)].map(([, verb, args]) => address(verb.toUpperCase(), base + path(args)))
+    const controllers = [...plain.matchAll(HEAD)].filter(m => /@(RestController|Controller|RequestMapping)\b/.test(m[1])).map(m => ({ at: m.index, base: path(/@RequestMapping\(([^)]*)\)/.exec(m[1])?.[1]) }))
+    return [...plain.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping(?:\(([^)]*)\))?/g)].map(({ index, 1: verb, 2: args }) => address(verb.toUpperCase(), (controllers.findLast(c => c.at < index)?.base ?? '') + path(args)))
   })
 }
 
-/** @param files the learner's files. @param given what came with the build. */
-export function springProject({ files, given, project, stage, site }) {
+/**
+ * @param files the learner's files. @param given what came with the build.
+ * @param page the web page of the app, if it has one. @param more further parts of the README.
+ * @param home the name of the Java package. Keep it for the courses that have one: all files would move.
+ */
+export function springProject({ files, given, project, stage, site, page, more, home = 'ticketoffice' }) {
   const all = { ...Object.fromEntries(given.map(g => [g.name, g.code])), ...files }
   const java = Object.fromEntries(Object.entries(all).filter(([name, text]) => name.endsWith('.java') && text.trim()))
   const own = new Set(Object.values(java).flatMap(declared))
   const out = {}
   for (const [name, text] of Object.entries(java)) {
     const isTest = /@Test\b/.test(bare(text)) || /Tests?\.java$/.test(name)
-    out[`src/${isTest ? 'test' : 'main'}/java/${HOME}/${name.split('/').pop()}`] = javaFile(name, text, own)
+    out[`src/${isTest ? 'test' : 'main'}/java/${home}/${name.split('/').pop()}`] = javaFile(name, text, own, home)
   }
   const written = Object.values(out).join('\n')
-  if (!own.has('Application')) out[`src/main/java/${HOME}/Application.java`] = APPLICATION
-  if (!own.has('ApplicationTest')) out[`src/test/java/${HOME}/ApplicationTest.java`] = STARTS
+  if (!own.has('Application')) out[`src/main/java/${home}/Application.java`] = APPLICATION(home)
+  if (!own.has('ApplicationTest')) out[`src/test/java/${home}/ApplicationTest.java`] = STARTS(home)
   const settings = Object.entries(all).filter(([name]) => name.endsWith('.properties')).map(([, text]) => text.trim()).join('\n')
   const stored = /jakarta\.persistence/.test(written)
   if (settings || stored) out['src/main/resources/application.properties'] = `${settings}\n${stored && !/spring\.datasource/.test(settings) ? DATABASE : ''}`.trimStart()
+  if (page) out['src/main/resources/static/index.html'] = page
   const variables = [...settings.matchAll(/\$\{([A-Z][A-Z0-9_]*):?([^}]*)\}/g)]
   const api = routes(java)
   const open = api.find(r => r.verb === 'GET' && !r.path.includes('{'))
   return {
     'README.md': readme({
       project, stage, site,
-      run: ['You need Java 21 and [Maven](https://maven.apache.org).', code('mvn spring-boot:run'), `The app then listens on http://localhost:8080${open ? `. Try http://localhost:8080${open.path}` : ''}`],
+      run: ['You need Java 21 and [Maven](https://maven.apache.org).', code('mvn spring-boot:run'), page ? 'Then open http://localhost:8080 in your browser.' : `The app then listens on http://localhost:8080${open ? `. Try http://localhost:8080${open.path}` : ''}`],
       settings: variables.map(([, name, otherwise]) => [name, otherwise]),
       test: 'mvn test',
-      api,
+      api, more,
     }),
     '.gitignore': 'target/\ndata/\n.env\n.idea/\n.vscode/\n',
     'pom.xml': pom(written, project),

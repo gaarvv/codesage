@@ -9,7 +9,8 @@ import { PATH } from './progress.js'
 const PASS = 'codesage_github'
 const STATE = 'codesage_github_state'
 const HOURS = 8
-const LINE = /^[a-z]{1,20}$/
+/** The project to come back to: a course, or one module of system design. */
+const PROJECT = /^[a-z]{1,20}(-m\d{1,2})?$/
 const NAME = /^[A-Za-z0-9._-]{1,100}$/
 const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/
 
@@ -58,7 +59,7 @@ export function createGithub({ clientId, clientSecret, slug, fetch = globalThis.
   async function back(request, params) {
     const state = cookieIn(request, STATE)
     const line = state.split('.')[0]
-    if (!state || state !== params.get('state') || !LINE.test(line)) return redirect('/?github=stale')
+    if (!state || state !== params.get('state') || !PROJECT.test(line)) return redirect('/?github=stale')
     const done = (answer, cookies = []) => redirect(`/project/${line}?github=${answer}`, [setCookie(request, STATE, '', 0, 'Lax'), ...cookies])
     if (!params.get('code')) return done('no')
     const swap = await fetch(`${web}/login/oauth/access_token`, {
@@ -156,7 +157,7 @@ export function createGithub({ clientId, clientSecret, slug, fetch = globalThis.
       const params = new URL(request.url).searchParams
       const line = params.get('go')
       // The way to GitHub and back. The browser follows these itself, so they can't be fetched.
-      if (ready && LINE.test(line ?? '')) return go(request, line)
+      if (ready && PROJECT.test(line ?? '')) return go(request, line)
       if (ready && params.has('state')) return back(request, params).catch(error => { console.error(error); return redirect('/?github=trouble') })
       return only(async () => { const pass = await passOf(request); return reply({ login: pass?.login ?? null }) })(request)
     },

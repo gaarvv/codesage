@@ -1,0 +1,23 @@
+/* The drawing of the learner's classes */
+.uml { overflow: auto; scrollbar-width: thin; background: var(--drawing); }
+.uml svg { display: block; width: min(100%, var(--w)); min-width: calc(var(--w) * 0.72); height: auto; margin: auto; overflow: visible; }
+.uml-box { transition: transform 0.35s, opacity 0.35s; }
+.uml-back { fill: var(--panel); stroke: var(--line); stroke-width: 2.5; }
+.uml-shade { fill: color-mix(in srgb, var(--line) 28%, transparent); }
+.uml-box text { fill: var(--ink); }
+.uml-name { font: 800 17px var(--sans); letter-spacing: -0.01em; }
+.uml-label, .uml-note { font: 600 13px var(--sans); }
+.uml-box .uml-label, .uml-note, .uml-box .is-hidden { fill: var(--muted); }
+.uml-row { font: 500 13px var(--mono); }
+.uml-line { transition: opacity 0.35s; }
+.uml-line > path:first-child { fill: none; stroke: var(--ink); stroke-width: 2.25; }
+.uml-line[data-dashed] > path:first-child { stroke-dasharray: 7 5; }
+.uml-diamond { fill: var(--ink); }
+.uml-triangle { fill: var(--drawing); stroke: var(--ink); stroke-width: 2.25; stroke-linejoin: round; }
+.uml-box[data-extra] .uml-back { fill: var(--ours); stroke: var(--ours-edge); stroke-dasharray: 8 6; }
+.uml-box[data-fresh] .uml-back { fill: color-mix(in srgb, var(--line) 13%, var(--panel)); stroke-width: 4; }
+.uml [data-hidden] { opacity: 0; }
+.uml-ok circle { fill: var(--good); } .uml-no circle { fill: var(--bad); }
+.uml-ok path, .uml-no path { fill: none; stroke: var(--panel); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.uml-ok, .uml-no { stroke: var(--drawing); stroke-width: 3; }
+@media (prefers-reduced-motion: reduce) { .uml-box, .uml-line { transition: none; } }

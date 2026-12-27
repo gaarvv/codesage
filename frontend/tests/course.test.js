@@ -5,19 +5,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { cleanProgress } from '../server/progress.js'
+import { inLanguage, LANGUAGES } from '../src/content/language.js'
 import { LINES } from '../src/content/lines.js'
 import { loadCourse } from '../src/content/load.js'
 import { readRepo } from '../src/export/github.js'
-import { takeHome } from '../src/export/index.js'
+import { projectFor, takeHome } from '../src/export/index.js'
 import { zip } from '../src/export/zip.js'
 import { merge } from '../src/game/merge.js'
 import { openBuild } from '../src/game/project.js'
 import { shuffle } from '../src/game/rules.js'
 import { courseFinished, courseScore, draw, moduleState, nextStep, PASS, scoreBuild, scoreTest, solved, suggest } from '../src/game/scores.js'
-import { completed } from '../src/game/store.js'
+import { completed, projectKey } from '../src/game/store.js'
 
 const courses = new Map(await Promise.all(LINES.map(async l => [l.id, await loadCourse(l.id)])))
-const builds = LINES.flatMap(line => line.modules.map(m => ({ line, m, build: courses.get(line.id).get(m.build.id) })))
+/** Every build, and those of system design in both languages. */
+const builds = LINES.flatMap(line => line.modules.flatMap(m => (line.languages ? LANGUAGES.map(l => l.id) : [null]).map(language => ({ line, m, build: inLanguage(courses.get(line.id).get(m.build.id), language) }))))
 const SPRING = LINES.find(l => l.id === 'spring')
 const on = '2026-03-01'
 const start = () => structuredClone(completed({}))
@@ -105,9 +107,9 @@ describe('the way through a course', () => {
 describe('the project', () => {
   it('grows from build to build', () => {
     for (const { build, line } of builds) {
-      const before = builds.find(b => b.line === line && b.build.number === build.number - 1)
-      const mine = { ...before?.build.solution, 'mine.txt': 'my own file' }
-      const { files, practice } = openBuild(build, { files: build.number === 1 ? {} : mine, at: build.number - 1 })
+      const before = !line.languages && builds.find(b => b.line === line && b.build.number === build.number - 1)
+      const mine = { ...before?.build?.solution, 'mine.txt': 'my own file' }
+      const { files, practice } = openBuild(build, { files: before ? mine : {}, at: build.number - 1 })
       expect(practice).toBe(null)
       if (before) expect(files).toMatchObject(mine)
       for (const name of Object.keys(build.adds ?? {})) expect(files, build.id).toHaveProperty([name])
@@ -127,7 +129,7 @@ describe('the project', () => {
   it('survives being saved in an account', () => {
     for (const { line, build, m } of builds) {
       const repo = { repo: 'ada/ticket-office', sent: Object.keys(takeHome({ line, build, files: build.solution, site: 'https://x.example' })) }
-      const s = { ...played(line, m.number), projects: { [line.id]: { files: build.solution, ...repo, at: m.number, shown: [build.id] } } }
+      const s = { ...played(line, m.number), projects: { [projectKey(build)]: { files: build.solution, ...repo, at: m.number, shown: [build.id] } } }
       expect(cleanProgress(s), build.id).toEqual(s)
     }
     const odd = cleanProgress({ projects: { spring: { files: { '../x.java': 'a', 'A.java': 5, 'B.java': 'b' }, repo: 'https://evil', sent: ['../../x', 'ok.txt'], at: 99 }, cobol: {} }, tests: { a: { best: 999 } } })
@@ -161,7 +163,7 @@ describe('taking it home', () => {
       const named = Object.keys(files)
       const own = Object.entries(b.build.solution)
       for (const [name, text] of own) expect(named.some(path => path.endsWith(name.split('/').at(-1)) && files[path].includes(text.trim().split('\n').at(-1))), `${b.build.id} ${name}`).toBe(true)
-      expect(files['README.md']).toContain(`# ${b.line.project.name}`)
+      expect(files['README.md']).toContain(`# ${projectFor(b.build).name}`)
       expect(files['README.md']).toContain('https://codesage.example')
       expect(files['README.md'], b.build.id).not.toMatch(/undefined|\[object|null/)
       expect(files['.gitignore']).toBeTruthy()

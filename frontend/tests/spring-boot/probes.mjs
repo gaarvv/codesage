@@ -330,4 +330,28 @@ record Box(Bag bag, Map<Kind, Integer> prices, Set<String> keys, Collection<Inte
   @GetMapping("/main") String main() { return main.name() + other.name(); } @GetMapping("/all") List<String> all() { return all.stream().map(Pay::hello).sorted().toList(); } @GetMapping("/names") List<String> names() { return byName.keySet().stream().sorted().toList(); } @GetMapping("/by/{name}") String by(@PathVariable String name) { return byName.containsKey(name) ? byName.get(name).name() : "none"; } }`,
     requests: get('/main', '/all', '/names', '/by/points', '/by/voucher', '/by/x') },
   { name: 'a link with no @ManyToOne', fails: true, code: '@Entity class A { @Id Long id; }\n@Entity class B { @Id Long id; A a; }\ninterface Bs extends JpaRepository<B, Long> {}' },
+  { name: 'own classes named like the library’s', code: `class Lock { private final String code; private int tries; Lock(String code) { this.code = code; } boolean fits(String other) { tries++; return code.equals(other); } int tries() { return tries; } static Lock of(String code) { return new Lock(code); } }
+interface Clock { int now(); }
+class Fixed implements Clock { private int at; Fixed(int at) { this.at = at; } public int now() { return at; } void later(int by) { at += by; } }
+class Queue { private final List<String> names = new ArrayList<>(); void add(String name) { names.add(name); } String next() { return names.remove(0); } int size() { return names.size() * 10; } }
+class Stack<T> { private final List<T> items = new ArrayList<>(); void push(T item) { items.add(item); } T top() { return items.get(items.size() - 1); } }
+record Entry(String key, int value) {}
+record Page(int number, String text) { static final int MOST = 12; }
+record User(String name, Lock lock) {}
+class Random { int nextInt(int most) { return most - 1; } }
+interface Function { int apply(int x); }
+enum Sort { FAST, SLOW; Sort other() { return this == FAST ? SLOW : FAST; } }
+class Duration { final int days; Duration(int days) { this.days = days; } Duration plus(Duration other) { return new Duration(days + other.days); } }
+@RestController class Probe {
+  private Lock lock = new Lock("47"); private final Fixed clock = new Fixed(5); private final Map<String, Lock> locks = new TreeMap<>();
+  private int read(Clock clock) { return clock.now(); }
+  private boolean open(Lock lock, String code) { return lock.fits(code); }
+  @GetMapping("/lock") List<Object> lock() { Lock other = Lock.of("11"); locks.put("a", other); boolean one = open(lock, "47"); lock = other; return List.of(one, open(lock, "47"), lock.tries(), locks.get("a") == lock); }
+  @GetMapping("/clock") int clock() { clock.later(2); Clock c = () -> 40; return read(clock) + read(c); }
+  @GetMapping("/queue") String queue() { Queue q = new Queue(); q.add("Ann"); q.add("Ben"); return q.next() + q.size(); }
+  @GetMapping("/stack") int stack() { Stack<Integer> s = new Stack<>(); s.push(3); s.push(4); return s.top() + 1; }
+  @GetMapping("/records") List<Object> records() { Entry e = new Entry("a", 1); Page p = new Page(Page.MOST, "x"); User u = new User("Ann", lock); return List.of(e, p, u.name(), e.equals(new Entry("a", 1)), e.toString()); }
+  @GetMapping("/more") List<Object> more() { Random r = new Random(); Function f = x -> x * 2; Duration d = new Duration(2).plus(new Duration(3)); return List.of(r.nextInt(6), f.apply(4), Sort.FAST.other(), Sort.valueOf("SLOW"), d.days); }
+}`,
+    requests: get('/lock', '/clock', '/queue', '/stack', '/records', '/more') },
 ]

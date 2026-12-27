@@ -3,6 +3,9 @@
 //
 // A stop is [id, name, title, xp]. The id never changes: progress is saved under it.
 // 'last' marks the big stop that ended a line before there were modules.
+//
+// A line with `languages` is taught in Java and JavaScript, and each of its modules has a
+// project of its own. `soon` lists the parts that aren't written yet: [name, about, project].
 export const OUTLINE = [
   {
     id: 'sql', letter: 'S', name: 'SQL', about: 'Ask questions of any database. Start here if you’re new.',
@@ -155,6 +158,42 @@ export const OUTLINE = [
       {
         name: 'Tests and production', about: 'Change code without fear, and run it where strangers can use it.', build: ['Ready to open', 'Write tests that catch the bugs we planted, then publish it.'],
         stops: [['spring-test-first', 'A first test', 'Prove it works', 45], ['spring-test-edges', 'Test the edges', 'Catch the planted bugs', 50], ['spring-test-fake', 'Stand-ins', 'A clock you control', 50], ['spring-logs', 'Useful logs', 'What happened at 3 am?', 45], ['spring-cache', 'Caching', 'Ask once, answer often', 50]],
+      },
+    ],
+  },
+  {
+    id: 'design', letter: 'D', name: 'System design', about: 'Decide which classes and which services a program needs, and defend it. In Java or JavaScript.', languages: true,
+    parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }],
+    modules: [
+      {
+        name: 'Classes with one job', about: 'Find the classes in a story, and give each of them one job.', build: ['The car park', 'Tickets, prices and parking places, each looked after by its own class.'],
+        project: { name: 'Station car park', repo: 'station-car-park', about: 'A car park with a page for the barrier: drivers take a ticket, and pay for the hours they stayed.' },
+        stops: [['design-words', 'From words to classes', 'The left luggage office', 35], ['design-private', 'Keep your data to yourself', 'The card that went below zero', 40], ['design-parts', 'Has a, or is a', 'A train is not an engine', 40], ['design-one-job', 'One reason to change', 'The machine that did it all', 45], ['design-values', 'Values that never change', 'Ten cents too many', 45]],
+      },
+    ],
+    soon: [
+      {
+        name: 'Code design', modules: [
+          ['Change without breaking', 'Add new rules without touching the code that works.', 'A bill splitter for a group trip'],
+          ['Patterns', 'Six ways out of a mess that others have found before you.', 'Delay alerts by e-mail and text message'],
+          ['Many people at once', 'Two people click at the same moment, and nobody loses.', 'A cinema that never sells a seat twice'],
+        ],
+      },
+      {
+        name: 'Big systems', modules: [
+          ['APIs and data', 'Plan the requests and the tables before the code.', 'Short links'],
+          ['How big is it?', 'Work out how much traffic is coming, and what jams first.', 'The same short links, for millions'],
+          ['Remember the answer', 'Caches: what to keep, how long, and when it’s wrong.', 'A leaderboard'],
+          ['Data on many machines', 'Copies, shards, and what happens when a machine dies.', 'A news feed'],
+          ['Queues and failures', 'Do it later, do it again, and never do it twice.', 'Order e-mails'],
+        ],
+      },
+      {
+        name: 'Microservices', modules: [
+          ['Split it up', 'Where to cut one program into services, and where not to.', 'Food orders'],
+          ['Money and promises', 'Keep an order right when half of it fails.', 'A checkout'],
+          ['The interview', 'From an empty board to a system you can defend.', 'A ticket platform of four services'],
+        ],
       },
     ],
   },

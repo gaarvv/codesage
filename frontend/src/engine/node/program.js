@@ -35,6 +35,8 @@ export function syntaxError(name, code) {
   }
 }
 
+/** The engine writes this[#prices] in its messages, but nobody types it like that. */
+export const readable = message => String(message).replace(/\[(#\w+)\]/g, '.$1')
 /** Where an error came from in the learner's own files: { name, line }. */
 export function placeOf(error, files) {
   for (const [, path, line] of String(error?.stack ?? '').matchAll(/(\/app\/[\w./-]+?\.(?:js|json)):(\d+)/g)) {
@@ -110,11 +112,12 @@ export function startProgram(files, { env = {}, db, modules = {} } = {}) {
 
   // ---- What can be required ----
   const unhandled = []
-  const express = makeExpress(network, (e, text) => { unhandled.push(e); queueMicrotask(() => queueMicrotask(() => write('error')(text))) }) // after 'finish', like the real one
+  const express = makeExpress(network, (e, text) => { unhandled.push(e); queueMicrotask(() => queueMicrotask(() => write('error')(text))) }, path => files[nameOf(path)]) // after 'finish', like the real one
   const events = Object.assign(EventEmitter, { default: EventEmitter })
   const tooMuch = (what, name) => { throw new Error(`${what} doesn’t work on CodeSage. ${name}`) }
+  const nameOf = path => tidyPath(String(path).startsWith('/') ? String(path) : `${ROOT}/${path}`).slice(ROOT.length + 1)
   const read = (path, encoding) => {
-    const name = tidyPath(String(path).startsWith('/') ? String(path) : `${ROOT}/${path}`).slice(ROOT.length + 1)
+    const name = nameOf(path)
     if (!(name in files)) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${path}'`), { code: 'ENOENT', path })
     return encoding ? files[name] : Buffer.from(files[name])
   }

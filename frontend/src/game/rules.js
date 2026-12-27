@@ -107,13 +107,14 @@ export const STAMPS = [
   { id: 'mongo', name: 'MongoDB terminus', how: 'Pass every build and test on the MongoDB line', earned: s => s.linesDone.includes('mongo') },
   { id: 'node', name: 'Node.js terminus', how: 'Pass every build and test on the Node.js line', earned: s => s.linesDone.includes('node') },
   { id: 'spring', name: 'Spring terminus', how: 'Pass every build and test on the Spring Boot line', earned: s => s.linesDone.includes('spring') },
+  { id: 'design-1', name: 'Code designer', how: 'Pass every build and test of code design, the first part of System design', earned: s => s.partsDone.includes('design-1') },
   { id: 'build', name: 'Built it', how: 'Finish your first build', earned: s => s.builds >= 1 },
   { id: 'marks', name: 'Full marks', how: 'Score 100 on a module test', earned: s => s.topTest >= 100 },
   { id: 'publish', name: 'Published', how: 'Put a project on GitHub', earned: s => s.published },
   { id: 'jobs', name: 'Full shift', how: 'Finish all three jobs in one day', earned: s => s.fullShift },
   { id: 'switch', name: 'Points operator', how: 'Route 20 requests in one run of Switchyard', earned: s => s.best.switch >= 20 },
   { id: 'paint', name: 'New paint', how: 'Buy something at the depot', earned: s => s.bought },
-  { id: 'network', name: 'Whole network', how: 'Finish every line', earned: s => s.allDone },
+  { id: 'network', name: 'Whole network', how: 'Finish every line that’s complete', earned: s => s.allDone },
 ]
 
 export function shuffle(list, random = Math.random) {

@@ -20,6 +20,7 @@ const short = (text, most = 120) => (text.length > most ? `${text.slice(0, most 
  *   make(name, args), statics(name), call(object, method, args), read(object, name)
  *   view(value)      { plain }, { list }, { map: [[key, value]] } or { type, keys, get, open }. `open` objects have methods.
  *   shake(value)     changes a list or map, if it lets itself be changed
+ *   exposed(object)  [name, what to do about it] for a field that others can write, or undefined
  *   refused(error)   { type, message, accident } for an exception of the learner's code, or null
  *   tell(error)      the same error in words, with its place in the code
  * @param trace   gets one entry for everything that's done, to show next to a failed check
@@ -109,7 +110,13 @@ export function tools(driver, trace = []) {
     if (await show() !== before) throw new Error(`Anybody can change what your ${driver.view(object).type} keeps: when we changed the list that ${method}() gave us, the ${driver.view(object).type} changed with it. Give out a copy.`)
   }
 
-  return { make, statics, read, refusal, meddle, trace }
+  /** Complains if others can write what an object keeps, past all its methods. */
+  async function closed(thing) {
+    const [name, tip] = driver.exposed(thing[REAL]) ?? []
+    if (name) { const { type } = driver.view(thing[REAL]); throw new Error(`Anybody can change ${name} of your ${type}, without asking the ${type}. ${tip}`) }
+  }
+
+  return { make, statics, read, refusal, meddle, closed }
 }
 
 /** A check called something that turned out to be a value. The name, or undefined if that isn't what went wrong. */

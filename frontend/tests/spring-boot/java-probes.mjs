@@ -258,5 +258,6 @@ export const REFUSED = [
   ['an Object where text is needed', 'class A { String go(Map<String, Object> m) { String s = m.get("name"); return s; } }', /Object can’t be used where String is needed/],
   ['the wrong kind of value for a method', 'class A { void go(String s) { } void all() { go(5); } }', /go needs String for s, but was given int/],
   ['Entry without Map', 'class A { void go(Map<String, Integer> m) { for (Entry<String, Integer> e : m.entrySet()) e.getKey(); } }', /There is no class called Entry/],
+  ['an own Lock takes the place of the library’s', 'class Lock { } class A { Lock lock = new ReentrantLock(); }', /ReentrantLock can’t be used where Lock is needed/],
   ['too few values for a method', 'class A { void go(String s, int n) { } void all() { go("a"); } }', /go needs \(String s, int n\)/],
 ]

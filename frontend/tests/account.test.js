@@ -155,12 +155,29 @@ describe('the sign-in API', () => {
     for (const item of [...ENGINES, ...LIVERIES, SPARE]) b.game.buy(item)
     b.game.countSandbox()
     b.game.todaysJobs().forEach(j => b.game.claimJob(j.id))
+    b.game.setLanguage('js')
+    for (const key of ['node', 'design-m1-java', 'design-m12-js']) b.game.saveFiles(key, { 'app.js': 'x' }, 1)
+    b.game.saveDraft('design-words-js', 'class Luggage {}')
     const full = b.game.portable()
     expect(cleanProgress(full)).toEqual(full)
+    expect(Object.keys(cleanProgress({ projects: Object.fromEntries(['design', 'design-m1', 'design-m0-js', 'design-m13-js', 'design-m1-python', 'design-m1-js'].map(k => [k, {}])) }).projects)).toEqual(['design-m1-js'])
+    expect(cleanProgress({ language: 'python' }).language).toBe(null)
     expect(cleanProgress(b.game.completed({}))).toEqual(b.game.completed({}))
     expect(cleanProgress({ xp: 1e99, coins: -4, done: { 'sql-1': { stars: 9 }, '<b>': { stars: 1 } }, days: ['today', '2026-01-02'], drafts: { a: 4, b: 'x\u0000y' }, admin: true, today: 'no', best: null }))
       .toMatchObject({ xp: 10_000_000, coins: 0, done: {}, days: ['2026-01-02'], drafts: { b: 'xy' }, best: { rush: 0 } })
     expect(cleanProgress({ admin: true })).not.toHaveProperty('admin')
+  })
+})
+
+describe('a page that was opened before there were two languages', () => {
+  it('can’t erase what it doesn’t know', async () => {
+    const v = visitor()
+    await v.send('POST', 'session', { credential: await google() })
+    const progress = { ...cleanProgress({}), language: 'js' }
+    expect((await v.send('PUT', 'progress', { progress, version: 0, save: 'new-page' })).status).toBe(200)
+    const { language, ...older } = progress
+    expect((await v.send('PUT', 'progress', { progress: { ...older, xp: 5 }, version: 1, save: 'older-page' })).status).toBe(200)
+    expect((await v.send('GET', 'session')).data).toMatchObject({ version: 2, progress: { xp: 5, language: 'js' } })
   })
 })
 

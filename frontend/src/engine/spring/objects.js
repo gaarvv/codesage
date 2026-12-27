@@ -46,6 +46,8 @@ export function javaObjects(rt, tell) {
       const isType = object instanceof ClassRef
       const all = rt.findMethods(cls, method).filter(m => !m.mods.has('private'))
       const options = isType ? all.filter(m => m.mods.has('static')) : all
+      // Every object has these, also if nobody wrote them.
+      if (!options.length && !isType && ['equals', 'hashCode', 'toString'].includes(method)) return rt.invoke(object, method, args)
       if (isType && all.length && !options.length) throw new Problem(`${method} should be static, so that it can be called without an object: static ${showType(all[0].returns)} ${method}${listed(all[0].params)}`)
       if (!options.length) throw new Problem([`${called(cls)} needs a method called ${method}.`, didYouMean(method, [...rt.chain(cls)].flatMap(c => c.methods.map(m => m.name)))].filter(Boolean).join(' '))
       const found = fitting(options, args, [...(cls.typeParams ?? []), ...options.flatMap(m => m.generics)])
@@ -83,6 +85,11 @@ export function javaObjects(rt, tell) {
         else if (v instanceof JMap) rt.invoke(v, 'put', ['x', null])
         else rt.invoke(v, 'add', [null])
       } else if (v instanceof JObj && v.base) this.shake(v.base)
+    },
+    exposed(object) {
+      const plain = t => !t.dims && (/^[a-z]/.test(t.name) || ['String', 'Integer', 'Long', 'Double', 'Boolean'].includes(t.name) || ['record', 'enum'].includes(rt.classes.get(t.name)?.kind))
+      const field = rt.chain(object.cls).flatMap(c => c.fields).find(f => !f.mods.has('private') && !f.mods.has('static') && !(f.mods.has('final') && plain(f.type)))
+      return field && [field.name, `Write private in front of it.`]
     },
     refused(e) {
       if (!(e instanceof Thrown)) return null

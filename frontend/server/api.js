@@ -98,9 +98,10 @@ export function createApi({ query, keys, clientId }) {
       if (!clean || !Number.isInteger(version) || typeof save !== 'string' || save.length > 64) throw new Refusal(400, 'That isn’t progress we can save.')
       const token = hash(tokenIn(request))
       // One statement checks the session, checks the version and saves, so two
-      // devices saving at the same moment can't overwrite each other.
+      // devices saving at the same moment can't overwrite each other. With ||, a page that
+      // was opened before we added a field can't erase it.
       const [saved] = await query(
-        `UPDATE learners l SET progress = $2::jsonb, version = l.version + 1, save_id = $4, updated_at = now()
+        `UPDATE learners l SET progress = l.progress || $2::jsonb, version = l.version + 1, save_id = $4, updated_at = now()
          FROM sessions s
          WHERE s.token_hash = $1 AND s.expires_at > now() AND l.id = s.learner_id AND l.version = $3
          RETURNING l.version`, [token, JSON.stringify(clean), version, save])

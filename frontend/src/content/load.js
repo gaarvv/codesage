@@ -7,6 +7,7 @@ const FILES = {
   mongo: () => import('./courses/mongo/index.js'),
   node: () => import('./courses/node/index.js'),
   spring: () => import('./courses/spring/index.js'),
+  design: () => import('./courses/design/index.js'),
 }
 const loading = {}
 
