@@ -4,14 +4,27 @@
 /** A double. Kept apart from int so that 7 / 2 is 3 and 4.0 still prints as 4.0. */
 export class Dbl { constructor(v) { this.v = v } }
 export class Chr { constructor(v) { this.v = v } }
-export class JList { constructor(items = [], fixed = false) { this.items = items; this.fixed = fixed } }
+/** `type` is the Java class it was made from. `mod` counts changes, so that a loop notices them. */
+export class JList { constructor(items = [], fixed = false, type = 'List') { this.items = items; this.fixed = fixed; this.type = type; this.mod = 0 } }
 export class JArray { constructor(items) { this.items = items } }
+/** `items` may be endless, as streams take one at a time. `kind` is int, long or double for streams of plain numbers. */
 export class JStream { constructor(items, kind = null) { this.items = items; this.kind = kind } }
-export class JOptional { constructor(value = null) { this.value = value } }
+export class JOptional { constructor(value = null, kind = null) { this.value = value; this.kind = kind } }
 export class JEntry { constructor(key, value) { this.key = key; this.value = value } }
-/** Maps and sets find things by Java equality, so they file values under a text key. */
-export class JMap { constructor(sorted = false, fixed = false) { this.data = new Map(); this.sorted = sorted; this.fixed = fixed } }
-export class JSet { constructor(sorted = false, fixed = false) { this.data = new Map(); this.sorted = sorted; this.fixed = fixed } }
+/**
+ * Maps find things by Java equality, so they file entries under a text key. `order` is
+ * linked (as they were added), hash (as a real HashMap would show them) or sorted, then `by` can hold a comparator.
+ */
+export class JMap {
+  constructor(order = 'linked', type = 'Map', fixed = false) { this.data = new Map(); this.order = order; this.type = type; this.fixed = fixed; this.mod = 0; this.room = 16; this.by = null }
+}
+/** A set is a map without values, as in Java. That way keySet() can show the keys of a map that's still in use. */
+export class JSet {
+  constructor(map = new JMap(), type = 'Set', view = false) { this.map = map; this.type = type; this.view = view }
+  get fixed() { return this.map.fixed }
+}
+/** What values() and entrySet() give back: the same map, seen from another side. */
+export class JView { constructor(map, part) { this.map = map; this.part = part; this.type = part === 'entries' ? 'Set' : 'Collection' } }
 /** Objects provided by a library: a counter, a logger, a ResponseEntity. */
 export class Native { constructor(type, state = {}) { this.type = type; Object.assign(this, state) } }
 /** An object of a class the learner wrote, or an exception. */
@@ -31,16 +44,23 @@ export class Thrown extends Error {
 export const isNumber = v => typeof v === 'number' || v instanceof Dbl || v instanceof Chr
 export const num = v => (v instanceof Dbl ? v.v : v instanceof Chr ? v.v.charCodeAt(0) : v)
 
+/** Long.MAX_VALUE. A JavaScript number can't hold it, so 2^63, which no long can be, stands for it. */
+export const LONG_MAX = 2 ** 63
+/** A whole number with all of its digits. */
+export const exact = v => (v === LONG_MAX ? 2n ** 63n - 1n : BigInt(v))
+
 export function typeName(v) {
   if (v === null || v === undefined) return 'null'
   if (typeof v === 'string') return 'String'
   if (typeof v === 'number') return 'int'
   if (typeof v === 'boolean') return 'boolean'
   if (typeof v === 'function') return 'a lambda'
-  if (v instanceof JObj) return v.cls.name
-  if (v instanceof Native) return v.type
-  return { Dbl: 'double', Chr: 'char', JList: 'List', JArray: 'array', JStream: 'Stream', JOptional: 'Optional', JMap: 'Map', JSet: 'Set', JEntry: 'Map.Entry', ClassRef: 'class' }[v.constructor.name] ?? 'Object'
+  if (v instanceof JObj) return called(v.cls)
+  if (v.type) return v.type
+  return { Dbl: 'double', Chr: 'char', JArray: 'array', JStream: 'Stream', JOptional: 'Optional', JEntry: 'Map.Entry', ClassRef: 'class' }[v.constructor.name] ?? 'Object'
 }
+/** The name the learner gave a class. Two classes may each have a Node inside, and then one of them has another name in here. */
+export const called = cls => cls.shown ?? cls.name
 
 export const showType = t => t.name + (t.args?.length ? `<${t.args.map(showType).join(', ')}>` : '') + '[]'.repeat(t.dims ?? 0)
 
@@ -50,6 +70,9 @@ export const EXCEPTIONS = {
   IllegalArgumentException: 'RuntimeException', IllegalStateException: 'RuntimeException', NullPointerException: 'RuntimeException',
   UnsupportedOperationException: 'RuntimeException', ArithmeticException: 'RuntimeException', ClassCastException: 'RuntimeException',
   IndexOutOfBoundsException: 'RuntimeException', NoSuchElementException: 'RuntimeException', NumberFormatException: 'IllegalArgumentException',
+  ConcurrentModificationException: 'RuntimeException', IllegalMonitorStateException: 'RuntimeException', EmptyStackException: 'RuntimeException',
+  NegativeArraySizeException: 'RuntimeException', ArrayIndexOutOfBoundsException: 'IndexOutOfBoundsException', StringIndexOutOfBoundsException: 'IndexOutOfBoundsException',
+  CloneNotSupportedException: 'Exception', TimeoutException: 'Exception',
   IOException: 'Exception', InterruptedException: 'Exception',
   ResponseStatusException: 'RuntimeException', DataAccessException: 'RuntimeException', DataIntegrityViolationException: 'DataAccessException',
   MethodArgumentNotValidException: 'Exception', HttpMessageNotReadableException: 'RuntimeException',

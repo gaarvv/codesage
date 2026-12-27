@@ -1,5 +1,5 @@
 // Turns Java values into JSON and back, the way Jackson does for Spring.
-import { Chr, Dbl, JArray, JEntry, JList, JMap, JObj, JOptional, JSet, Native, showType } from '../java/values.js'
+import { called, Chr, Dbl, JArray, JEntry, JList, JMap, JObj, JOptional, JSet, JView, Native, showType } from '../java/values.js'
 
 const has = (x, name) => x?.annotations?.some(a => a.name === name)
 const low = s => s[0].toLowerCase() + s.slice(1)
@@ -24,7 +24,8 @@ export function toJson(rt, v, depth = 0) {
   const next = x => toJson(rt, x, depth + 1)
   if (v === null || v === undefined || typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number') return v ?? null
   if (v instanceof Dbl || v instanceof Chr) return v.v
-  if (v instanceof JList || v instanceof JSet || v instanceof JArray) return rt.library.itemsOf(v).map(next)
+  if (v instanceof JObj && v.base) return next(v.base)
+  if (v instanceof JList || v instanceof JSet || v instanceof JView || v instanceof JArray) return rt.library.itemsOf(v).map(next)
   if (v instanceof JMap) return Object.fromEntries(rt.library.mapEntries(v).map(e => [rt.str(e.key), next(e.value)]))
   if (v instanceof JOptional) return next(v.value)
   if (v instanceof JEntry) return { [rt.str(v.key)]: next(v.value) }
@@ -34,7 +35,7 @@ export function toJson(rt, v, depth = 0) {
   if (v instanceof JObj) {
     if (v.cls.kind === 'enum') return v.name
     const parts = properties(rt, v)
-    if (!parts.length && v.cls.kind === 'class') rt.log('hint', `The JSON for ${v.cls.name} is empty, because ${v.cls.name} has no public getters. Add some, or make it a record.`)
+    if (!parts.length && v.cls.kind === 'class') rt.log('hint', `The JSON for ${called(v.cls)} is empty, because ${called(v.cls)} has no public getters. Add some, or make it a record.`)
     return Object.fromEntries(parts.map(([k, get]) => [k, next(get())]))
   }
   return rt.raise('IllegalStateException', 'This value can’t be turned into JSON')
@@ -42,12 +43,18 @@ export function toJson(rt, v, depth = 0) {
 
 const WHOLE = new Set(['int', 'long', 'Integer', 'Long', 'short', 'Short'])
 const PRIMITIVE = new Set(['int', 'long', 'short', 'boolean', 'double', 'float', 'char'])
+/** What Jackson makes for each kind of list and map. */
+const MADE = { List: 'ArrayList', Collection: 'ArrayList', ArrayList: 'ArrayList', LinkedList: 'LinkedList', Queue: 'LinkedList', Deque: 'LinkedList', Set: 'HashSet', HashSet: 'HashSet', LinkedHashSet: 'LinkedHashSet', SortedSet: 'TreeSet', TreeSet: 'TreeSet' }
+const MAPS = { Map: 'LinkedHashMap', LinkedHashMap: 'LinkedHashMap', HashMap: 'HashMap', TreeMap: 'TreeMap', SortedMap: 'TreeMap' }
+const ANY = { name: 'Object', args: [], dims: 0 }
 
 /** Builds a value of the wanted Java type from JSON. Throws a plain Error when it can’t. */
 export function fromJson(rt, json, type) {
   const bad = () => { throw new Error(json === undefined ? `a value for ${showType(type)} is missing` : `cannot turn ${JSON.stringify(json)} into ${showType(type)}`) }
   const t = type.name
-  if (json === null || json === undefined) return PRIMITIVE.has(t) ? bad() : null
+  if (json === null || json === undefined) return PRIMITIVE.has(t) && !type.dims ? bad() : null
+  const all = of => (Array.isArray(json) ? json.map(x => fromJson(rt, x, of ?? ANY)) : bad())
+  if (type.dims) { const of = { ...type, dims: type.dims - 1 }; return Object.assign(new JArray(all(of)), { of }) }
   if (WHOLE.has(t)) {
     if (typeof json === 'string' && /^-?\d+$/.test(json.trim())) return Number(json)
     return typeof json === 'number' ? Math.trunc(json) : bad()
@@ -55,15 +62,12 @@ export function fromJson(rt, json, type) {
   if (['double', 'Double'].includes(t)) return typeof json === 'number' ? new Dbl(json) : typeof json === 'string' && json.trim() && !Number.isNaN(Number(json)) ? new Dbl(Number(json)) : bad()
   if (t === 'boolean' || t === 'Boolean') return typeof json === 'boolean' ? json : json === 'true' || json === 'false' ? json === 'true' : bad()
   if (t === 'String') return typeof json === 'object' ? bad() : String(json)
-  if (t === 'List' || t === 'Set') {
-    if (!Array.isArray(json)) return bad()
-    const items = json.map(x => fromJson(rt, x, type.args[0] ?? { name: 'Object', args: [] }))
-    return t === 'List' ? new JList(items) : rt.library.construct.LinkedHashSet(new JList(items))
-  }
-  if (t === 'Map' || t === 'Object') {
-    if (typeof json !== 'object') return typeof json === 'number' && !Number.isInteger(json) ? new Dbl(json) : json
-    if (Array.isArray(json)) return t === 'Map' ? bad() : new JList(json.map(x => fromJson(rt, x, { name: 'Object', args: [] })))
-    return rt.library.makeMap(Object.entries(json).map(([k, v]) => [k, fromJson(rt, v, type.args[1] ?? { name: 'Object', args: [] })]))
+  if (t === 'char' || t === 'Character') return typeof json === 'string' && json.length === 1 ? new Chr(json) : bad()
+  if (MADE[t]) return rt.library.construct[MADE[t]](new JList(all(type.args[0])))
+  if (MAPS[t] || t === 'Object') {
+    if (typeof json !== 'object') return t !== 'Object' ? bad() : typeof json === 'number' && !Number.isInteger(json) ? new Dbl(json) : json
+    if (Array.isArray(json)) return t === 'Object' ? new JList(all(ANY), false, 'ArrayList') : bad()
+    return rt.library.makeMap(Object.entries(json).map(([k, v]) => [fromJson(rt, k, type.args[0] ?? ANY), fromJson(rt, v, type.args[1] ?? ANY)]), rt.library.construct[MAPS[t] ?? 'LinkedHashMap']())
   }
   if (rt.time[t] && !rt.classes.has(t)) { if (typeof json !== 'string') return bad(); try { return rt.time[t](json) } catch { return bad() } }
   const cls = rt.classes.get(t)

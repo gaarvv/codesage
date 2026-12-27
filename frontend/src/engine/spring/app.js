@@ -1,5 +1,5 @@
 // A small stand-in for Spring Boot: it finds beans, connects them, and answers requests.
-import { JavaError, parse } from '../java/parser.js'
+import { JavaError, parseAll } from '../java/parser.js'
 import { check } from '../java/check.js'
 import { createRuntime } from '../java/runtime.js'
 import { didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thrown } from '../java/values.js'
@@ -94,13 +94,14 @@ export const readSettings = text => Object.fromEntries(text.split('\n').map(l =>
  */
 export function startApp(code, { settings = {} } = {}) {
   const files = typeof code === 'string' ? [{ name: 'App.java', code }] : code
-  const program = { imports: [], types: [] }
+  const java = []
   let line = 1
   for (const f of files) {
     if (f.name.endsWith('.properties')) settings = { ...readSettings(f.code), ...settings }
-    else program.types.push(...parse(f.code, line).types)
+    else java.push({ code: f.code, line })
     line += f.code.split('\n').length
   }
+  const program = parseAll(java)
   check(program, KNOWN)
   const rt = createRuntime(program)
   rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES])
@@ -180,7 +181,8 @@ export function startApp(code, { settings = {} } = {}) {
     const value = mark({ annotations }, 'Value')
     if (value) return setting(value, type, line)
     if (type.name === 'HttpSecurity') return security.http()
-    if (type.name === 'List') return new JList(matching(type.args[0]).map(get))
+    if (type.name === 'List' || type.name === 'Collection') return new JList(matching(type.args[0]).map(get))
+    if (type.name === 'Set') return rt.library.construct.LinkedHashSet(new JList(matching(type.args[0]).map(get)))
     if (type.name === 'Map' && type.args[0]?.name === 'String') return rt.library.makeMap(matching(type.args[1]).map(s => [beanName(s), get(s)]))
     const found = matching(type)
     const wanted = constant(mark({ annotations }, 'Qualifier')?.args.value)

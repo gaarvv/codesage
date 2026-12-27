@@ -3,19 +3,25 @@
 //   npm run check:spring                    (needs Java 21 and Maven)
 //   npm run check:spring -- spring-m3       only one module
 //   npm run check:spring -- probes          only the programs in probes.mjs
+//   npm run check:spring -- java            only the ones in java-probes.mjs
 //
 // 1. The checks of every lesson, build and test task must pass on a real Spring Boot app.
-// 2. For the programs in probes.mjs, both must give the same status and body.
-import { spawn, spawnSync } from 'node:child_process'
+// 2. For the programs in probes.mjs and java-probes.mjs, both must give the same status and body.
+// 3. What Java's compiler refuses (REFUSED in java-probes.mjs), ours must refuse too.
+//
+// What real Java answered goes into java-answers.json, so that npm test can check against it without Java.
+import { execFile, spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { joinCourse } from '../../src/content/course.js'
 import { spring } from '../../src/content/courses/spring/index.js'
 import { assert } from '../../src/engine/node/project.js'
 import { readSettings, startApp } from '../../src/engine/spring/app.js'
 import { IMPORTS, MORE_IMPORTS } from '../../src/engine/spring/names.js'
 import { planted } from '../../src/engine/sources.js'
+import { JAVA, REFUSED } from './java-probes.mjs'
 import { PROBES } from './probes.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -32,15 +38,17 @@ for (const item of joinCourse('spring', spring).values()) {
   programs.push({ name: inPackage(item.id), title: item.id, checks: (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly), files: all })
   if (item.example && !item.exampleOnly) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
 }
-if (!only.length || only.includes('probes')) PROBES.forEach((p, i) => programs.push({ name: `probe${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }], requests: p.requests, fails: p.fails, settings: p.settings }))
+const addProbes = (word, list) => { if (!only.length || only.includes(word)) list.forEach((p, i) => programs.push({ name: `${word}${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }], requests: p.requests, fails: p.fails, settings: p.settings })) }
+addProbes('probes', PROBES)
+addProbes('java', JAVA)
 
 const isJava = f => !f.name.endsWith('.properties')
-const write = (name, files) => {
+const write = (name, files, folder = generated) => {
   const code = files.filter(isJava).map(f => f.code).join('\n')
   const imports = [...IMPORTS, ...MORE_IMPORTS.filter(([test]) => test.test(code)).flatMap(([, list]) => list)]
-  mkdirSync(`${generated}/${name}`, { recursive: true })
+  mkdirSync(`${folder}/${name}`, { recursive: true })
   // One file holds them all, so only App may be public.
-  writeFileSync(`${generated}/${name}/App.java`, `package ${name};\n${imports.map(i => `import ${i};`).join('\n')}\n@org.springframework.boot.autoconfigure.SpringBootApplication\npublic class App {}\n${code.replace(/^import .*;$/gm, '').replace(/^public (?=(?:final |abstract )?(?:class|interface|record|enum) )/gm, '')}`)
+  writeFileSync(`${folder}/${name}/App.java`, `package ${name};\n${imports.map(i => `import ${i};`).join('\n')}\n@org.springframework.boot.autoconfigure.SpringBootApplication\npublic class App {}\n${code.replace(/^import .*;$/gm, '').replace(/^public (?=(?:final |abstract )?(?:class|interface|record|enum) )/gm, '')}`)
 }
 rmSync(generated, { recursive: true, force: true })
 rmSync(`${here}target/classes`, { recursive: true, force: true })
@@ -63,10 +71,10 @@ function host() {
   return { next, start: (...words) => { java.stdin.write(`${words.join('\t')}\n`); return next() }, stop: () => java.stdin.end() }
 }
 
-const realRequest = port => async (method, url, { body, rawBody, headers = {} } = {}) => {
+const realRequest = (port, name) => async (method, url, { body, rawBody, headers = {} } = {}) => {
   const sent = rawBody ?? (body === undefined ? undefined : JSON.stringify(body))
   const r = await fetch(`http://localhost:${port}${url}`, { method, body: sent, headers: { ...(sent === undefined ? {} : { 'content-type': 'application/json' }), ...headers } })
-  const text = await r.text()
+  const text = (await r.text()).replaceAll(`${name}.`, '') // The learner's own code stands in no package.
   let value = text === '' ? undefined : text
   if (/json/.test(r.headers.get('content-type') ?? '')) value = JSON.parse(text)
   return { status: r.status, body: value, headers: Object.fromEntries(r.headers) }
@@ -75,17 +83,21 @@ const realRequest = port => async (method, url, { body, rawBody, headers = {} } 
 const NO_SECURITY = `--spring.autoconfigure.exclude=${['web.servlet.ServletWebSecurityAutoConfiguration', 'web.servlet.SecurityFilterAutoConfiguration', 'UserDetailsServiceAutoConfiguration'].map(c => `org.springframework.boot.security.autoconfigure.${c}`).join(',')}`
 const calm = v => (v && typeof v === 'object' && 'timestamp' in v ? { ...v, timestamp: 0 } : v)
 const sorted = v => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v)
-const show = v => JSON.stringify(sorted(v))?.slice(0, 400)
+const whole = v => JSON.stringify(sorted(v))
+const show = v => whole(v)?.slice(0, 400)
+/** Of a long list, only the lines that differ. */
+const differing = (a, b) => (Array.isArray(a.body) && Array.isArray(b.body) ? Array.from({ length: Math.max(a.body.length, b.body.length) }, (_, i) => i).filter(i => whole(a.body[i]) !== whole(b.body[i])).slice(0, 8).map(i => `line ${i + 1}\n      real: ${show(a.body[i])}\n      ours: ${show(b.body[i])}`).join('\n    ') : '')
 
 let bad = 0
 let checks = 0
+const answers = {}
 async function checkProgram(p, jvm) {
   const report = (what, ok, detail) => { checks++; if (!ok) { bad++; console.log(`✗ ${p.title}: ${what}\n    ${detail}`) } }
   const text = p.files.filter(isJava).map(f => f.code).join('\n')
   const settings = Object.assign({}, ...p.files.filter(f => !isJava(f)).map(f => readSettings(f.code)), p.settings)
   const boot = async more => {
     const said = await jvm.start(p.name, ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY]), ...Object.entries({ ...settings, ...more }).map(([k, v]) => `--${k}=${v}`))
-    return said.startsWith('port') ? { request: realRequest(said.slice(5)) } : { failed: said }
+    return said.startsWith('port') ? { request: realRequest(said.slice(5), p.name) } : { failed: said }
   }
   if (p.checks) {
     for (const [i, test] of p.checks.entries()) {
@@ -110,9 +122,25 @@ async function checkProgram(p, jvm) {
     const a = await real.request(method, url, options)
     let b
     try { b = mine.request(method, url, options) } catch (e) { b = { status: 'refused', body: e.message, headers: {} } }
-    const same = a.status === b.status && show(calm(a.body)) === show(calm(b.body)) && (a.headers.location ?? null) === (b.headers.location ?? null)
-    report(`${method} ${url} ${options ? show(options) : ''}`, same, `real: ${a.status} ${show(a.body)}\n    ours: ${b.status} ${show(b.body)}`)
+    if (JAVA.some(j => j.name === p.title)) answers[p.title] = a.body
+    const same = a.status === b.status && whole(calm(a.body)) === whole(calm(b.body)) && (a.headers.location ?? null) === (b.headers.location ?? null)
+    report(`${method} ${url} ${options ? show(options) : ''}`, same, differing(a, b) || `real: ${a.status} ${show(a.body)}\n    ours: ${b.status} ${show(b.body)}`)
   }
+}
+
+// Java's own compiler must refuse these, and so must ours, with a reason that helps.
+async function checkRefused([name, code, message], i) {
+  const report = (ok, detail) => { checks++; if (!ok) { bad++; console.log(`✗ refused: ${name}\n    ${detail}`) } }
+  const folder = `${here}target/refused`
+  write(`r${i}`, [{ name: 'App.java', code }], folder)
+  const real = await promisify(execFile)('javac', ['-proc:none', '-d', `${folder}/out${i}`, '-cp', classpath, `${folder}/r${i}/App.java`]).then(() => null, e => e.stderr)
+  let ours = null
+  try { startApp(code) } catch (e) { ours = e.message }
+  report(Boolean(real) && Boolean(ours) && message.test(ours), `real: ${real?.split('\n').find(l => /error:/.test(l))?.replace(folder, '') ?? 'compiled'}\n    ours: ${ours ?? 'started'}`)
+}
+if (!only.length || only.includes('java')) {
+  const refused = REFUSED.map((r, i) => [r, i])
+  await Promise.all(Array.from({ length: 4 }, async () => { while (refused.length) await checkRefused(...refused.shift()) }))
 }
 
 const queue = [...programs]
@@ -122,5 +150,6 @@ await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => 
   while (queue.length) await checkProgram(queue.shift(), jvm)
   jvm.stop()
 }))
+if (Object.keys(answers).length) writeFileSync(`${here}java-answers.json`, `${JSON.stringify(Object.fromEntries(JAVA.map(j => [j.name, answers[j.name]])), null, 1)}\n`)
 console.log(bad ? `${bad} of ${checks} checks differ.` : `All ${checks} checks agree with real Spring Boot.`)
 process.exit(bad ? 1 : 0)

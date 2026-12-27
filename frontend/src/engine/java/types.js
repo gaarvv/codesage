@@ -1,0 +1,174 @@
+// What is known about types before anything runs. It's enough to find the mistakes a
+// compiler would find. Where it isn't sure, a type is null, and nobody complains.
+import { EXCEPTIONS } from './values.js'
+
+export const type = (name, args = [], dims = 0) => ({ name, args, dims })
+export const NOTHING = type('null')
+
+const BOXES = { int: 'Integer', long: 'Long', double: 'Double', float: 'Float', boolean: 'Boolean', char: 'Character', byte: 'Byte', short: 'Short' }
+const PLAIN = Object.fromEntries(Object.entries(BOXES).map(([a, b]) => [b, a]))
+const SIZE = { byte: 1, char: 2, short: 2, int: 3, long: 4, float: 5, double: 6 }
+
+export const isPrimitive = t => Boolean(t && !t.dims && t.name in BOXES)
+export const isBox = t => Boolean(t && !t.dims && t.name in PLAIN)
+/** int for both int and Integer; null for anything that isn't a plain value. */
+export const plain = t => (!t || t.dims ? null : t.name in BOXES ? t.name : PLAIN[t.name] ?? null)
+export const isText = t => Boolean(t && !t.dims && t.name === 'String')
+const small = p => p in SIZE && SIZE[p] <= 3
+
+/** The type of a sum of these two, or null if that isn't known. */
+export function together(a, b) {
+  const [x, y] = [plain(a), plain(b)]
+  if (!(x in SIZE) || !(y in SIZE)) return null
+  if (small(x) && small(y)) return type('int')
+  return type(SIZE[x] > SIZE[y] ? x : y)
+}
+
+/** Java's own interfaces with exactly these methods to write, as name/number of values. */
+export const FACES = {
+  Comparable: ['compareTo/1'], Comparator: ['compare/2'], Runnable: ['run/0'], Callable: ['call/0'], Iterable: ['iterator/0'], Iterator: ['hasNext/0', 'next/0'],
+  Supplier: ['get/0'], Function: ['apply/1'], BiFunction: ['apply/2'], UnaryOperator: ['apply/1'], BinaryOperator: ['apply/2'], Predicate: ['test/1'], BiPredicate: ['test/2'],
+  Consumer: ['accept/1'], BiConsumer: ['accept/2'], CommandLineRunner: ['run/1'],
+}
+
+export const ABOVE = {
+  ArrayList: ['List'], CopyOnWriteArrayList: ['List'], Stack: ['List'], LinkedList: ['List', 'Deque'], List: ['Collection'], ArrayDeque: ['Deque'], Deque: ['Queue'], PriorityQueue: ['Queue'], Queue: ['Collection'],
+  HashSet: ['Set'], LinkedHashSet: ['HashSet'], TreeSet: ['SortedSet'], NavigableSet: ['SortedSet'], SortedSet: ['Set'], EnumSet: ['Set'], Set: ['Collection'], Collection: ['Iterable'], Iterable: [],
+  HashMap: ['Map'], LinkedHashMap: ['HashMap'], TreeMap: ['SortedMap'], NavigableMap: ['SortedMap'], SortedMap: ['Map'], ConcurrentHashMap: ['ConcurrentMap'], ConcurrentMap: ['Map'], EnumMap: ['Map'], Map: [],
+  ReentrantLock: ['Lock'], Lock: [], ReentrantReadWriteLock: ['ReadWriteLock'], ReadWriteLock: [],
+}
+/** Is ArrayList a List? */
+export const under = (a, b) => a === b || (ABOVE[a] ?? []).some(x => under(x, b))
+
+/** Reads "int size; 0 get": what comes back, then the methods. A number is one of the type's own arguments. */
+const read = text => Object.assign(Object.create(null), Object.fromEntries(text.split(';').flatMap(part => { const [gives, ...names] = part.trim().split(/ +/); return names.map(n => [n, gives]) })))
+const GIVES = Object.fromEntries(Object.entries({
+  Object: 'int hashCode; String toString; boolean equals',
+  String: 'int length indexOf lastIndexOf compareTo compareToIgnoreCase; boolean isEmpty isBlank equalsIgnoreCase contains startsWith endsWith matches; char charAt; String trim strip toUpperCase toLowerCase substring replace replaceAll replaceFirst repeat concat formatted; String[] split; char[] toCharArray; IntStream chars',
+  StringBuilder: 'StringBuilder append insert reverse replace delete deleteCharAt; int length indexOf; char charAt; boolean isEmpty',
+  Collection: 'int size; boolean isEmpty contains containsAll add addAll removeIf removeAll retainAll; Iterator<0> iterator; Stream<0> stream',
+  List: '0 get set getFirst getLast removeFirst removeLast; int indexOf lastIndexOf; List<0> subList reversed',
+  SortedSet: '0 first last floor ceiling lower higher pollFirst pollLast',
+  Queue: '0 poll peek element; boolean offer',
+  Deque: '0 pop peekFirst peekLast pollFirst pollLast getFirst getLast removeFirst removeLast; boolean offerFirst offerLast; Iterator<0> descendingIterator',
+  Stack: '0 push pop peek; boolean empty; int search',
+  Map: '1 get getOrDefault put putIfAbsent computeIfAbsent computeIfPresent compute merge; int size; boolean isEmpty containsKey containsValue; Set<0> keySet; Collection<1> values; Set<Entry<0,1>> entrySet',
+  SortedMap: '0 firstKey lastKey floorKey ceilingKey lowerKey higherKey; Entry<0,1> firstEntry lastEntry floorEntry ceilingEntry lowerEntry higherEntry pollFirstEntry pollLastEntry',
+  Entry: '0 getKey; 1 getValue', Iterator: 'boolean hasNext; 0 next',
+  Optional: '0 get orElse orElseGet orElseThrow; boolean isPresent isEmpty; Optional<0> filter or', OptionalInt: 'int getAsInt orElse orElseThrow; boolean isPresent isEmpty', OptionalLong: 'long getAsLong orElse orElseThrow; boolean isPresent isEmpty', OptionalDouble: 'double getAsDouble orElse orElseThrow; boolean isPresent isEmpty',
+  Stream: 'Stream<0> filter sorted distinct limit skip peek takeWhile dropWhile; long count; boolean anyMatch allMatch noneMatch; Optional<0> findFirst findAny max min; List<0> toList; IntStream mapToInt; LongStream mapToLong; DoubleStream mapToDouble',
+  IntStream: 'int sum; long count; OptionalInt max min findFirst findAny; OptionalDouble average; IntStream filter map sorted distinct limit skip peek takeWhile dropWhile; Stream<Integer> boxed; boolean anyMatch allMatch noneMatch; int[] toArray; DoubleStream mapToDouble asDoubleStream; LongStream mapToLong asLongStream',
+  LongStream: 'long sum count; OptionalLong max min; OptionalDouble average; Stream<Long> boxed; long[] toArray', DoubleStream: 'double sum; long count; OptionalDouble max min average; Stream<Double> boxed; double[] toArray',
+  AtomicInteger: 'int get incrementAndGet getAndIncrement decrementAndGet getAndDecrement addAndGet getAndAdd updateAndGet getAndUpdate accumulateAndGet getAndSet intValue; boolean compareAndSet',
+  AtomicLong: 'long get incrementAndGet getAndIncrement decrementAndGet getAndDecrement addAndGet getAndAdd updateAndGet getAndUpdate accumulateAndGet getAndSet longValue; int intValue; boolean compareAndSet',
+  AtomicBoolean: 'boolean get getAndSet compareAndSet', AtomicReference: '0 get getAndSet updateAndGet getAndUpdate accumulateAndGet; boolean compareAndSet', LongAdder: 'long sum longValue; int intValue',
+  Integer: 'int intValue compareTo; long longValue; double doubleValue', Long: 'int intValue compareTo; long longValue; double doubleValue', Double: 'int intValue compareTo; long longValue; double doubleValue', Boolean: 'boolean booleanValue', Character: 'char charValue; int compareTo',
+  Lock: 'boolean tryLock', ReentrantLock: 'boolean isLocked isHeldByCurrentThread; int getHoldCount', ReadWriteLock: 'Lock readLock writeLock',
+  LocalTime: 'int getHour getMinute getSecond compareTo; boolean isBefore isAfter', LocalDate: 'int getYear getMonthValue getDayOfMonth compareTo; boolean isBefore isAfter', LocalDateTime: 'int getHour getMinute getSecond getYear getMonthValue getDayOfMonth compareTo; boolean isBefore isAfter',
+  Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter', Clock: 'Instant instant; long millis',
+}).map(([name, text]) => [name, read(text)]))
+const STATIC = Object.fromEntries(Object.entries({
+  Integer: 'int parseInt compare signum sum max min; Integer valueOf; String toString toBinaryString toHexString', Long: 'long parseLong sum max min; int compare signum; Long valueOf; String toString', Double: 'double parseDouble sum max min; int compare; Double valueOf; String toString',
+  Boolean: 'boolean parseBoolean; Boolean valueOf; String toString', Character: 'boolean isDigit isLetter isLetterOrDigit isWhitespace isUpperCase isLowerCase; char toUpperCase toLowerCase; int getNumericValue compare; Character valueOf; String toString',
+  String: 'String valueOf format join', System: 'long currentTimeMillis nanoTime; String lineSeparator', Objects: 'boolean equals isNull nonNull; int hash hashCode compare; String toString',
+  Math: 'double sqrt pow floor ceil random log log10 exp hypot; int toIntExact', IntStream: 'IntStream range rangeClosed of iterate generate', Arrays: 'String toString; boolean equals', Collections: 'int frequency',
+  LocalTime: 'LocalTime now of parse', LocalDate: 'LocalDate now of parse', LocalDateTime: 'LocalDateTime now of parse', Instant: 'Instant now ofEpochSecond parse', Duration: 'Duration ofSeconds ofMinutes ofHours ofDays ofMillis between', Clock: 'Clock systemUTC systemDefaultZone fixed',
+}).map(([name, text]) => [name, read(text)]))
+
+/** Turns "Set<Entry<0,1>>" into a type, with the arguments of the value it was called on. */
+function fill(text, args) {
+  let at = 0
+  const next = () => {
+    const [word] = /^\w+/.exec(text.slice(at))
+    at += word.length
+    const inner = []
+    if (text[at] === '<') { do { at++; inner.push(next()) } while (text[at] === ','); at++ }
+    return /^\d$/.test(word) ? args[word] ?? null : type(word, inner.map(t => t ?? type('?')))
+  }
+  const made = next()
+  return made && text.endsWith('[]') ? { ...made, dims: 1 } : made
+}
+const search = (name, method) => GIVES[name]?.[method] ?? (ABOVE[name] ?? []).map(up => search(up, method)).find(Boolean)
+/** What a library's method gives back, or null if that isn't known. */
+export function gives(t, method) {
+  if (!t || t.dims) return null
+  const text = search(t.name, method) ?? (t.name in GIVES || t.name in ABOVE ? GIVES.Object[method] : null)
+  return text ? fill(text, t.args) : null
+}
+export function givesStatic(name, method, given) {
+  if (name === 'Math') {
+    if (['max', 'min'].includes(method)) return together(given[0], given[1])
+    if (['abs', 'negateExact', 'incrementExact', 'decrementExact'].includes(method)) return together(given[0], given[0])
+    if (['addExact', 'subtractExact', 'multiplyExact', 'floorDiv', 'ceilDiv'].includes(method)) return together(given[0], given[1])
+    if (method === 'floorMod') return plain(given[1]) === 'int' ? type('int') : together(given[0], given[1])
+    if (method === 'round') return plain(given[0]) === 'float' ? type('int') : plain(given[0]) ? type('long') : null
+  }
+  const text = STATIC[name]?.[method]
+  return text ? fill(text, []) : null
+}
+const CONSTANTS = { Integer: 'int', Long: 'long', Math: 'double' }
+export const constantOf = name => (CONSTANTS[name] ? type(CONSTANTS[name]) : null)
+/** What a for loop finds in it. */
+export const elementOf = t => (!t ? null : t.dims ? { ...t, dims: t.dims - 1 } : under(t.name, 'Iterable') ? t.args[0] ?? null : null)
+
+/** Everything that needs the learner's own classes. */
+export function createTypes(classes) {
+  const parentsOf = cls => [cls.parent, ...cls.supers].filter(Boolean)
+  /** Is a class one of these, or a child of one? null if it has parents nobody knows. */
+  function isA(name, wanted) {
+    if (name === wanted || wanted === 'Object') return true
+    const cls = classes.get(name)
+    if (!cls) return name in EXCEPTIONS ? (EXCEPTIONS[name] ? isA(EXCEPTIONS[name], wanted) : false) : name in ABOVE && wanted in ABOVE ? under(name, wanted) : null
+    const above = parentsOf(cls).map(p => isA(p.name, wanted))
+    if (cls.kind === 'enum' && wanted === 'Enum') return true
+    return above.includes(true) ? true : above.includes(null) ? null : false
+  }
+  const swap = (t, names) => (!t ? null : names.has(t.name) ? (t.dims ? null : names.get(t.name)) : t.args.length ? { ...t, args: t.args.map(a => swap(a, names) ?? type('?')) } : t)
+  const names = (cls, args) => new Map((cls.typeParams ?? []).map((n, i) => [n, args[i] && args[i].name !== '?' ? args[i] : null]))
+  /** The type `t` as its parent `owner` sees it, so that T becomes String. */
+  function viewed(t, owner) {
+    const cls = classes.get(t.name)
+    if (!cls) return null
+    if (cls === owner) return names(cls, t.args)
+    for (const p of parentsOf(cls)) { const found = viewed(swap(p, names(cls, t.args)) ?? p, owner); if (found) return found }
+    return null
+  }
+  const family = (cls, seen = new Set()) => {
+    if (!cls || seen.has(cls)) return []
+    seen.add(cls)
+    return [cls, ...parentsOf(cls).flatMap(p => family(classes.get(p.name), seen))]
+  }
+
+  /**
+   * Can a value of type `from` go into `to`? 'yes', or null if that isn't known,
+   * 'lossy' if some of it could get lost, or 'no'.
+   */
+  function fits(from, to, isParam = () => false) {
+    if (!from || !to || isParam(from.name) || isParam(to.name) || ['?', 'var', 'Object'].includes(to.name) || from.name === '?') return null
+    if (from.name === 'null') return isPrimitive(to) ? 'no' : 'yes'
+    if (from.name === 'void' || (from.name === 'Object' && !from.dims)) return 'no'
+    if (from.dims !== to.dims) return from.name === 'Object' ? null : 'no'
+    if (from.dims) return isPrimitive({ ...from, dims: 0 }) || isPrimitive({ ...to, dims: 0 }) ? (from.name === to.name ? 'yes' : 'no') : null
+    const [p, q] = [plain(from), plain(to)]
+    if (isPrimitive(to)) {
+      if (!p) return isText(from) || classes.has(from.name) || from.name in ABOVE ? 'no' : null
+      if (p === q) return 'yes'
+      if (p === 'boolean' || q === 'boolean') return 'no'
+      if (from.fixed && p === 'int' && small(q)) return 'yes' // char c = 65
+      return q === 'char' || (q === 'short' && p === 'char') || SIZE[p] > SIZE[q] ? 'lossy' : 'yes'
+    }
+    if (q) {
+      if (p) return p === q || (from.fixed && p === 'int' && small(q)) ? 'yes' : 'no'
+      return isText(from) || classes.has(from.name) || from.name in ABOVE ? 'no' : null
+    }
+    if (isText(to)) return isText(from) ? 'yes' : p || classes.has(from.name) || from.name in ABOVE ? 'no' : null
+    if (classes.has(to.name)) {
+      if (p || isText(from) || from.name in ABOVE) return 'no'
+      return { true: 'yes', false: 'no', null: null }[isA(from.name, to.name)]
+    }
+    if (to.name in ABOVE) return p || isText(from) ? 'no' : from.name in ABOVE ? (under(from.name, to.name) ? 'yes' : 'no') : null
+    if (to.name === 'ResponseEntity') return from.name === to.name ? 'yes' : p || isText(from) || classes.has(from.name) || from.name in ABOVE ? 'no' : null
+    return null
+  }
+  return { isA, fits, family, viewed, swap, parentsOf }
+}

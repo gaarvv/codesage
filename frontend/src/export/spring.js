@@ -7,14 +7,16 @@ const HOME = 'ticketoffice'
 
 /** Where every name comes from that a learner may use without an import on CodeSage. */
 export const PACKAGES = {
+  'java.io': 'IOException',
   'java.net': 'URI',
   'java.security': 'Principal',
   'java.time': 'LocalDate LocalTime LocalDateTime Instant Duration Clock ZoneId ZoneOffset DayOfWeek DateTimeException',
   'java.time.format': 'DateTimeParseException',
-  'java.util': 'UUID Collection List Set Map Optional ArrayList LinkedList HashSet LinkedHashSet TreeSet HashMap LinkedHashMap TreeMap Arrays Collections Comparator Objects NoSuchElementException',
-  'java.util.concurrent': 'ConcurrentHashMap ConcurrentMap CopyOnWriteArrayList Callable',
-  'java.util.concurrent.atomic': 'AtomicLong AtomicInteger',
-  'java.util.function': 'Function BiFunction Supplier Consumer BiConsumer Predicate UnaryOperator BinaryOperator',
+  'java.util': 'UUID Collection List Set Map Optional ArrayList LinkedList HashSet LinkedHashSet TreeSet HashMap LinkedHashMap TreeMap Arrays Collections Comparator Objects NoSuchElementException Iterator Queue Deque ArrayDeque PriorityQueue Stack SortedMap NavigableMap SortedSet NavigableSet EnumMap EnumSet AbstractMap Random OptionalInt OptionalLong OptionalDouble ConcurrentModificationException EmptyStackException',
+  'java.util.concurrent': 'ConcurrentHashMap ConcurrentMap CopyOnWriteArrayList Callable ThreadLocalRandom TimeoutException',
+  'java.util.concurrent.atomic': 'AtomicLong AtomicInteger AtomicBoolean AtomicReference LongAdder',
+  'java.util.concurrent.locks': 'Lock ReadWriteLock ReentrantLock ReentrantReadWriteLock',
+  'java.util.function': 'Function BiFunction Supplier Consumer BiConsumer Predicate BiPredicate UnaryOperator BinaryOperator BooleanSupplier IntSupplier LongSupplier DoubleSupplier IntPredicate IntFunction IntUnaryOperator IntBinaryOperator IntConsumer LongFunction LongUnaryOperator LongBinaryOperator DoubleUnaryOperator DoubleBinaryOperator DoubleFunction ToIntFunction ToLongFunction ToDoubleFunction ToIntBiFunction ToLongBiFunction ToDoubleBiFunction IntToLongFunction ObjIntConsumer',
   'java.util.stream': 'Stream IntStream LongStream DoubleStream Collectors',
   'jakarta.persistence': 'Entity Table Id GeneratedValue GenerationType Column Enumerated EnumType ManyToOne OneToOne JoinColumn FetchType Version Transient',
   'jakarta.validation': 'Valid',

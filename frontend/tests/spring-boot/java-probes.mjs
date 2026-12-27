@@ -1,0 +1,262 @@
+// Programs about Java itself: queues, maps, classes inside classes, patterns, locks.
+// Real Java and the browser version must say the same, line by line.
+
+const says = (body, more = '') => `${more}
+@RestController
+class Probe {
+  private final List<String> out = new ArrayList<>();
+  private void say(Object... values) { out.add(Arrays.stream(values).map(String::valueOf).collect(Collectors.joining(" "))); }
+  private void fails(Runnable action) { try { action.run(); out.add("fine"); } catch (RuntimeException e) { out.add(e.getClass().getSimpleName() + ": " + e.getMessage()); } }
+  @GetMapping("/") List<String> go() {
+${body}
+    return out;
+  }
+}`
+const java = (name, body, more) => ({ name, code: says(body, more), requests: [['GET', '/']] })
+
+export const JAVA = [
+  java('queues and stacks', `
+    Deque<String> stack = new ArrayDeque<>();
+    stack.push("a"); stack.push("b"); stack.push("c");
+    say(stack, stack.peek(), stack.pop(), stack, stack.size(), stack.contains("a"), stack.peekLast());
+    for (String s : stack) say(s);
+    Deque<Integer> line = new ArrayDeque<>(List.of(1, 2, 3));
+    line.addLast(4); line.addFirst(0); line.offer(5); line.offerFirst(-1); line.offerLast(6); line.add(7);
+    say(line, line.peekFirst(), line.peekLast(), line.pollFirst(), line.pollLast(), line.poll(), line, line.getFirst(), line.getLast(), line.removeFirst(), line.removeLast(), line);
+    say(line.stream().mapToInt(Integer::intValue).sum(), line.remove(4), line.remove(99), line);
+    line.removeIf(n -> n > 4); say(line);
+    line.clear();
+    say(line.isEmpty(), line.poll(), line.peek(), line.pollLast());
+    fails(() -> line.pop()); fails(() -> line.removeLast()); fails(() -> line.getFirst()); fails(() -> line.push(null)); fails(() -> line.remove()); fails(() -> line.element());
+    Queue<String> q = new LinkedList<>(); q.offer("x"); q.add("y"); q.add(null); say(q, q.remove(), q.peek(), q.size(), q.element());
+    Queue<Integer> high = new PriorityQueue<>(Comparator.reverseOrder()); high.addAll(List.of(5, 3, 8, 1, 9, 2)); say(high, high.peek(), high.poll(), high.poll(), high, high.size());
+    PriorityQueue<Integer> low = new PriorityQueue<>(List.of(5, 3, 8, 1, 9, 2)); say(low); StringBuilder all = new StringBuilder(); while (!low.isEmpty()) all.append(low.poll()).append(','); say(all);
+    PriorityQueue<int[]> pairs = new PriorityQueue<>((a, b) -> a[1] - b[1]); pairs.add(new int[] {1, 30}); pairs.add(new int[] {2, 10}); pairs.offer(new int[] {3, 20}); say(pairs.poll()[0], pairs.poll()[0], pairs.poll()[0], pairs.poll());
+    PriorityQueue<Integer> some = new PriorityQueue<>(); for (int i = 9; i > 0; i--) some.add(i); some.remove(4); some.remove(77); say(some, some.contains(4), some.contains(5));
+    Stack<String> old = new Stack<>(); old.push("a"); old.push("b"); old.push("c"); say(old, old.peek(), old.pop(), old.empty(), old.isEmpty(), old.get(0), old.size(), old.search("a"));
+    fails(() -> new Stack<String>().size()); fails(() -> { Stack<String> none = new Stack<>(); none.pop(); });
+    Deque<String> linked = new LinkedList<>(); linked.addFirst("m"); linked.addLast("n"); linked.push("l"); say(linked, linked.pollLast(), linked.pop(), linked);
+    Iterator<String> back = new ArrayDeque<>(List.of("p", "q", "r")).descendingIterator(); while (back.hasNext()) say(back.next());
+    List<Integer> nums = new ArrayList<>(List.of(1, 2, 3, 4, 5, 6)); Iterator<Integer> it = nums.iterator(); while (it.hasNext()) if (it.next() % 2 == 0) it.remove(); say(nums, it.hasNext());
+    fails(() -> nums.iterator().remove()); fails(() -> new ArrayList<Integer>().iterator().next());`),
+
+  java('maps in all shapes', `
+    Map<String, Integer> m = new LinkedHashMap<>(); m.put("a", 1); m.put("b", 2); m.put("c", 3);
+    say(m.compute("a", (k, v) -> v == null ? 1 : v + 1), m.compute("z", (k, v) -> v == null ? 1 : v + 1), m.compute("b", (k, v) -> null), m);
+    say(m.computeIfAbsent("y", k -> null), m.computeIfAbsent("y", String::length), m.computeIfPresent("y", (k, v) -> null), m.merge("c", 5, (x, y) -> null), m);
+    say(m.replace("a", 9), m.replace("nope", 9), m.remove("a", 1), m.remove("a", 9), m);
+    m.put("d", 4); m.put("e", 5); m.replaceAll((k, v) -> v * 10); say(m);
+    say(m.values().removeIf(v -> v == 40), m, m.keySet().remove("e"), m, m.entrySet().removeIf(e -> e.getValue() == 10), m);
+    m.put("p", 1); m.put("q", 2); m.put("r", 3); for (Map.Entry<String, Integer> e : m.entrySet()) e.setValue(e.getValue() + 100); say(m);
+    m.values().remove(101); m.keySet().retainAll(Set.of("q", "r")); say(m, m.values(), m.keySet(), m.entrySet()); m.keySet().removeAll(List.of("q")); say(m); m.values().clear(); say(m, m.isEmpty());
+    fails(() -> m.keySet().add("x"));
+    Collection<Integer> live = m.values(); m.put("new", 7); say(live, live.size(), live.contains(7));
+    TreeMap<Integer, String> t = new TreeMap<>(Map.of(10, "ten", 20, "twenty", 30, "thirty"));
+    say(t.firstKey(), t.lastKey(), t.floorKey(25), t.ceilingKey(25), t.floorKey(5), t.ceilingKey(35), t.lowerKey(20), t.higherKey(20), t.firstEntry(), t.lastEntry().getValue(), t.floorEntry(29).getValue(), t.ceilingEntry(11), t.headMap(20), t.tailMap(20), t.headMap(20, true), t.descendingMap(), t.descendingKeySet());
+    say(t.pollFirstEntry(), t, t.pollLastEntry().getKey(), t); fails(() -> new TreeMap<Integer, String>().firstKey()); say(new TreeMap<Integer, String>().firstEntry());
+    TreeMap<String, Integer> longest = new TreeMap<>(Comparator.comparing(String::length).reversed()); longest.put("aa", 1); longest.put("bbbb", 2); longest.put("cc", 3); say(longest, longest.get("zz"), longest.containsKey("x"));
+    TreeSet<Integer> s = new TreeSet<>(List.of(5, 1, 9)); say(s.first(), s.last(), s.floor(6), s.ceiling(6), s.lower(5), s.higher(5), s.floor(0), s.pollFirst(), s, s.descendingSet(), s.headSet(9), s.tailSet(9), s.headSet(9, true)); fails(() -> new TreeSet<Integer>().first());
+    TreeSet<String> ignoring = new TreeSet<>(String.CASE_INSENSITIVE_ORDER); say(ignoring.add("Ann"), ignoring.add("ann"), ignoring.add("Bob"), ignoring, ignoring.contains("BOB"));
+    Set<Integer> a = new LinkedHashSet<>(List.of(1, 2, 3, 4)); say(a.removeAll(List.of(1, 9)), a, a.retainAll(Set.of(2, 3)), a, a.removeIf(n -> n == 2), a, a.addAll(List.of(3)), a.addAll(List.of(3, 5)), a, a.containsAll(List.of(3, 5)));
+    List<Integer> l = new ArrayList<>(List.of(1, 2, 2, 3)); say(l.removeAll(List.of(2)), l, l.retainAll(List.of(3)), l, l.contains(3)); l.addFirst(0); l.addLast(9); l.replaceAll(n -> n + 1); say(l, l.lastIndexOf(4), l.equals(List.of(1, 4, 10)), l.addAll(1, List.of(7, 8)), l);
+    fails(() -> new ConcurrentHashMap<String, Integer>().put(null, 1)); fails(() -> new ConcurrentHashMap<String, Integer>().put("a", null)); say(new HashMap<String, Integer>().put(null, 1), new ConcurrentHashMap<>(Map.of("a", 1)).putIfAbsent("a", 2));
+    fails(() -> Map.of("a", 1, "a", 2)); fails(() -> Set.of(1, 1)); fails(() -> List.of(1).add(2)); fails(() -> Collections.unmodifiableMap(new HashMap<>(Map.of("a", 1))).put("b", 2)); fails(() -> List.copyOf(l).remove(0));
+    List<Integer> own = new ArrayList<>(List.of(1)); List<Integer> window = Collections.unmodifiableList(own); own.add(2); own.removeIf(n -> n == 1); say(window, Collections.nCopies(3, "x"), Collections.frequency(List.of(1, 2, 1), 1), Collections.emptyMap(), Collections.max(List.of(1, 5, 2), Comparator.reverseOrder())); fails(() -> window.add(3));`),
+
+  java('a cache that forgets the oldest', `
+    Recent<String, Integer> r = new Recent<>(2); r.put("a", 1); r.put("b", 2); r.get("a"); r.put("c", 3); say(r, r.size(), r.get("b"), r.containsKey("a"));
+    Map<String, Integer> small = new LinkedHashMap<>(16, 0.75f, true) { @Override protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) { return size() > 3; } };
+    small.put("x", 1); small.put("y", 2); small.put("z", 3); small.get("x"); small.getOrDefault("y", 0); small.put("w", 4); say(small, small.keySet().iterator().next());
+    LinkedHashMap<String, Integer> touched = new LinkedHashMap<>(16, 0.75f, true); touched.put("a", 1); touched.put("b", 2); touched.put("a", 3); touched.putIfAbsent("b", 9); touched.containsKey("a"); say(touched);`,
+  `class Recent<K, V> extends LinkedHashMap<K, V> { private final int most; Recent(int most) { super(16, 0.75f, true); this.most = most; } @Override protected boolean removeEldestEntry(Map.Entry<K, V> eldest) { return size() > most; } }`),
+
+  java('the order of a HashMap', `
+    Map<String, Integer> m = new HashMap<>(); for (String w : "platform train ticket seat carriage engine signal bridge tunnel station guard driver whistle track sleeper".split(" ")) m.put(w, w.length()); say(m); say(m.keySet()); say(m.values());
+    Set<String> names = new HashSet<>(List.of("Ann", "Ben", "Cleo", "Dan", "Eva", "Finn", "Gus", "Hana")); say(names); names.remove("Cleo"); names.add("Zoe"); names.add("Cleo"); say(names);
+    Set<Integer> n = new HashSet<>(); for (int i = 0; i < 20; i++) n.add(i * 37 % 101); say(n); Map<Integer, String> neg = new HashMap<>(); for (int i = -5; i < 5; i++) neg.put(i * 1000, "v" + i); say(neg);
+    record Seat(int row, char letter) {} Set<Seat> seats = new HashSet<>(); for (int i = 1; i < 6; i++) for (char c = 'A'; c < 'D'; c++) seats.add(new Seat(i, c)); say(seats);
+    say("train".hashCode(), "".hashCode(), Integer.valueOf(7).hashCode(), Long.valueOf(5_000_000_000L).hashCode(), Boolean.TRUE.hashCode(), new Seat(1, 'A').hashCode(), List.of(1, 2).hashCode(), Objects.hash("a", 1, null), Double.valueOf(1.5).hashCode(), Set.of(1, 2).hashCode(), Map.of("a", 1).hashCode(), Character.valueOf('x').hashCode());
+    say(Stream.of("one", "two", "three", "four", "five", "six").collect(Collectors.groupingBy(String::length))); say(Stream.of("one", "two", "three", "four", "five", "six").collect(Collectors.toMap(x -> x, String::length))); say(Stream.of("one", "two", "three", "four", "five", "six").collect(Collectors.toSet()));
+    Map<String, Integer> c = new ConcurrentHashMap<>(); for (String w : "delta echo alpha bravo charlie foxtrot golf hotel".split(" ")) c.put(w, 1); say(c); say(new HashMap<>(c).keySet(), new HashMap<>(Map.of("k", 1)));`),
+
+  java('classes made on the spot', `
+    int extra = 5; List<String> log = new ArrayList<>();
+    Price p = new Price() { private int calls = 0; public int of(int n) { calls++; log.add("call " + calls); return n * 2 + extra; } };
+    say(p.of(1), p.of(2), log, p.twice(3));
+    Shape s = new Shape("tile") { double area() { return 4; } @Override String label() { return "my " + super.label(); } }; say(s.label(), s.area(), s);
+    Runnable r = new Runnable() { @Override public void run() { log.add("ran " + extra); } }; r.run(); say(log.get(log.size() - 1));
+    List<String> words = new ArrayList<>(List.of("ccc", "a", "bb")); words.sort(new Comparator<String>() { @Override public int compare(String x, String y) { return x.length() - y.length(); } }); say(words);
+    Comparator<String> byLength = new Comparator<>() { public int compare(String x, String y) { return Integer.compare(x.length(), y.length()); } }; words.sort(byLength.reversed()); say(words);
+    Iterator<Integer> three = new Iterator<>() { int at = 0; public boolean hasNext() { return at < 3; } public Integer next() { return at++; } }; int sum = 0; while (three.hasNext()) sum += three.next(); say(sum);
+    say(Helpers.maker("x").get(), Helpers.maker("y").get(), Helpers.hello(3)); say(new Counter().up().up().count, new Tree().add(3).add(1).add(2).sorted()); Object plain = new Object() { @Override public String toString() { return "plain " + extra; } }; say(plain);
+    Outer o = new Outer("out"); say(o.inner().name(), o.inner().both(), o.count()); int hidden = 1; Price q = new Price() { int hidden = 7; public int of(int n) { int extra = 100; return n + hidden + extra; } }; say(q.of(1), hidden);`,
+  `interface Price { int of(int n); default int twice(int n) { return of(n) * 2; } }
+class Helpers { static Supplier<String> maker(String x) { return new Supplier<>() { @Override public String get() { return "made " + x; } }; }
+  static String hello(int n) { record Pair(int a, int b) { int sum() { return a + b; } } class Loud { String say() { return "hello " + n + new Pair(n, 1).sum(); } } return n == 0 ? "" : new Loud().say() + hello(n - 1); } }
+abstract class Shape { private final String name; Shape(String name) { this.name = name; } abstract double area(); String label() { return name + " " + area(); } @Override public String toString() { return "Shape " + label(); } }
+class Counter { int count; Counter up() { class Step { void go() { count++; } } new Step().go(); return this; } }
+class Tree { private Node root; private int size; private class Node { int value; Node left, right; Node(int value) { this.value = value; size++; } void walk(List<Integer> to) { if (left != null) left.walk(to); to.add(value); if (right != null) right.walk(to); } }
+  Tree add(int v) { if (root == null) { root = new Node(v); return this; } Node at = root; while (true) { if (v < at.value) { if (at.left == null) { at.left = new Node(v); break; } at = at.left; } else { if (at.right == null) { at.right = new Node(v); break; } at = at.right; } } return this; }
+  String sorted() { List<Integer> all = new ArrayList<>(); if (root != null) root.walk(all); return all + " of " + size; } }
+class Outer { private final String name; private int made; Outer(String name) { this.name = name; } class Inner { private final String name = "in"; Inner() { made++; } String name() { return name; } String both() { return name + Outer.this.name + shout(); } } private String shout() { return "!" + name; } Inner inner() { return new Inner(); } int count() { return made; } }`),
+
+  java('families of classes', `
+    Vehicle bus = new Bus(40); Vehicle tram = new Tram(3); say(bus, tram, bus.describe(), tram.describe(), tram.wheels(), Vehicle.made(), bus instanceof Bus, tram instanceof Vehicle);
+    say(new Loud().greet(), new Quiet().greet(), Greeter.polite().greet(), Greeter.WORD); say(new Child().text(), new Child("own").text(), new Child().where());
+    Ticket cheap = Ticket.of("Calder").seat(4).window().build(); say(cheap.text(), Ticket.of("Westry").build().text());
+    say(Op.PLUS.apply(3, 4), Op.TIMES.apply(3, 4), Op.valueOf("PLUS"), Op.values().length, Op.TIMES.sign(), Op.PLUS.compareTo(Op.TIMES), Op.PLUS.name(), Op.TIMES.ordinal()); fails(() -> Op.valueOf("MINUS"));
+    say(Level.HIGH.price(), Level.LOW.next(), Level.HIGH.next(), Arrays.toString(Level.values())); Map<Level, Integer> count = new EnumMap<>(Level.class); count.put(Level.HIGH, 1); count.put(Level.LOW, 2); say(count, EnumSet.of(Level.HIGH, Level.LOW), EnumSet.noneOf(Level.class), EnumSet.allOf(Level.class));
+    Pair<String, Integer> pair = new Pair<>("a", 1); say(pair, pair.swap(), pair.first().length(), Pair.twice("z")); say(Money.of(450).plus(Money.of(50)), Money.of(1).equals(Money.of(1)), Money.of(5).compareTo(Money.of(3)), new TreeSet<>(List.of(Money.of(9), Money.of(2)))); fails(() -> Money.of(-1));
+    say(One.get() == One.get(), Numbers.TABLE, Numbers.next(), Numbers.next(), new Numbers().id, new Numbers().id); Base b = new Late(); say(b.seen);`,
+  `abstract class Vehicle { private static int made = 0; protected final int seats; Vehicle(int seats) { this.seats = seats; made++; } abstract int wheels(); String describe() { return getClass().getSimpleName() + " with " + seats + " seats on " + wheels() + " wheels"; } static int made() { return made; } @Override public String toString() { return "V" + seats; } }
+class Bus extends Vehicle { Bus(int seats) { super(seats); } int wheels() { return 6; } }
+class Tram extends Vehicle { private final int cars; Tram(int cars) { super(cars * 50); this.cars = cars; } int wheels() { return cars * 8; } @Override String describe() { return "A tram. " + super.describe(); } }
+interface Greeter { String WORD = "hi"; String name(); default String greet() { return WORD + " " + polish(name()); } private String polish(String s) { return s.trim(); } static Greeter polite() { return () -> " sir "; } }
+class Quiet implements Greeter { public String name() { return "you"; } }
+class Loud implements Greeter { public String name() { return "ALL"; } @Override public String greet() { return Greeter.super.greet() + "!"; } }
+class Parent { protected String word; Parent() { this("none"); } Parent(String word) { this.word = word; } String text() { return "parent " + word; } private String secret() { return "p"; } String where() { return secret(); } }
+class Child extends Parent { Child() { } Child(String word) { super(word); } @Override String text() { return "child of " + super.text(); } private String secret() { return "c"; } }
+class Ticket { private final String to; private final int seat; private final boolean window; private Ticket(Builder b) { to = b.to; seat = b.seat; window = b.window; } String text() { return to + "/" + seat + "/" + window; } static Builder of(String to) { return new Builder(to); }
+  static class Builder { private final String to; private int seat = 1; private boolean window; private Builder(String to) { this.to = to; } Builder seat(int n) { seat = n; return this; } Builder window() { window = true; return this; } Ticket build() { return new Ticket(this); } } }
+enum Op { PLUS("+") { int apply(int a, int b) { return a + b; } }, TIMES("*") { int apply(int a, int b) { return a * b; } }; private final String sign; Op(String sign) { this.sign = sign; } String sign() { return sign; } abstract int apply(int a, int b); }
+enum Level { LOW(100), HIGH(250) { @Override Level next() { return LOW; } }; private final int price; Level(int price) { this.price = price; } int price() { return price; } Level next() { return HIGH; } }
+record Pair<A, B>(A first, B second) { Pair<B, A> swap() { return new Pair<>(second, first); } static <T> Pair<T, T> twice(T t) { return new Pair<>(t, t); } }
+record Money(long cents) implements Comparable<Money> { Money { if (cents < 0) throw new IllegalArgumentException("Money can't be negative: " + cents); } static Money of(long cents) { return new Money(cents); } Money plus(Money other) { return new Money(cents + other.cents); } public int compareTo(Money other) { return Long.compare(cents, other.cents); } @Override public String toString() { return "€" + cents / 100 + "." + String.format("%02d", cents % 100); } }
+class One { private static final One ONLY = new One(); private One() { } static One get() { return ONLY; } }
+class Numbers { static final Map<String, Integer> TABLE = new LinkedHashMap<>(); private static int last; final int id; static { TABLE.put("one", 1); TABLE.put("two", 2); last = 10; } { id = next() * 2; } static int next() { return ++last; } }
+class Base { String seen; Base() { seen = "saw " + value(); } String value() { return "base"; } } class Late extends Base { private String set = "late"; @Override String value() { return set; } }`),
+
+  java('patterns in switch', `
+    for (Shape s : List.of(new Circle(2), new Box(3, 4), new Dot())) say(Areas.of(s), Areas.name(s));
+    for (Object o : Arrays.asList(1, 200, "text", "", 2.5, List.of(1, 2), null, 'c', new int[] {1, 2}, new Box(1, 1))) say(Areas.what(o));
+    say(Areas.days(Month.FEB), Areas.days(Month.JAN), Areas.old(2), Areas.old(1)); Object o = new Box(5, 6); if (o instanceof Box(double w, double h) && w < h) say("wide", w, h); if (!(o instanceof Box b)) return out; say(b.w());
+    if (o instanceof Box(var w, var h)) say(w + h); say(Areas.nested(new Pair(new Circle(1), new Dot())), Areas.nested(new Pair(new Dot(), new Dot()))); try { Areas.strict(null); } catch (NullPointerException e) { say("no month"); }
+    String cmd = "stop"; switch (cmd) { case "go" -> say("going"); case "stop", "halt" -> { say("stopping"); say("stopped"); } default -> say("what?"); } int n = 3; switch (n) { case 1: say("one"); case 3: say("three"); case 4: say("four"); break; default: say("many"); }`,
+  `sealed interface Shape permits Circle, Box, Dot {} record Circle(double r) implements Shape {} record Box(double w, double h) implements Shape {} final class Dot implements Shape {} record Pair(Shape a, Shape b) {} enum Month { JAN, FEB, MAR }
+class Areas {
+  static double of(Shape s) { return switch (s) { case Circle c -> c.r() * c.r() * 3; case Box(double w, double h) -> w * h; case Dot d -> 0; }; }
+  static String name(Shape s) { return switch (s) { case Circle c when c.r() > 1 -> "big circle"; case Circle c -> "circle"; case Box b when b.w() == b.h() -> "square"; case Box b -> "box"; case Dot d -> "dot"; }; }
+  static String what(Object o) { return switch (o) { case null -> "nothing"; case Integer i when i > 100 -> "big " + i; case Integer i -> "int " + i; case String s when s.isEmpty() -> "empty"; case String s -> "text " + s.length(); case Double d -> "double " + d; case List<?> l -> "list of " + l.size(); case Character c -> "char " + c; case Box(var w, var h) -> "box " + w; default -> "something else"; }; }
+  static int days(Month m) { return switch (m) { case FEB -> 28; case JAN, MAR -> 31; }; }
+  static String old(int n) { String s = "?"; switch (n) { case 1: s = "one"; break; case 2: s = "two"; break; } return s; }
+  static String nested(Pair p) { return switch (p) { case Pair(Circle(double r), Shape b) -> "circle " + r + " first"; case Pair(Shape a, Shape b) -> "other"; }; }
+  static String strict(Month m) { return switch (m) { case JAN -> "j"; default -> "d"; }; }
+}`),
+
+  java('locks and atomics', `
+    Account a = new Account(100); a.add(5); a.take(50); say(a.balance(), a.tryTake(500), a.tryTake(5), a.balance()); fails(() -> a.take(1000)); say(a.balance(), a.locked());
+    AtomicBoolean open = new AtomicBoolean(true); say(open.compareAndSet(true, false), open.compareAndSet(true, false), open.get(), open.getAndSet(true), open);
+    AtomicReference<String> name = new AtomicReference<>("a"); say(name.updateAndGet(x -> x + "b"), name.getAndUpdate(x -> x + "c"), name.get(), name.compareAndSet("zz", "y"), name.getAndSet("q"), name, name.accumulateAndGet("r", String::concat));
+    AtomicInteger n = new AtomicInteger(3); say(n.updateAndGet(x -> x * 2), n.getAndUpdate(x -> x + 1), n.compareAndSet(7, 1), n.accumulateAndGet(4, Math::max), n.getAndSet(8), n.incrementAndGet(), n.addAndGet(2), n.getAndDecrement(), n, n.intValue());
+    AtomicLong big = new AtomicLong(); say(big.incrementAndGet(), big.getAndAdd(5), big.get()); LongAdder adder = new LongAdder(); adder.increment(); adder.add(4); say(adder.sum(), adder);
+    ReentrantLock lock = new ReentrantLock(); lock.lock(); lock.lock(); say(lock.isLocked(), lock.isHeldByCurrentThread(), lock.getHoldCount(), lock.tryLock()); lock.unlock(); lock.unlock(); lock.unlock(); say(lock.isLocked()); fails(() -> lock.unlock());
+    ReadWriteLock both = new ReentrantReadWriteLock(); both.readLock().lock(); both.readLock().unlock(); both.writeLock().lock(); try { say("written"); } finally { both.writeLock().unlock(); }
+    ConcurrentHashMap<String, Integer> seats = new ConcurrentHashMap<>(); say(seats.putIfAbsent("A1", 1), seats.putIfAbsent("A1", 2), seats.computeIfAbsent("A2", k -> 3), seats.compute("A2", (k, v) -> v + 1), seats.merge("A3", 1, Integer::sum), seats.replace("A1", 1, 5), seats.replace("A1", 1, 6), seats.remove("A1", 6), seats.get("A1"));
+    Object key = new Object(); synchronized (key) { say("in"); synchronized (this) { say("both"); } } say(Early.leave(1), Early.leave(2)); CopyOnWriteArrayList<Integer> list = new CopyOnWriteArrayList<>(List.of(1, 2, 3)); for (int x : list) list.remove(Integer.valueOf(x)); say(list, list.addIfAbsent(4), list.addIfAbsent(4));`,
+  `class Account { private long cents; private final Lock lock = new ReentrantLock(); Account(long cents) { this.cents = cents; } void add(long c) { lock.lock(); try { cents += c; } finally { lock.unlock(); } } synchronized void take(long c) { lock.lock(); try { if (c > cents) throw new IllegalStateException("Only " + cents); cents -= c; } finally { lock.unlock(); } }
+  boolean tryTake(long c) { if (!lock.tryLock()) return false; try { if (c > cents) return false; cents -= c; return true; } finally { lock.unlock(); } } long balance() { synchronized (this) { return cents; } } boolean locked() { return ((ReentrantLock) lock).isLocked(); } }
+class Early { private static final Object KEY = new Object(); static String leave(int n) { synchronized (KEY) { if (n == 1) return "early"; } return "late"; } static synchronized int count() { return 1; } }`),
+
+  java('changed while being read', `
+    fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2, 3, 4)); for (int x : l) if (x == 1) l.remove(Integer.valueOf(x)); }); fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2, 3, 4)); for (int x : l) if (x == 3) l.remove(Integer.valueOf(x)); say(l); }); fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2, 3, 4)); for (int x : l) if (x == 4) l.remove(Integer.valueOf(x)); });
+    fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2)); for (int x : l) if (x == 1) l.add(9); }); fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2)); for (int x : l) l.set(0, x * 10); say(l); }); fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2)); l.forEach(x -> l.add(x)); });
+    fails(() -> { Map<String, Integer> m = new LinkedHashMap<>(); m.put("a", 1); m.put("b", 2); m.put("c", 3); for (String k : m.keySet()) if (k.equals("a")) m.remove(k); }); fails(() -> { Map<String, Integer> m = new LinkedHashMap<>(); m.put("a", 1); m.put("b", 2); for (String k : m.keySet()) if (k.equals("b")) m.remove(k); say(m); });
+    fails(() -> { Map<String, Integer> m = new LinkedHashMap<>(); m.put("a", 1); m.put("b", 2); for (String k : m.keySet()) m.put(k, 5); say(m); }); fails(() -> { Map<String, Integer> m = new TreeMap<>(Map.of("a", 1, "b", 2)); for (int v : m.values()) m.put("c", v); }); fails(() -> { Set<Integer> s = new LinkedHashSet<>(List.of(1, 2, 3)); for (int x : s) s.add(x + 10); }); fails(() -> { Deque<Integer> d = new ArrayDeque<>(List.of(1, 2, 3)); for (int x : d) if (x == 1) d.addLast(9); });
+    fails(() -> { Map<String, Integer> m = new ConcurrentHashMap<>(Map.of("a", 1, "b", 2)); for (String k : m.keySet()) m.remove(k); say(m); }); fails(() -> { List<Integer> l = new LinkedList<>(List.of(1, 2, 3)); for (int x : l) if (x == 1) l.remove(0); }); fails(() -> { List<Integer> l = new ArrayList<>(List.of(3, 1, 2)); for (int x : new ArrayList<>(l)) l.remove(Integer.valueOf(x)); say(l); });
+    fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2, 3)); List<Integer> part = l.subList(1, 3); part.set(0, 20); part.remove(1); say(l, part); l.subList(0, 1).clear(); say(l); }); fails(() -> { Map<String, Integer> m = new HashMap<>(); m.computeIfAbsent("a", k -> { m.put("b", 1); return 2; }); });`),
+
+  java('exceptions', `
+    try { Desk.sell(0); } catch (SoldOut e) { say(e.getMessage(), e.left(), e.getClass().getSimpleName(), e.getCause()); } try { Desk.sell(-1); } catch (SoldOut | IllegalArgumentException e) { say(e.getMessage()); }
+    say(Desk.order(), Desk.wrap(), Desk.last()); try { Desk.strict(true); } catch (Exception e) { say(e, e instanceof RuntimeException); } finally { say("always"); } fails(() -> { throw new IllegalStateException("a", new RuntimeException("b")); }); fails(() -> { throw new UnsupportedOperationException(); });
+    fails(() -> List.of(1, 2, 3).get(3)); fails(() -> List.of().get(0)); fails(() -> List.of(1).get(2)); fails(() -> new LinkedList<>(List.of(1)).get(4)); fails(() -> new ArrayList<>(List.of(1)).add(5, 2)); fails(() -> new ArrayList<>().remove(0)); fails(() -> new CopyOnWriteArrayList<>(List.of(1)).get(1)); fails(() -> new Stack<Integer>().get(0));
+    fails(() -> Collections.unmodifiableList(new ArrayList<>(List.of(1))).get(1)); fails(() -> Stream.of(1, 2).toList().get(2)); fails(() -> new ArrayList<>(List.of(1, 2)).set(2, 1)); fails(() -> Arrays.asList(1, 2).get(2)); fails(() -> new ArrayList<>(List.of(1, 2)).subList(0, 3)); fails(() -> new ArrayDeque<Integer>().pop()); fails(() -> new ArrayList<Integer>().getFirst()); fails(() -> new PriorityQueue<Integer>().remove()); fails(() -> List.of(1).add(2)); fails(() -> List.of(1, 1).iterator().remove());
+    fails(() -> { throw new NoStock(3); }); try { Object o = "text"; Integer i = (Integer) o; } catch (ClassCastException e) { say("wrong class"); } fails(() -> Objects.requireNonNull(null, "name")); fails(() -> Objects.requireNonNull(null)); fails(() -> { int[] a = new int[2]; a[2] = 1; }); fails(() -> List.of(1).get(3)); fails(() -> Integer.parseInt("x1")); fails(() -> Optional.empty().orElseThrow()); fails(() -> { int z = 0; say(1 / z); });`,
+  `class SoldOut extends Exception { private final int left; SoldOut(String message, int left) { super(message); this.left = left; } int left() { return left; } }
+class NoStock extends RuntimeException { NoStock(int wanted) { super("No stock for " + wanted); } }
+class Desk { static void sell(int n) throws SoldOut { if (n < 0) throw new IllegalArgumentException("Bad " + n); throw new SoldOut("Sold out", n); }
+  static String order() { StringBuilder s = new StringBuilder(); try { s.append("try "); sell(1); s.append("never "); } catch (SoldOut e) { s.append("catch "); } finally { s.append("finally"); } return s.toString(); }
+  static String wrap() { try { try { sell(1); } catch (SoldOut e) { throw new IllegalStateException("wrapped", e); } } catch (IllegalStateException e) { return e.getMessage() + " " + e.getCause().getMessage(); } return "none"; }
+  static int last() { for (int i = 0; ; i++) { try { if (i == 2) return i; } finally { if (i == 2) i = 10; } } } static void strict(boolean bad) throws Exception { if (bad) throw new Exception("strict"); } }`),
+
+  java('text, numbers and arrays', `
+    boolean[][] seats = new boolean[3][4]; seats[1][2] = true; int free = 0; for (boolean[] row : seats) for (boolean s : row) if (!s) free++; say(free, seats.length, seats[0].length); int[][] tri = new int[3][]; tri[0] = new int[] {1}; say(tri[0][0], tri[1] == null, Arrays.toString(new int[][] {{1, 2}, {3}}[0])); String[] names = new String[2]; say(names[0], Arrays.toString(names)); char[][] grid = {{'a', 'b'}, {'c', 'd'}}; say(grid[1][0]);
+    int[] n = {5, 3, 9}; Arrays.sort(n); say(Arrays.toString(n), Arrays.stream(n).sum(), Arrays.equals(n, new int[] {3, 5, 9}), Arrays.asList(1, 2)); int[] copy = n.clone(); copy[0] = 0; int[] more = Arrays.copyOf(n, 5); say(n[0], copy[0], Arrays.toString(more)); Arrays.fill(more, 7); say(Arrays.toString(more), Arrays.toString(Arrays.copyOfRange(n, 1, 3)));
+    outer: for (int i = 0; i < 3; i++) { for (int j = 0; j < 3; j++) { if (j == 2) continue outer; if (i == 2) break outer; say(i, j); } }
+    say(Math.floorMod(-7, 3), Math.floorDiv(-7, 2), Math.ceilDiv(7, 2), Math.clamp(15, 0, 10), Math.abs(-3), Math.signum(-2.0), -7 / 2, 7 >> 1, 1 << 10, -16 >>> 28, 5 & 3, 5 | 3, 5 ^ 3, ~5); int big = Integer.MAX_VALUE; big++; say(big, Long.MAX_VALUE > big, 1_000_000 * 1_000_000, 1_000_000L * 1_000_000, (int) 3_000_000_000L, (byte) 200, (char) ('a' + 1), 'a' + 1, (int) 'a'); fails(() -> Math.addExact(Integer.MAX_VALUE, 1)); fails(() -> Math.toIntExact(3_000_000_000L));
+    StringBuilder b = new StringBuilder("abc"); b.append(1).append('x').append(2.0).append(true).insert(0, ">").setCharAt(1, 'A'); b.deleteCharAt(b.length() - 1); say(b, b.indexOf("c"), b.charAt(2), b.reverse(), b.length()); b.setLength(3); say(b, b.isEmpty()); b.replace(0, 1, "__").delete(2, 3); say(b);
+    say(String.format("%-6s|%6.2f|%03d|%s|%,d|%x|%5s|%c|%b|%%|%+d", "ab", 3.14159, 7, List.of(1), 1234567, 255, "r", 'c', true, 5), "a,b,,c".split(",").length, "Hello".chars().filter(c -> c == 'l').count(), "b".compareTo("a"), "apple".compareTo("apricot"), "Ann".compareToIgnoreCase("ann"), new String("x").equals("x"), "a-b-c".lastIndexOf("-"), " x ".strip(), "abc".contains("bc"), String.valueOf(new char[] {'o', 'k'}), "x".isBlank(), "ab".toCharArray().length, "%d/%d".formatted(1, 2), "a\\tb".length(), "Zed".indexOf('d'), "aXbX".replaceFirst("X", "-"));
+    say(Character.isLetterOrDigit('_'), Character.toUpperCase('q'), Character.getNumericValue('7'), Character.isWhitespace(' '), Integer.toBinaryString(10), Integer.toHexString(255), Integer.signum(-4), Integer.MIN_VALUE, Long.parseLong("12"), Double.compare(1.0, 2.0), Integer.compare(3, 2), Integer.valueOf(1000).equals(1000), 0.1 + 0.2, 1.0f, 100.0, 1.0E10, 0.00001, 5 / 2.0, (double) 1 / 3, 10 % 4.5, 1.5f + 1);
+    say(Stream.iterate(1, x -> x < 50, x -> x * 3).toList(), Stream.iterate(1, x -> x * 2).limit(5).toList(), IntStream.iterate(1, x -> x + 1).takeWhile(x -> x < 4).boxed().toList(), Stream.of(1, 2, 3, 4).dropWhile(x -> x < 3).toList(), Stream.generate(() -> "z").limit(2).toList(), Stream.of(1, 2, 3).collect(Collectors.toCollection(ArrayDeque::new)), IntStream.rangeClosed(1, 4).mapToObj(i -> "r" + i).collect(Collectors.joining("")), Stream.of(3, 1, 2).sorted(Collections.reverseOrder()).toList(), IntStream.of(3, 1, 2).max().getAsInt(), Stream.concat(Stream.of(1), Stream.of(2)).toList(), Stream.of("a", "b").collect(Collectors.collectingAndThen(Collectors.toList(), List::size)), IntStream.range(0, 3).summaryStatistics().getMax(), Stream.of(5, 6).mapToInt(x -> x).average().getAsDouble(), Stream.of(1, 2, 3, 4).reduce(0, Integer::sum));`),
+
+  java('things that can be walked through', `
+    Playlist p = new Playlist("a", "b", "c"); for (String s : p) say(s); p.forEach(s -> say("each " + s)); Iterator<String> it = p.iterator(); it.next(); say(it.next(), it.hasNext()); Ring<Integer> ring = new Ring<>(3); for (int i = 1; i < 6; i++) ring.add(i); int sum = 0; for (int x : ring) sum += x; say(sum, ring.size()); Function<Integer, Integer> plus = x -> x + 1, twice = x -> x * 2; say(plus.andThen(twice).apply(3), plus.compose(twice).apply(3), Function.<Integer>identity().apply(9)); Predicate<String> none = String::isEmpty; say(none.negate().test("a"), none.or(s -> s.length() > 3).test("four"), Predicate.not(none).test(""), Predicate.isEqual("a").test("a"));
+    BiFunction<Integer, Integer, Integer> add = Integer::sum; Supplier<List<String>> make = ArrayList::new; UnaryOperator<String> up = String::toUpperCase; BinaryOperator<Integer> most = BinaryOperator.maxBy(Comparator.naturalOrder()); say(add.apply(1, 2), make.get(), up.apply("x"), most.apply(3, 9)); Three<Integer, Integer, Integer, Integer> t = (a, b, c) -> a * b + c; say(t.apply(2, 3, 4)); BooleanSupplier yes = () -> true; IntPredicate even = i -> i % 2 == 0; IntFunction<String> star = "*"::repeat; ToIntFunction<String> len = String::length; IntBinaryOperator mul = (a, b) -> a * b; Consumer<String> one = s -> say("one " + s); one.andThen(s -> say("two " + s)).accept("q"); say(yes.getAsBoolean(), even.test(4), star.apply(3), len.applyAsInt("four"), mul.applyAsInt(6, 7));
+    List<Player> players = new ArrayList<>(List.of(new Player("Cy", 3), new Player("Al", 7), new Player("Bo", 3))); players.sort(Comparator.comparingInt(Player::points).reversed().thenComparing(Player::name)); say(players); Collections.sort(players); say(players.get(0).name(), Collections.min(players).name(), players.stream().max(Comparator.naturalOrder()).get().name()); players.sort(null); say(players.get(2)); say(players.stream().sorted(Comparator.comparing(Player::name, Comparator.nullsLast(Comparator.reverseOrder()))).map(Player::name).toList(), players.stream().collect(Collectors.partitioningBy(x -> x.points() > 3, Collectors.counting())), players.stream().collect(Collectors.groupingBy(Player::points, TreeMap::new, Collectors.mapping(Player::name, Collectors.joining("+")))));`,
+  `class Playlist implements Iterable<String> { private final List<String> songs; Playlist(String... songs) { this.songs = List.of(songs); } @Override public Iterator<String> iterator() { return songs.iterator(); } }
+class Ring<T> implements Iterable<T> { private final Object[] items; private int next, count; Ring(int size) { items = new Object[size]; } void add(T t) { items[next] = t; next = (next + 1) % items.length; count = Math.min(count + 1, items.length); } int size() { return count; }
+  public Iterator<T> iterator() { return new Iterator<T>() { private int seen = 0; public boolean hasNext() { return seen < count; } @SuppressWarnings("unchecked") public T next() { return (T) items[(next - count + seen++ + items.length) % items.length]; } }; } }
+@FunctionalInterface interface Three<A, B, C, R> { R apply(A a, B b, C c); } record Player(String name, int points) implements Comparable<Player> { public int compareTo(Player o) { return name.compareTo(o.name); } }`),
+
+  java('which method is meant', `
+    Show s = new Show(); Object o = "text"; Animal a = new Dog(); Integer boxed = 5; long big = 5; char c = 'c'; byte b = 1; int[] many = {1, 2};
+    say(s.of("text"), s.of(o), s.of(5), s.of(boxed), s.of(big), s.of(c), s.of(2.5), s.of(b), s.of(a), s.of(new Dog()), s.of((Object) new Dog()), s.of(List.of(1)), s.of(new ArrayList<>()), s.of(Set.of()));
+    say(s.many(), s.many(1), s.many(1, 2), s.many(1, 2, 3), s.many(many), s.wide(5), s.wide(big), s.boxed(5), s.boxed(boxed)); Visitor v = new Names(); say(a.accept(v), new Animal().accept(v), new Puppy().accept(v)); say(new Puppy().call(a), a.call(new Puppy()), a.call(a));
+    say(Math.addExact((long) Integer.MAX_VALUE, 1), Math.toIntExact(5L), Math.multiplyExact(3, 4), Math.negateExact(3)); fails(() -> Math.addExact(Integer.MAX_VALUE, 1)); fails(() -> Math.multiplyExact(Long.MAX_VALUE, 2)); fails(() -> Math.toIntExact(3000000000L)); fails(() -> Math.incrementExact(Integer.MAX_VALUE));
+    say(Long.MAX_VALUE, Long.MIN_VALUE, Long.MAX_VALUE + 1, (int) Long.MAX_VALUE, Long.hashCode(Long.MAX_VALUE), 1L << 40, 1L << 62, 1L << 63, (long) 1e30, (int) 1e30, String.format("%d %,d", Long.MAX_VALUE, 1L << 50), Long.MAX_VALUE > 5, Math.min(Long.MAX_VALUE, 3L), Long.parseLong("9223372036854775807") == Long.MAX_VALUE, 3000000000L * 3, 1L << 53);
+    final int once; once = 4; say(once, new Tree(3).size(), Tree.of(1, 2).size(), new Outer().make().name(), Outer.first().name());`,
+  `class Show { String of(Object o) { return "Object"; } String of(String o) { return "String"; } String of(int o) { return "int"; } String of(long o) { return "long"; } String of(double o) { return "double"; } String of(Integer o) { return "Integer"; } String of(Animal o) { return "Animal"; } String of(Dog o) { return "Dog"; } String of(List<?> o) { return "List"; } String of(Collection<?> o) { return "Collection"; }
+  String many(int... n) { return "many " + n.length; } String many(int a) { return "one"; } String many(int a, int b) { return "two"; } String wide(long n) { return "long"; } String wide(Object n) { return "Object"; } String boxed(Integer n) { return "Integer"; } String boxed(Object n) { return "Object"; } }
+interface Visitor { String visit(Animal a); String visit(Dog d); } class Names implements Visitor { public String visit(Animal a) { return "an animal"; } public String visit(Dog d) { return "a dog"; } }
+class Animal { String accept(Visitor v) { return v.visit(this); } String call(Animal a) { return "animal, animal"; } } class Dog extends Animal { @Override String accept(Visitor v) { return v.visit(this); } @Override String call(Animal a) { return "dog, animal"; } String call(Dog d) { return "dog, dog"; } } class Puppy extends Dog {}
+class Tree { private Node root; private int size; Tree(int n) { for (int i = 0; i < n; i++) root = new Node(root); } static Tree of(int... n) { return new Tree(n.length); } int size() { return size; } class Node { final Node next; Node(Node next) { this.next = next; size++; } } }
+class Outer { private final String name = "outer"; Inner make() { return new Inner("made by " + name); } static Inner first() { return new Outer().make(); } record Inner(String name) {} }`),
+
+  java('a doubly linked list by hand', `
+    Lru<String, Integer> c = new Lru<>(2); c.put("a", 1); c.put("b", 2); say(c.get("a"), c.keys()); c.put("c", 3); say(c.get("b"), c.keys(), c.size()); c.put("a", 9); say(c.keys(), c.get("a")); c.put("d", 4); say(c.keys(), c.get("c"));`,
+  `class Lru<K, V> { private static class Node<K, V> { final K key; V value; Node<K, V> before, after; Node(K key, V value) { this.key = key; this.value = value; } }
+  private final int most; private final Map<K, Node<K, V>> nodes = new HashMap<>(); private final Node<K, V> first = new Node<>(null, null), last = new Node<>(null, null); Lru(int most) { this.most = most; first.after = last; last.before = first; }
+  V get(K key) { Node<K, V> n = nodes.get(key); if (n == null) return null; cut(n); add(n); return n.value; } void put(K key, V value) { Node<K, V> n = nodes.get(key); if (n != null) { n.value = value; cut(n); add(n); return; } if (nodes.size() == most) { Node<K, V> old = last.before; cut(old); nodes.remove(old.key); } n = new Node<>(key, value); nodes.put(key, n); add(n); }
+  private void cut(Node<K, V> n) { n.before.after = n.after; n.after.before = n.before; } private void add(Node<K, V> n) { n.after = first.after; n.before = first; first.after.before = n; first.after = n; } int size() { return nodes.size(); } List<K> keys() { List<K> out = new ArrayList<>(); for (Node<K, V> n = first.after; n != last; n = n.after) out.add(n.key); return out; } }`),
+]
+
+/** Mistakes that Java's compiler catches. Both must refuse them; ours has to say why in these words. */
+export const REFUSED = [
+  ['a method of an abstract parent is missing', 'abstract class A { abstract int n(); } class B extends A { }', /B extends A, but has no n\(\)/],
+  ['a method of a parent interface is missing', 'interface A { int n(); } interface C extends A { } class B implements C { }', /B says it implements C, but has no n\(\)/],
+  ['a class made on the spot misses a method', 'interface A { int n(); int m(); } class B { A a = new A() { public int n() { return 1; } }; }', /has no m\(\)/],
+  ['an enum constant is forgotten', 'enum E { ONE, TWO } class A { int n(E e) { return switch (e) { case ONE -> 1; }; } }', /This switch says nothing about TWO/],
+  ['a sealed type is forgotten', 'sealed interface S permits P, Q {} record P() implements S {} record Q() implements S {} class A { int n(S s) { return switch (s) { case P p -> 1; }; } }', /This switch says nothing about Q/],
+  ['a switch needs a default', 'class A { int n(int i) { return switch (i) { case 1 -> 1; }; } }', /This switch needs a default/],
+  ['an outsider joins a sealed family', 'sealed interface S permits P {} record P() implements S {} record Q() implements S {}', /S is sealed, and doesn’t permit Q/],
+  ['a final class can’t have children', 'final class A { } class B extends A { }', /A is final, so nothing can extend it/],
+  ['a record can’t have children', 'record A() { } class B extends A { }', /A is a record, so nothing can extend it/],
+  ['a final method stays as it is', 'class A { final int n() { return 1; } } class B extends A { @Override int n() { return 2; } }', /n\(\) is final in A/],
+  ['a checked exception nobody mentions', 'class Full extends Exception { } class A { void go() { throw new Full(); } }', /Full is a checked exception/],
+  ['a checked exception from a call', 'class Full extends Exception { } class A { void go() throws Full { throw new Full(); } void all() { go(); } }', /go\(\) can throw Full/],
+  ['a checked exception from another object', 'class Full extends Exception { } class A { void go() throws Full { throw new Full(); } } class B { private final A a = new A(); void all() { a.go(); } }', /go\(\) can throw Full/],
+  ['a method that promises less than its interface', 'interface I { void go(); } class Full extends Exception { } class A implements I { public void go() throws Full { throw new Full(); } }', /go\(\) in I doesn’t say it can throw Full/],
+  ['a parent that needs something', 'class A { A(int n) { } } class B extends A { }', /A needs \(int n\)/],
+  ['a parent that needs something, with a constructor', 'class A { A(int n) { } } class B extends A { B() { } }', /A needs \(int n\)/],
+  ['weaker access than the interface', 'interface I { int n(); } class A implements I { int n() { return 1; } }', /n\(\) must be public/],
+  ['a variable that changes, used in a class on the spot', 'class A { Runnable r() { int n = 1; n++; return new Runnable() { public void run() { int m = n; } }; } }', /n changes/],
+  ['two methods that look the same', 'class A { int n(int a) { return 1; } int n(int b) { return 2; } }', /two methods called n/],
+  ['a label that isn’t there', 'class A { void n() { while (true) { break outer; } } }', /outer/],
+  ['a final field is changed', 'class A { private final int n; A(int n) { this.n = n; } void go() { n = 2; } }', /n is final, so it can’t be given a new value/],
+  ['a final field with a value is set again', 'class A { private final int n = 1; A() { this.n = 2; } }', /n is final/],
+  ['a final field of somebody else', 'class A { final int n = 1; } class B { void go(A a) { a.n++; } }', /n is final/],
+  ['a final variable is changed', 'class A { int go() { final int n = 1; n = 2; return n; } }', /n is final/],
+  ['a final parameter is changed', 'class A { int go(final int n) { n += 2; return n; } }', /n is final/],
+  ['a constant is changed', 'interface I { int MAX = 5; } class A implements I { void go() { MAX = 6; } }', /MAX is final/],
+  ['a record is changed', 'record A(int n) { void go() { this.n = 2; } }', /A record can’t be changed, so n is fixed/],
+  ['a private field', 'class A { private int n; } class B { int go(A a) { return a.n; } }', /n is private to A/],
+  ['a private method', 'class A { private int n() { return 1; } } class B { int go(A a) { return a.n(); } }', /n\(\) is private to A/],
+  ['a private field of the parent', 'class A { private int n; } class B extends A { int go() { return this.n; } }', /n is private to A/],
+  ['the field of a record', 'record A(int n) { } class B { int go(A a) { return a.n; } }', /n is private to A/],
+  ['a field that isn’t there', 'class A { int count; } class B { int go(A a) { return a.cuont; } }', /A has nothing called cuont/],
+  ['an inner class without its object', 'class Tree { class Node { } static Node make() { return new Node(); } }', /Node belongs to an object of Tree/],
+  ['an inner class from another class', 'class Tree { class Node { } } class B { Object make() { return new Tree.Node(); } }', /Node belongs to an object of Tree/],
+  ['an Object where text is needed', 'class A { String go(Map<String, Object> m) { String s = m.get("name"); return s; } }', /Object can’t be used where String is needed/],
+  ['the wrong kind of value for a method', 'class A { void go(String s) { } void all() { go(5); } }', /go needs String for s, but was given int/],
+  ['Entry without Map', 'class A { void go(Map<String, Integer> m) { for (Entry<String, Integer> e : m.entrySet()) e.getKey(); } }', /There is no class called Entry/],
+  ['too few values for a method', 'class A { void go(String s, int n) { } void all() { go("a"); } }', /go needs \(String s, int n\)/],
+]

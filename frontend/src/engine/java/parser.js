@@ -14,6 +14,7 @@ export class JavaError extends Error {
 const PRIMITIVES = new Set(['int', 'long', 'double', 'float', 'boolean', 'char', 'byte', 'short', 'void'])
 const MODIFIERS = new Set(['public', 'private', 'protected', 'static', 'final', 'abstract', 'default', 'synchronized', 'transient', 'volatile', 'sealed'])
 const KEYWORDS = new Set([...PRIMITIVES, ...MODIFIERS, 'class', 'interface', 'enum', 'extends', 'implements', 'return', 'if', 'else', 'for', 'while', 'do', 'new', 'throw', 'throws', 'try', 'catch', 'finally', 'switch', 'case', 'break', 'continue', 'this', 'super', 'null', 'true', 'false', 'instanceof', 'import', 'package'])
+// >> isn't here: in List<List<String>> the same two signs close two lists.
 const OPERATORS = ['>>>=', '<<=', '>>=', '...', '->', '::', '==', '!=', '<=', '>=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<', '+', '-', '*', '/', '%', '=', '<', '>', '!', '~', '?', ':', '&', '|', '^', '(', ')', '{', '}', '[', ']', ';', ',', '.', '@']
 const ESCAPES = { n: '\n', t: '\t', r: '\r', s: ' ', 0: '\0', '"': '"', "'": "'", '\\': '\\' }
 
@@ -74,20 +75,23 @@ function tokenize(code, line = 1) {
     }
     const op = OPERATORS.find(o => code.startsWith(o, i))
     if (!op) throw new JavaError(`Unexpected character ${c}`, line, /[“”‘’]/.test(c) ? 'Those are curly quotes. Java needs straight ones.' : null)
-    out.push({ k: 'op', v: op, line })
+    out.push({ k: 'op', v: op, line, at: i })
     i += op.length
   }
   out.push({ k: 'end', v: 'the end of the code', line })
   return out
 }
 
-const BINARY = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>=', 'instanceof'], ['<<', '>>'], ['+', '-'], ['*', '/', '%']]
-const ASSIGN = new Set(['=', '+=', '-=', '*=', '/=', '%=', '|=', '&=', '^='])
+const BINARY = [['||'], ['&&'], ['|'], ['^'], ['&'], ['==', '!='], ['<', '>', '<=', '>=', 'instanceof'], ['<<', '>>', '>>>'], ['+', '-'], ['*', '/', '%']]
+const SHIFTS = BINARY.findIndex(ops => ops.includes('<<'))
+const ASSIGN = new Set(['=', '+=', '-=', '*=', '/=', '%=', '|=', '&=', '^=', '<<=', '>>=', '>>>='])
 
 /** `firstLine` is the number of the first line, for code that follows other files. */
 export function parse(code, firstLine = 1) {
   const tokens = tokenize(code, firstLine)
   let p = 0
+  let inside = null // the class whose body is being read
+  const inner = [] // classes inside classes and methods, and where their names count
 
   const peek = (n = 0) => tokens[Math.min(p + n, tokens.length - 1)]
   const is = (v, n = 0) => peek(n).v === v && (peek(n).k === 'op' || peek(n).k === 'keyword')
@@ -118,15 +122,16 @@ export function parse(code, firstLine = 1) {
   function type() {
     const { line } = peek()
     let base
+    let within = null
     if (peek().k === 'keyword' && PRIMITIVES.has(peek().v)) base = tokens[p++].v
     else {
       base = name('a type')
-      while (is('.') && isName(1)) { p++; base = name('a type') }
+      while (is('.') && isName(1)) { p++; within = base; base = name('a type') }
     }
     const args = is('<') ? typeArgs() : []
     let dims = 0
     while (is('[') && is(']', 1)) { p += 2; dims++ }
-    return { name: base, args, dims, line }
+    return { name: base, args, dims, line, ...(within && { within }) }
   }
   function typeArgs() {
     expect('<')
@@ -137,7 +142,7 @@ export function parse(code, firstLine = 1) {
       while (is('@')) annotations.push(annotation())
       if (accept('?')) args.push(accept('extends') || accept('super') ? type() : { name: 'Object', args: [], dims: 0 })
       else args.push(annotations.length ? { ...type(), annotations } : type())
-      if (accept('extends')) { type(); while (accept('&')) type() }
+      if (accept('extends')) { args.at(-1).bound = type(); while (accept('&')) type() }
     } while (accept(','))
     expect('>')
     return args
@@ -169,6 +174,7 @@ export function parse(code, firstLine = 1) {
     for (;;) {
       if (is('@') && !is('interface', 1)) annotations.push(annotation())
       else if (peek().k === 'keyword' && MODIFIERS.has(peek().v)) mods.add(tokens[p++].v)
+      else if (word('non') && is('-', 1) && is('sealed', 2)) { p += 3; mods.add('non-sealed') }
       else return { mods, annotations }
     }
   }
@@ -176,36 +182,52 @@ export function parse(code, firstLine = 1) {
   function params() {
     expect('(')
     return list(')', () => {
-      const { annotations } = modifiers()
+      const { mods, annotations } = modifiers()
       const t = type()
       const many = Boolean(accept('...'))
-      return { name: name('a parameter name'), type: many ? { ...t, dims: t.dims + 1 } : t, many, annotations, line: t.line }
+      return { name: name('a parameter name'), type: many ? { ...t, dims: t.dims + 1 } : t, many, annotations, fixed: mods.has('final'), line: t.line }
     })
   }
 
-  function typeDeclaration({ mods, annotations }, outer = null) {
+  const newClass = (kind, id, more) => ({ t: 'class', kind, name: id, mods: new Set(), annotations: [], outer: inside, supers: [], parent: null, fields: [], methods: [], constructors: [], nested: [], components: null, constants: [], setup: [], ...more })
+  const throwing = () => { const out = []; if (accept('throws')) do out.push(type()); while (accept(',')); return out }
+
+  function typeDeclaration({ mods, annotations }) {
     const { line, v: kind } = tokens[p++]
-    const cls = { t: 'class', kind, name: name(`the ${kind} name`), mods, annotations, outer, line, supers: [], parent: null, fields: [], methods: [], constructors: [], nested: [], components: null, constants: [] }
-    if (is('<')) cls.typeParams = typeArgs().map(t => t.name)
+    const cls = newClass(kind, name(`the ${kind} name`), { mods, annotations, line })
+    if (is('<')) { cls.bounds = typeArgs(); cls.typeParams = cls.bounds.map(t => t.name) }
     if (kind === 'record') cls.components = params()
     if (accept('extends')) {
       if (kind === 'interface') do cls.supers.push(type()); while (accept(','))
       else cls.parent = type()
     }
     if (accept('implements')) do cls.supers.push(type()); while (accept(','))
-    expect('{', ` to open ${cls.name}`)
-    if (kind === 'enum') {
+    if (word('permits')) { p++; cls.permits = []; do cls.permits.push(type()); while (accept(',')) }
+    classBody(cls, () => {
+      if (kind !== 'enum') return
       while (isName()) {
-        cls.constants.push({ line: peek().line, name: name('a constant'), args: accept('(') ? list(')', expression) : [] })
+        const constant = { line: peek().line, name: name('a constant'), args: accept('(') ? list(')', expression) : [] }
+        // A constant with a body of its own is an object of a small class that extends the enum.
+        if (is('{')) constant.body = classBody(newClass('enum', cls.name, { line: constant.line, outer: cls, parent: { name: cls.name, args: [], dims: 0 }, spot: true }))
+        cls.constants.push(constant)
         if (!accept(',')) break
       }
       if (!is('}')) expect(';')
-    }
+    })
+    return cls
+  }
+
+  function classBody(cls, first = () => {}) {
+    expect('{', ` to open ${cls.name}`)
+    const before = inside
+    inside = cls
+    first()
     while (!is('}')) {
-      if (peek().k === 'end') fail(`${cls.name} is never closed. Add a } at the end.`, line)
+      if (peek().k === 'end') fail(`${cls.name} is never closed. Add a } at the end.`, cls.line)
       member(cls)
     }
     p++
+    inside = before
     return cls
   }
 
@@ -215,14 +237,14 @@ export function parse(code, firstLine = 1) {
     if (accept(';')) return
     const marks = modifiers()
     const { line } = peek()
-    if (startsType()) { cls.nested.push(typeDeclaration(marks, cls)); return }
+    if (startsType()) { const made = typeDeclaration(marks); cls.nested.push(made); inner.push({ cls: made, within: cls }); return }
+    if (is('{')) { cls.setup.push({ t: 'setup', mods: marks.mods, body: block(), line }); return }
     const generics = is('<') ? typeArgs().map(t => t.name) : []
     if (isName() && peek().v === cls.name && (is('(', 1) || (cls.kind === 'record' && is('{', 1)))) {
       p++
       const compact = is('{')
       const args = compact ? cls.components : params()
-      if (accept('throws')) do type(); while (accept(','))
-      cls.constructors.push({ name: cls.name, params: args, compact, body: block(), ...marks, line })
+      cls.constructors.push({ name: cls.name, params: args, compact, throws: throwing(), body: block(), ...marks, line })
       return
     }
     if (isName() && is('(', 1)) fail(`${peek().v} has no return type`, line, `Write the type it gives back before the name, like String ${peek().v}( … ), or void if it gives back nothing.`)
@@ -230,7 +252,7 @@ export function parse(code, firstLine = 1) {
     const id = name(is('(', 0) ? 'a name' : 'a method or field name')
     if (is('(')) {
       const method = { name: id, returns, params: params(), generics, ...marks, line, body: null, owner: cls }
-      if (accept('throws')) do type(); while (accept(','))
+      method.throws = throwing()
       if (is('{')) method.body = block()
       else {
         if (cls.kind !== 'interface' && !marks.mods.has('abstract')) fail(`${id} needs a body in { }`, lastLine())
@@ -242,16 +264,20 @@ export function parse(code, firstLine = 1) {
     let field = id
     do {
       if (field === null) field = name('a field name')
-      cls.fields.push({ name: field, type: returns, value: accept('=') ? initial(returns) : null, ...marks, line })
+      const made = { name: field, type: returns, value: accept('=') ? initial(returns) : null, ...marks, line }
+      cls.fields.push(made)
+      cls.setup.push(made)
       field = null
     } while (accept(','))
     expect(';')
   }
 
   const initial = t => (is('{') ? arrayValues(t) : expression())
+  /** { 1, 2, 3 }, where `t` is the type of the whole array. */
   function arrayValues(t) {
     const { line } = expect('{')
-    return { t: 'newArray', type: { ...t, dims: 0 }, items: list('}', () => (is('{') ? arrayValues(t) : expression())), line }
+    const each = { ...t, dims: Math.max(0, t.dims - 1) }
+    return { t: 'newArray', type: each, items: list('}', () => (is('{') ? arrayValues(each) : expression())), line }
   }
 
   function block() {
@@ -262,7 +288,9 @@ export function parse(code, firstLine = 1) {
       body.push(statement())
     }
     p++
-    return { t: 'block', body, line: open.line }
+    const made = { t: 'block', body, line: open.line }
+    for (const s of body) if (s.t === 'localClass') inner.push({ cls: s.cls, within: made })
+    return made
   }
 
   // "Trip trip" or "List<Trip> trips" starts a variable; anything else is an expression.
@@ -292,15 +320,22 @@ export function parse(code, firstLine = 1) {
     if (accept('for')) return forLoop(line)
     if (accept('return')) { const value = is(';') || is('}') ? null : expression(); expect(';'); return { t: 'return', value, line } }
     if (accept('throw')) { const value = expression(); expect(';'); return { t: 'throw', value, line } }
-    if (accept('break')) { expect(';'); return { t: 'break', line } }
-    if (accept('continue')) { expect(';'); return { t: 'continue', line } }
+    if (is('break') || is('continue')) { const { v } = tokens[p++]; const label = isName() ? tokens[p++].v : null; expect(';'); return { t: v, label, line } }
+    if (isName() && is(':', 1)) { const label = name('a label'); p++; return { t: 'label', name: label, body: statement(), line } }
     if (word('yield') && !is('=', 1) && !is('.', 1)) { p++; const value = expression(); expect(';'); return { t: 'yield', value, line } }
     if (accept('try')) return tryStatement(line)
-    if (is('switch')) { const s = switchTree(); accept(';'); return { t: 'expression', value: s, line } }
+    if (is('switch')) { const s = switchTree(); s.alone = true; accept(';'); return { t: 'expression', value: s, line } }
+    if (is('synchronized')) {
+      p++
+      expect('(', ' after synchronized')
+      const on = expression()
+      expect(')')
+      return { t: 'synchronized', on, body: block(), line }
+    }
     const marks = modifiers()
-    if (startsType()) return { t: 'localClass', cls: typeDeclaration(marks), line }
+    if (startsType()) return { t: 'localClass', cls: Object.assign(typeDeclaration(marks), { local: true }), line }
     const t = localType()
-    if (t) return variables(t, line)
+    if (t) return variables(t, line, marks.mods.has('final'))
     const value = expression()
     if (!['call', 'assign', 'step', 'new'].includes(value.t)) {
       if (isName()) fail(`Unexpected ${peek().v}. Is an operator or a ; missing before it?`)
@@ -310,23 +345,24 @@ export function parse(code, firstLine = 1) {
     return { t: 'expression', value, line }
   }
 
-  function variables(t, line) {
+  /** `fixed` means that they were written with final. */
+  function variables(t, line, fixed) {
     const vars = []
     do vars.push({ name: name('a variable name'), value: accept('=') ? initial(t) : null }); while (accept(','))
     expect(';')
-    return { t: 'variables', type: t, vars, line }
+    return { t: 'variables', type: t, vars, fixed, line }
   }
 
   function forLoop(line) {
     expect('(', ' after for')
-    modifiers()
+    const { mods } = modifiers()
     const t = localType()
     if (t && is(':', 1)) {
       const id = name('a variable name')
       expect(':')
       const items = expression()
       expect(')')
-      return { t: 'forEach', name: id, type: t, items, body: statement(), line }
+      return { t: 'forEach', name: id, type: t, items, fixed: mods.has('final'), body: statement(), line }
     }
     const start = t ? variables(t, line) : is(';') ? (p++, null) : { t: 'expression', value: expression(), line, semi: expect(';') }
     const test = is(';') ? null : expression()
@@ -363,20 +399,33 @@ export function parse(code, firstLine = 1) {
     while (!accept('}')) {
       const at = peek().line
       let labels = null
-      if (!accept('default')) { expect('case'); labels = [caseLabel()]; while (accept(',')) labels.push(caseLabel()) }
+      let when = null
+      if (!accept('default')) {
+        expect('case')
+        labels = [caseLabel()]
+        while (accept(',')) labels.push(caseLabel())
+        if (word('when')) { p++; when = ternary() }
+      }
       if (accept('->')) {
         const body = is('{') ? block() : is('throw') ? statement() : (() => { const v = expression(); expect(';'); return { t: 'yield', value: v, line: at, bare: true } })()
-        cases.push({ labels, body, arrow: true })
+        cases.push({ labels, when, body, arrow: true })
       } else {
         expect(':')
         const body = []
         while (!is('case') && !is('default') && !is('}')) body.push(statement())
-        cases.push({ labels, body: { t: 'block', body, line: at }, arrow: false })
+        cases.push({ labels, when, body: { t: 'block', body, line: at }, arrow: false })
       }
     }
     return { t: 'switch', value, cases, line }
   }
-  const caseLabel = () => (accept('default') ? { t: 'default' } : ternary())
+  const caseLabel = () => (accept('default') ? { t: 'default' } : attempt(() => { const found = pattern(); if (!found.bind && !found.parts) throw new JavaError('a plain value', found.line); return found }) ?? ternary())
+  /** Circle c, or Circle(double r): is it one, and what is in it? */
+  function pattern() {
+    accept('final')
+    const t = type()
+    const parts = is('(') ? (p++, list(')', pattern)) : null
+    return { t: 'pattern', type: t, parts, bind: isName() && !word('when') ? name('a name') : null, line: t.line }
+  }
 
   function expression() {
     if (isLambda()) return lambda()
@@ -424,25 +473,25 @@ export function parse(code, firstLine = 1) {
     return { t: 'ternary', test, yes, no, line }
   }
 
+  /** Two or three > in a row, without a space between them. */
+  const shift = () => { let n = 0; while (is('>', n) && peek(n).at === peek().at + n) n++; return n > 1 ? '>'.repeat(n) : null }
   function binary(level) {
     if (level === BINARY.length) return unary()
     let left = binary(level + 1)
     for (;;) {
-      const op = peek()
-      if (!BINARY[level].includes(op.v) || op.k === 'name' || op.k === 'string') return left
-      p++
-      if (op.v === 'instanceof') {
-        accept('final')
-        const target = type()
-        left = { t: 'instanceof', value: left, type: target, bind: isName() ? name('a name') : null, line: op.line }
-      } else left = { t: 'binary', op: op.v, left, right: binary(level + 1), line: op.line }
+      const { k, v, line } = peek()
+      const op = level === SHIFTS ? shift() ?? v : v
+      if (!BINARY[level].includes(op) || k === 'name' || k === 'string') return left
+      p += level === SHIFTS && op[0] === '>' ? op.length : 1
+      if (op === 'instanceof') left = { ...pattern(), t: 'instanceof', value: left, line }
+      else left = { t: 'binary', op, left, right: binary(level + 1), line }
     }
   }
 
   function unary() {
     const { line, v } = peek()
     if (peek().k === 'op') {
-      if (v === '!' || v === '-' || v === '+') { p++; return { t: 'unary', op: v, value: unary(), line } }
+      if (v === '!' || v === '-' || v === '+' || v === '~') { p++; return { t: 'unary', op: v, value: unary(), line } }
       if (v === '++' || v === '--') { p++; const target = unary(); return { t: 'step', op: v, target, before: true, line } }
       if (v === '(') {
         const cast = attempt(() => {
@@ -451,7 +500,7 @@ export function parse(code, firstLine = 1) {
           expect(')')
           const next = peek()
           const primitive = PRIMITIVES.has(t.name) && !t.dims
-          const starts = next.k === 'name' || next.k === 'string' || next.k === 'int' || next.k === 'double' || next.k === 'char' || (next.k === 'op' && (next.v === '(' || next.v === '!')) || (next.k === 'keyword' && ['this', 'new', 'null', 'true', 'false', 'super', 'switch'].includes(next.v))
+          const starts = next.k === 'name' || next.k === 'string' || next.k === 'int' || next.k === 'double' || next.k === 'char' || (next.k === 'op' && (next.v === '(' || next.v === '!' || next.v === '~')) || (next.k === 'keyword' && ['this', 'new', 'null', 'true', 'false', 'super', 'switch'].includes(next.v))
           if (!starts && !(primitive && (next.v === '-' || next.v === '+'))) throw new JavaError('not a cast', line)
           return { t: 'cast', type: t, value: unary(), line }
         })
@@ -471,8 +520,9 @@ export function parse(code, firstLine = 1) {
         if (is('<')) typeArgs()
         if (accept('class')) { node = { t: 'classLiteral', name: node.name, line }; continue }
         if (accept('new')) fail('Inner class creation isn’t available here')
-        const id = accept('this') ? 'this' : name('a method or field name')
-        node = is('(') ? { t: 'call', on: node, name: id, args: args(), line: tokens[p - 1].line === line ? line : line } : { t: 'field', on: node, name: id, line }
+        if (is('this') || is('super')) { node = { t: tokens[p++].v, of: node.name, line }; continue } // Outer.this, Greeter.super
+        const id = name('a method or field name')
+        node = is('(') ? { t: 'call', on: node, name: id, args: args(), line } : { t: 'field', on: node, name: id, line }
       } else if (is('[')) { p++; const at = expression(); expect(']'); node = { t: 'index', on: node, at, line } }
       else if (is('++') || is('--')) node = { t: 'step', op: tokens[p++].v, target: node, before: false, line }
       else if (accept('::')) node = { t: 'methodRef', on: node, name: accept('new') ? 'new' : name('a method name'), line }
@@ -488,7 +538,7 @@ export function parse(code, firstLine = 1) {
     if (k === 'int') {
       p++
       if (!token.long && v > 2147483648) fail(`${v} is too big for an int. Add an L to make it a long.`, line)
-      return { t: 'literal', value: v, line }
+      return { t: 'literal', value: v, long: token.long, line }
     }
     if (k === 'double') { p++; return { t: 'double', value: v, line } }
     if (k === 'keyword') {
@@ -524,16 +574,18 @@ export function parse(code, firstLine = 1) {
     p = start
     const t = attempt(type) ?? fail(`Expected a class name after new, but found ${peek().v}`, line)
     if (is('[')) {
-      p++
-      const size = expression()
-      expect(']')
-      return { t: 'newArray', type: t, size, line }
+      const sizes = []
+      let open = 0
+      while (accept('[')) if (accept(']')) open++; else { sizes.push(expression()); expect(']') }
+      return { t: 'newArray', type: { ...t, dims: open }, sizes, line }
     }
     if (t.dims) return arrayValues(t)
     if (!is('(')) fail(`Expected ( after new ${base}`, line)
     const values = args()
-    if (is('{')) fail('Creating a class on the spot with new … { } isn’t available here. Use a lambda or a named class.')
-    return { t: 'new', type: t, args: values, line }
+    if (!is('{')) return { t: 'new', type: t, args: values, line }
+    const at = inside ?? { spots: 0, name: '' }
+    at.spots = (at.spots ?? 0) + 1
+    return { t: 'new', type: t, args: values, body: classBody(newClass('class', `${at.name}$${at.spots}`, { line, parent: t, spot: true, local: true })), line }
   }
 
   const imports = []
@@ -559,5 +611,44 @@ export function parse(code, firstLine = 1) {
     }
     types.push(typeDeclaration(marks))
   }
-  return { imports, types }
+  return { imports, types, inner }
+}
+
+/** Reads several files as one program. Each knows the number of its first line. */
+export function parseAll(files) {
+  const all = files.map(f => parse(f.code, f.line))
+  const program = { imports: all.flatMap(a => a.imports), types: all.flatMap(a => a.types) }
+  separate(program.types, all.flatMap(a => a.inner))
+  return program
+}
+
+/**
+ * Two classes may each have a Node of their own. Everything after this finds classes by
+ * name, so the second Node gets another name, wherever that one is meant. `shown` keeps the old one.
+ */
+function separate(types, inner) {
+  const taken = new Set(types.map(c => c.name))
+  const rename = (root, from, to, fits) => {
+    const seen = new Set()
+    const walk = n => {
+      if (!n || typeof n !== 'object' || n instanceof Set || seen.has(n)) return
+      seen.add(n)
+      if (n.name === from && fits(n)) n.name = to
+      for (const [k, v] of Object.entries(n)) if (k !== 'outer' && k !== 'owner') walk(v)
+    }
+    walk(root)
+  }
+  for (const { cls, within } of inner) {
+    const { name } = cls
+    if (!taken.has(name)) { taken.add(name); continue }
+    let n = 2
+    while (taken.has(`${name}$${n}`)) n++
+    const other = `${name}$${n}`
+    taken.add(other)
+    const isType = x => 'dims' in x || x.t === 'name' || x.t === 'classLiteral'
+    rename(within, name, other, x => x === cls || (isType(x) && (!x.within || x.within === within.name)))
+    if (within.t === 'class') rename(types, name, other, x => 'dims' in x && x.within === within.name)
+    Object.assign(cls, { name: other, shown: name })
+    for (const c of cls.constructors) c.name = other
+  }
 }
