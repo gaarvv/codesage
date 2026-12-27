@@ -1,15 +1,17 @@
 // Marks a drawing of the traffic game by sending an hour of traffic through it.
-import { number, player } from '../traffic/goals.js'
+import { player } from '../traffic/goals.js'
+import { FILE } from '../traffic/drawing.js'
 import { inOrder } from './sources.js'
 
-export const FILE = 'system.json' // where a build keeps its drawing
 const UNREADABLE = { ok: false, error: { message: 'This drawing can’t be read any more. “Start again” gives you a new one.', hint: null }, logs: [] }
+
+const ORDER = ['works', 'rule', 'tidy']
 
 export const warm = async () => true
 
-/** One hour, just to look at. Nothing is marked. */
-export async function run({ level, code, broken }) {
-  const t = player(code, level.scene)
+/** One hour, just to look at. Nothing is marked. An example may have people of its own. */
+export async function run({ level, code, broken, example }) {
+  const t = player(code, (example && level.visual?.scene) || level.scene)
   return t ? { play: t.rush({ broken }) } : UNREADABLE
 }
 
@@ -20,11 +22,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
   const tests = await inOrder(checks, async ({ name, group, options, run: check }) => {
     try { return { name, group, options, ok: true, chip: check(t) } } catch (e) { return { name, group, options, ok: false, chip: e.chip, message: e.message } }
   }, beat)
-  const failed = tests.filter(x => !x.ok)
-  // The hour to look at: the usual one, unless only another one went wrong.
-  const worth = failed.find(x => !x.waiting && (x.options?.broken || x.options?.hot) && tests.every(y => y.ok || y.waiting || y.options?.broken || y.options?.hot))
-  return {
-    ok: !failed.length, message: failed.length ? `${number(failed.length)} of ${number(tests.length)} goals missed.` : null,
-    tests, play: t.rush(worth?.options), logs: [],
-  }
+  // What went wrong first is what they see and read about: the same hour for both.
+  const worst = ORDER.map(group => tests.find(x => !x.ok && !x.waiting && (x.group ?? 'works') === group)).find(Boolean)
+  return { ok: !worst, missed: worst?.group ?? (worst && 'works'), message: worst?.message ?? null, tests, usual: t.rush(), play: t.rush(worst?.options), logs: [] }
 }

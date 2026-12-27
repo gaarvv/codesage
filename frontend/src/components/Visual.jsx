@@ -97,13 +97,15 @@ function Boxes({ visual, step }) {
   )
 }
 
-// This one can read Java, which only system design needs.
+// These two are only for system design.
 const Classes = lazy(() => import('./ClassPicture.jsx'))
+const System = lazy(() => import('./traffic/Picture.jsx'))
 
-const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes, classes: Classes }
+const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes, classes: Classes, traffic: System }
+const SPEAKS = ['classes', 'traffic'] // These describe themselves. For the others, the words above are enough.
 
 /** Plays a level's example one step at a time, at the learner's own pace. */
-export default function Visual({ visual, code, kind, onDone }) {
+export default function Visual({ visual, code, kind, item, onDone }) {
   const [step, setStep] = useState(0)
   const Picture = KINDS[visual.kind]
   const f = visual.frames[step]
@@ -118,7 +120,7 @@ export default function Visual({ visual, code, kind, onDone }) {
   }, [step])
   return (
     <div className="visual" ref={box}>
-      <CodeBlock kind={kind} lit={f.on}>{code}</CodeBlock>
+      {code && <CodeBlock kind={kind} lit={f.on}>{code}</CodeBlock>}
       <div className="v-band">
         <p className="v-say" aria-live="polite"><Rich>{f.say}</Rich></p>
         <div className="v-steps">
@@ -127,8 +129,7 @@ export default function Visual({ visual, code, kind, onDone }) {
           {step < last ? <button className="v-next" onClick={() => go(step + 1)}>Next step</button> : onDone ? <button className="v-next" onClick={onDone}>Your turn</button> : <button className="v-next" onClick={() => go(0)}>Watch again</button>}
         </div>
       </div>
-      {/* A class drawing describes itself. For the others, the words above are enough. */}
-      <div className="v-picture" data-kind={visual.kind} aria-hidden={visual.kind !== 'classes' || undefined}><Suspense fallback={null}><Picture visual={visual} step={step} code={code} kind={kind} /></Suspense></div>
+      <div className="v-picture" data-kind={visual.kind} aria-hidden={!SPEAKS.includes(visual.kind) || undefined}><Suspense fallback={null}><Picture visual={visual} step={step} code={code} kind={kind} item={item} /></Suspense></div>
     </div>
   )
 }

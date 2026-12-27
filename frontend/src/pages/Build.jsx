@@ -16,10 +16,12 @@ import Owl from '../components/Owl.jsx'
 import Rails from '../components/Rails.jsx'
 import { AskSage } from '../components/Sage.jsx'
 import Tabs from '../components/Tabs.jsx'
+import { useEvenings } from '../components/traffic/useEvenings.js'
 import { inLanguage } from '../content/language.js'
 import { after, lineOf, moduleById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
 import { TABLES } from '../content/railway.js'
+import { FILE, readDrawing, wordsOf } from '../traffic/drawing.js'
 import { useGrader, waiting } from '../engine/useGrader.js'
 import { openBuild, setOut, SHOWN_LIMIT } from '../game/project.js'
 import { GROUPS, scoreBuild } from '../game/scores.js'
@@ -30,6 +32,9 @@ import '../styles/design.css'
 
 // Only system design has one. It can read Java, so it’s not small.
 const Stage = lazy(() => import('../components/Stage.jsx'))
+const Board = lazy(() => import('../components/traffic/Board.jsx'))
+const System = lazy(() => import('../components/traffic/System.jsx'))
+const Wanted = lazy(() => import('../components/traffic/Wanted.jsx'))
 
 const ENDINGS = { spring: '.java', node: '.js', mongo: '.js', sql: '.sql' }
 
@@ -61,6 +66,15 @@ function Goals({ report }) {
       </ul>
     </section>
   )
+}
+
+/** The same for a drawing: the goals themselves, and how far it got with each. The last two parts come once it works. */
+function Reach({ build, report, known, drawing, evenings, busy }) {
+  const NAMES = { works: 'What it has to do', rule: 'What nobody had planned for', tidy: 'No bigger than needed' }
+  return ['works', ...(known ? ['rule', 'tidy'] : [])].map(id => {
+    const part = report?.parts.find(p => p.id === id)
+    return <Wanted key={id} title={NAMES[id]} goals={build.checks.filter(c => c.group === id)} tests={part?.tests} drawing={drawing} old={evenings.isNew} playing={evenings.playing || busy} note={part && !part.tests.every(t => t.waiting) ? `${part.got} of ${part.of}` : `${GROUPS[id].points} points`} />
+  })
 }
 
 /** How each part of the work scored, with the checks behind it. */
@@ -118,7 +132,7 @@ function Help({ build, code, file, problem, shown, onShow, onRestart }) {
       {asking === 'restart' && (
         <div className="confirm"><p>This replaces all your files here with the ones Sage would start this build with. Your own code in them is lost.</p><button className="btn btn-danger" onClick={() => { onRestart(); setAsking(null) }}>Replace my files</button><button className="btn btn-quiet" onClick={() => setAsking(null)}>Keep my files</button></div>
       )}
-      <AskSage level={{ kind: build.kind, language: build.language, task: `${build.name}. ${build.steps.join(' ')}` }} code={`// ${file}\n${code}`} problem={problem} onAsked={() => {}} />
+      <AskSage level={{ kind: build.kind, language: build.language, task: `${build.name}. ${build.steps.join(' ')}` }} code={build.kind === 'traffic' ? wordsOf(code, build.scene) : `// ${file}\n${code}`} problem={problem} onAsked={() => {}} />
     </section>
   )
 }
@@ -126,8 +140,8 @@ function Help({ build, code, file, problem, shown, onShow, onRestart }) {
 /** Sage's files, next to the learner's own. Only the ones this build is about. */
 const Answer = ({ build }) => (
   <>
-    <p className="quiet">This is one good way to do it. If yours works and reads well, there’s no need to change it.</p>
-    {Object.entries(build.solution).filter(([name, code]) => build.before[name] !== code).map(([name, code]) => <section key={name} className="file"><h2>{name}</h2><CodeBlock kind={languageOf(name, build.kind)}>{code}</CodeBlock></section>)}
+    <p className="quiet">This is one good way to do it. If yours works{build.kind === 'traffic' ? '' : ' and reads well'}, there’s no need to change it.</p>
+    {build.kind === 'traffic' ? <Suspense fallback={null}><System text={build.solution[FILE]} scene={build.scene} label="Sage’s answer" /></Suspense> : Object.entries(build.solution).filter(([name, code]) => build.before[name] !== code).map(([name, code]) => <section key={name} className="file"><h2>{name}</h2><CodeBlock kind={languageOf(name, build.kind)}>{code}</CodeBlock></section>)}
   </>
 )
 
@@ -143,17 +157,17 @@ function Workshop({ build, m, tab, setTab }) {
   const [reward, setReward] = useState(null)
   const [party, setParty] = useState(null) // 'first' or 'again'
   const [stage, setStage] = useState({ view: 'classes', open: true })
-  const { status, busy, check, here } = useGrader(build.kind)
+  const grader = useGrader(build.kind)
+  const { status, busy, check, here } = grader
   const bench = useRef(null)
   const brief = useRef(null)
   const next = after(build)
-  const best = progress.builds[build.id]?.best
+  const [told, setTold] = useState(() => progress.builds[build.id]?.best)
   const shown = projectOf(project, progress).shown.includes(build.id)
   const report = result?.tests && scoreBuild(result.tests)
   // In system design, the rules change as soon as the build works. From then on, our class is part of it.
   const isDesign = Boolean(build.rule)
-  const known = isDesign && best !== undefined
-  const copes = known && report?.passed ? (survives(report) ? 'ok' : 'no') : undefined
+  const drawn = build.kind === 'traffic'
 
   useEffect(() => { document.title = `${build.name} | CodeSage` }, [build])
 
@@ -178,12 +192,8 @@ function Workshop({ build, m, tab, setTab }) {
     setResult(null)
   }
 
-  const run = async () => {
-    if (busy) return
-    if (!start.practice) saveFiles(project, files, build.number)
-    if (isDesign) setStage({ view: 'checks', open: true })
-    const outcome = await check(build.id, files)
-    if (!outcome) return
+  const news = useRef(null) // What to celebrate, once the evening has been played.
+  const mark = outcome => {
     setResult(outcome)
     if (outcome.error?.file) setOpen(outcome.error.file)
     const judged = outcome.tests && scoreBuild(outcome.tests)
@@ -192,15 +202,31 @@ function Workshop({ build, m, tab, setTab }) {
       const again = isBuilt(build, getProgress())
       const score = shown ? Math.min(judged.score, SHOWN_LIMIT) : judged.score
       setReward(finishBuild(build, score))
-      play('depart')
       const better = isDesign && survives(judged) && score > before
-      if (!again || judged.score === 100 || better) setTimeout(() => { if (here()) setParty(before === undefined ? 'first' : 'again') }, 900)
-    } else {
-      setReward(null)
-      play('wrong')
+      const now = { passed: true, party: (!again || judged.score === 100 || better) && (before === undefined ? 'first' : 'again') }
+      return (news.current = now)
     }
-    requestAnimationFrame(() => bench.current?.querySelector(isDesign ? '.stage' : '.sage-line')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    setReward(null)
+    return (news.current = { passed: false })
   }
+  const tell = ({ passed, party }) => {
+    setTold(getProgress().builds[build.id]?.best)
+    play(passed ? 'depart' : 'wrong')
+    if (party) setTimeout(() => { if (here()) setParty(party) }, 900)
+    requestAnimationFrame(() => bench.current?.querySelector(drawn ? '.verdict' : isDesign ? '.stage' : '.sage-line')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+  }
+  const run = async () => {
+    if (busy) return
+    if (!start.practice) saveFiles(project, files, build.number)
+    if (isDesign) setStage({ view: 'checks', open: true })
+    const outcome = await check(build.id, files)
+    if (outcome) tell(mark(outcome))
+  }
+  const evenings = useEvenings({ item: build, value: files[FILE] ?? '', work: files, grader, known: progress.builds[build.id]?.best !== undefined, onMark: mark, onTold: () => tell(news.current), won: 'It does everything it has to do, and it even copes with the evening nobody had planned for.' })
+  // The score is safe at once, but nobody hears of it before the evening is over.
+  const best = evenings.playing ? told : progress.builds[build.id]?.best
+  const known = isDesign && best !== undefined
+  const copes = known && !evenings.playing && report?.passed ? (survives(report) ? 'ok' : 'no') : undefined
 
   /** Our class, next to the code that has to cope with it. */
   const read = () => { setParty(null); setTab('files'); brief.current.scrollTo({ top: 0 }); brief.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
@@ -232,10 +258,10 @@ function Workshop({ build, m, tab, setTab }) {
   )
 
   return (
-    <div className={`play build${isDesign ? ' is-design' : ''}`} data-line={build.line}>
+    <div className={`play build${isDesign ? ' is-design' : ''}${drawn ? ' is-traffic' : ''}`} data-line={build.line}>
       <div className="play-head">
         <Link to={`/map/${build.line}`} className="play-line" aria-label={`${line.name} line map`}><Bullet line={build.line} /></Link>
-        <Strip item={build} arrived={Boolean(reward)} />
+        <Strip item={build} arrived={Boolean(reward) && !evenings.playing} />
         <span className="play-xp">{best === undefined ? 'Up to 100 points' : `Best score ${best}`}</span>
       </div>
 
@@ -251,11 +277,14 @@ function Workshop({ build, m, tab, setTab }) {
           {start.practice && at === 'job' && <p className="note">{PRACTICE[start.practice]}</p>}
           {at === 'job' && (
             <>
-              {known && <><NewRule rule={build.rule} copes={copes} onRead={read} /><Goals report={report} /></>}
+              {known && <NewRule rule={build.rule} copes={copes} drawn={drawn} onRead={drawn ? undefined : read} />}
+              {known && !drawn && <Goals report={report} />}
               <div className="sage-story"><Owl size={76} /><p className="bubble"><Rich>{build.intro}</Rich></p></div>
+              {drawn && <Suspense fallback={null}><Reach build={build} report={report} known={known} drawing={readDrawing(files[FILE] ?? '')} evenings={evenings} busy={busy} /></Suspense>}
               <ol className="steps">{build.steps.map(s => <li key={s}><Rich>{s}</Rich></li>)}</ol>
               {!isDesign && <p className="judged">You’re judged on whether it works ({GROUPS.works.points} points), how it handles bad input ({GROUPS.careful.points}) and how well it’s organised ({GROUPS.tidy.points}).</p>}
-              {isDesign && !known && <><Goals report={report} /><p className="judged">Once it works, the rules will change. We’ll add a class that your code has never seen, and your design has to cope with it.</p></>}
+              {isDesign && !drawn && !known && <><Goals report={report} /><p className="judged">Once it works, the rules will change. We’ll add a class that your code has never seen, and your design has to cope with it.</p></>}
+              {drawn && !known && <p className="judged">Once it works, the rules will change. Something happens that nobody had planned for, and your drawing has to cope with it.</p>}
             </>
           )}
           {at === 'files' && <GivenFiles files={build.given} ours={known ? build.rule.files : undefined} kind={build.kind} />}
@@ -266,8 +295,15 @@ function Workshop({ build, m, tab, setTab }) {
         </div>
       </article>
 
-      <div className="bench" ref={bench} data-result={result ? (passed ? 'go' : 'stop') : undefined} data-folded={(isDesign && !stage.open) || undefined} data-big={(isDesign && stage.open && (stage.view === 'app' || (known && stage.view === 'classes'))) || undefined}>
-        {isDesign && (
+      <div className="bench" ref={bench} data-result={result ? (passed ? 'go' : 'stop') : undefined} data-folded={(isDesign && !drawn && !stage.open) || undefined} data-big={(isDesign && !drawn && stage.open && (stage.view === 'app' || (known && stage.view === 'classes'))) || undefined}>
+        {drawn && (
+          <Suspense fallback={<div className="board-sky" />}>
+            <Board item={build} value={files[FILE] ?? ''} onChange={v => keep({ ...files, [FILE]: v })} {...evenings.board}>
+              {reward && !party && !evenings.playing && next && <Link className="btn btn-line" to={next.to}>Take the module test</Link>}
+            </Board>
+          </Suspense>
+        )}
+        {isDesign && !drawn && (
           <>
             <Suspense fallback={<div className="stage" />}>
               <Stage build={build} files={files} known={known} copes={copes} view={stage.view} onView={view => setStage({ view, open: true })} open={stage.open} onOpen={open => setStage({ ...stage, open })}>
@@ -278,16 +314,16 @@ function Workshop({ build, m, tab, setTab }) {
             <div role="status">{(result || busy) && <p className="verdict" data-tone={busy ? undefined : passed && copes !== 'no' ? 'good' : 'bad'}>{!busy && (passed && copes !== 'no' ? <Check size={26} /> : <Cross size={26} />)}{says.text}</p>}</div>
           </>
         )}
-        <FileTabs files={names} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]}>
+        {!drawn && <FileTabs files={names} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]}>
           {build.language && <LanguageSwitch language={build.language} />}
-        </FileTabs>
-        <section className="bench-code" aria-label={open}>
+        </FileTabs>}
+        {!drawn && <section className="bench-code" aria-label={open}>
           <Editor key={open} kind={languageOf(open, build.kind)} schema={SCHEMA} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} label={`${open}. Press Escape then Tab to leave the editor.`} />
           <div className="bench-bar">
             <button className="btn btn-main btn-big" onClick={run} disabled={busy}>{busy ? 'Checking…' : 'Check my build'}</button>
             {reward && !party && next && <Link className="btn btn-line" to={next.to}>Take the module test</Link>}
           </div>
-        </section>
+        </section>}
         {!isDesign && (
           <section className="bench-out" aria-label="Result">
             {rails}
@@ -300,9 +336,9 @@ function Workshop({ build, m, tab, setTab }) {
         <Celebrate
           line={build.line} reward={reward} next={next} onClose={leaveParty}
           title={copes === 'no' ? `${build.name} works` : `${build.name} is built`}
-          news={isDesign && party === 'first' && <NewRule rule={build.rule} copes={copes === 'ok' ? 'untouched' : 'no'} />}
+          news={isDesign && party === 'first' && <NewRule rule={build.rule} drawn={drawn} copes={copes === 'ok' ? 'untouched' : 'no'} />}
           learned={copes === 'no' ? undefined : build.takeaway}
-          stayFirst={copes === 'no'} stay={copes === 'no' ? 'Change my code' : 'Look at my score'}
+          stayFirst={copes === 'no'} stay={copes === 'no' ? `Change my ${drawn ? 'drawing' : 'code'}` : 'Look at my score'}
         >
           <p className="celebrate-score"><b>{shown ? Math.min(report.score, SHOWN_LIMIT) : report.score}</b> of 100</p>
         </Celebrate>

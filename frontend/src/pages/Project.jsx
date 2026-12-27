@@ -1,4 +1,4 @@
-import { use, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, use, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Bullet, Meter } from '../components/Bits.jsx'
 import { CodeBlock, languageOf } from '../components/Code.jsx'
@@ -12,8 +12,11 @@ import { loadCourse } from '../content/load.js'
 import { readClasses } from '../diagram/read.js'
 import { courseScore, nextStep } from '../game/scores.js'
 import { isBuilt, projectKey, projectOf, restartProject, useLanguage, useProgress } from '../game/store.js'
+import { FILE } from '../traffic/drawing.js'
 import NotFound from './NotFound.jsx'
 import '../styles/design.css'
+
+const System = lazy(() => import('../components/traffic/System.jsx'))
 
 /** Most courses have one project, which grows. In system design, every module has its own. */
 export default function Project() {
@@ -60,14 +63,14 @@ function Scores({ line, modules = line.modules, note, progress }) {
   )
 }
 
-function StartOver({ project, language }) {
+function StartOver({ project, language, drawn }) {
   const [asking, setAsking] = useState(false)
   if (!asking) return <button className="btn btn-quiet proj-reset" onClick={() => setAsking(true)}>Start my project again</button>
   return (
     <div className="confirm">
-      <p>{language ? `This deletes the ${language} files of this project here. ` : 'This deletes every file of your project here, and you begin with module 1 again. '}Your scores stay, and so does anything on GitHub.</p>
-      <button className="btn btn-danger" onClick={() => { restartProject(project); setAsking(false) }}>Delete my files</button>
-      <button className="btn btn-quiet" onClick={() => setAsking(false)}>Keep them</button>
+      <p>{drawn ? 'This deletes your drawing here, and you begin with Sage’s again. ' : language ? `This deletes the ${language} files of this project here. ` : 'This deletes every file of your project here, and you begin with module 1 again. '}Your scores stay, and so does anything on GitHub.</p>
+      <button className="btn btn-danger" onClick={() => { restartProject(project); setAsking(false) }}>{drawn ? 'Delete my drawing' : 'Delete my files'}</button>
+      <button className="btn btn-quiet" onClick={() => setAsking(false)}>{drawn ? 'Keep it' : 'Keep them'}</button>
     </div>
   )
 }
@@ -76,7 +79,7 @@ function StartOver({ project, language }) {
 function Projects({ line }) {
   const progress = useProgress()
   useEffect(() => { document.title = 'My projects | CodeSage' }, [])
-  const states = m => LANGUAGES.map(l => {
+  const states = m => (m.build.kind === 'traffic' ? [{}] : LANGUAGES).map(l => {
     const item = { ...m.build, language: l.id }
     const started = Object.keys(projectOf(projectKey(item), progress).files).length > 0
     return { ...l, state: !started ? null : isBuilt(item, progress) ? 'built' : 'under way' }
@@ -87,7 +90,7 @@ function Projects({ line }) {
         <Link to={`/map/${line.id}`} aria-label={`${line.name} line map`}><Bullet line={line.id} size="l" /></Link>
         <div>
           <h1>My projects</h1>
-          <p>Every module of {line.name} ends with a program of its own. Keep them: they’re what you show when somebody asks what you’ve made.</p>
+          <p>Every module of {line.name} ends with a project of its own. Keep them: they’re what you show when somebody asks what you’ve made.</p>
         </div>
       </header>
       <div className="proj-body">
@@ -97,7 +100,7 @@ function Projects({ line }) {
             return (
               <li key={m.id} className="card">
                 <div><h2>{m.project.name}</h2><p>{m.project.about}</p></div>
-                {own.length > 0 && <ul className="proj-states">{own.map(l => <li key={l.id} data-built={l.state === 'built' || undefined}>{l.state === 'built' && <Check size={18} />}{l.name}, {l.state}</li>)}</ul>}
+                {own.length > 0 && <ul className="proj-states">{own.map(l => <li key={l.id ?? 'drawing'} data-built={l.state === 'built' || undefined}>{l.state === 'built' && <Check size={18} />}{l.name ? `${l.name}, ${l.state}` : l.state === 'built' ? 'Built' : 'Under way'}</li>)}</ul>}
                 {own.length ? <Link className="btn btn-line" to={`/project/${m.id}`}>Open it</Link> : <Link className="btn btn-quiet" to={`/build/${m.id}`}>See the job</Link>}
               </li>
             )
@@ -114,8 +117,8 @@ function Empty({ line, m, own, language, next }) {
   if (own) {
     return (
       <div className="proj-empty">
-        <h2>Nothing built in {language} yet</h2>
-        <p>Its web page is finished already. You write the classes behind it, and try them out on the page while you work.</p>
+        <h2>{language ? `Nothing built in ${language} yet` : 'Nothing drawn yet'}</h2>
+        <p>{language ? 'Its web page is finished already. You write the classes behind it, and try them out on the page while you work.' : 'You start with a small system that’s far too weak for all the people who are coming. Then it’s your turn.'}</p>
         <Link className="btn btn-main btn-big" to={`/build/${m.id}`}>Start the build</Link>
       </div>
     )
@@ -146,11 +149,12 @@ function Workbench({ line, own, course }) {
   const next = nextStep(line, progress)
   const built = line.modules.filter(x => progress.builds[x.build.id]).length
   const language = languageById(build.language)?.name
+  const drawn = build.kind === 'traffic'
 
   useEffect(() => { document.title = `${name} | CodeSage` }, [name])
   useEffect(() => { if (answer) setQuery({}, { replace: true }) }, [answer, setQuery])
 
-  const now = language ? (done ? `This is your finished project, in ${language}.` : `You’re still building this one, in ${language}.`)
+  const now = drawn ? (done ? 'This is your finished drawing.' : 'You’re still working on this one.') : language ? (done ? `This is your finished project, in ${language}.` : `You’re still building this one, in ${language}.`)
     : done ? `This is your project after build ${m.number}, ${m.build.name}.` : `You’re in the middle of build ${m.number}, ${m.build.name}.`
   return (
     <div className="project" data-line={line.id}>
@@ -161,7 +165,7 @@ function Workbench({ line, own, course }) {
           <p>{about}</p>
         </div>
         {own
-          ? <div className="proj-stage"><LanguageSwitch language={build.language} light /><Link to={`/project/${line.id}`}>All my projects</Link></div>
+          ? <div className="proj-stage">{build.language && <LanguageSwitch language={build.language} light />}<Link to={`/project/${line.id}`}>All my projects</Link></div>
           : <div className="proj-stage"><Meter value={built / line.modules.length} label={`${built} of ${line.modules.length} builds done`} /><span>{built} of {line.modules.length} builds done</span></div>}
       </header>
 
@@ -172,14 +176,18 @@ function Workbench({ line, own, course }) {
               <p>{now}</p>
               {!own && done && next ? <Link className="btn btn-main" to={next.to}>Carry on: {next.name}</Link> : <Link className="btn btn-main" to={`/build/${m.id}`}>{!done ? 'Carry on building' : own ? 'Open the build' : 'Open the last build'}</Link>}
             </div>
-            {own && <Picture build={build} files={project.files} />}
-            <Files key={key} files={project.files} kind={build.kind} />
+            {drawn ? <section className="proj-picture" aria-labelledby="picture"><h2 id="picture">How it fits together</h2><Suspense fallback={null}><System text={project.files[FILE]} scene={build.scene} label={name} /></Suspense></section> : (
+              <>
+                {own && <Picture build={build} files={project.files} />}
+                <Files key={key} files={project.files} kind={build.kind} />
+              </>
+            )}
           </div>
         ) : <Empty line={line} m={m} own={own} language={language} next={next} />}
         <aside className="proj-side">
-          {started && <Publish key={key} line={line} page={own?.id ?? line.id} build={build} project={project} done={done} answer={answer} />}
-          <Scores line={line} modules={own && [own]} progress={progress} note={own ? 'Your best try counts, whichever language it was in.' : `${courseScore(line, progress)} of 100 for the whole course. Your best try counts.`} />
-          {started && <StartOver key={key} project={key} language={language} />}
+          {started && !drawn && <Publish key={key} line={line} page={own?.id ?? line.id} build={build} project={project} done={done} answer={answer} />}
+          <Scores line={line} modules={own && [own]} progress={progress} note={drawn ? 'Your best try counts.' : own ? 'Your best try counts, whichever language it was in.' : `${courseScore(line, progress)} of 100 for the whole course. Your best try counts.`} />
+          {started && <StartOver key={key} project={key} language={language} drawn={drawn} />}
         </aside>
       </div>
     </div>

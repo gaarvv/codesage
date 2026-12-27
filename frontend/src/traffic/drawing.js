@@ -3,6 +3,7 @@
 import { mayJoin, PARTS } from './parts.js'
 
 export const MOST = 24 // More parts than this don't fit on any screen.
+export const FILE = 'system.json' // where a build keeps its drawing
 const PEOPLE = { id: 'people', kind: 'people' }
 export const EMPTY = { parts: [PEOPLE], tracks: [] }
 
@@ -116,6 +117,9 @@ export const change = (drawing, id, setting, value) => ({ ...drawing, parts: dra
 /** A drawing from a list of parts, each added as if somebody had tapped its card: plan('server', 'database', ['cache', { keep: 60 }]). */
 export const plan = (...parts) => parts.reduce((d, p) => add(d, ...[p].flat()), EMPTY)
 
+/** The same for a drawing that’s still text. */
+export const wordsOf = (text, scene) => { const drawing = readDrawing(text); return drawing ? describe(drawing, scene) : '' }
+
 /** The drawing in words, one line for each part. For the tutor, and for people who can't see it. */
 export function describe(drawing, scene) {
   const name = id => nameOf(drawing, id, scene)
@@ -123,6 +127,6 @@ export function describe(drawing, scene) {
     const { settings = {} } = PARTS[p.kind]
     const asks = drawing.tracks.filter(([a]) => a === p.id).map(([, b]) => name(b))
     const set = Object.entries(settings).map(([key, s]) => `${s.name}: ${s.choices.find(([v]) => v === p[key])?.[1]}`)
-    return [`${name(p.id)}${p.of ? ` (copies ${name(p.of)})` : ''}`, asks.length && `asks ${asks.join(', ')}`, ...set].filter(Boolean).join('. ')
+    return `${[`${name(p.id)}${p.of ? `, which copies ${name(p.of)},` : ''}${asks.length ? ` ${p.kind === 'people' ? 'ask' : 'asks'} ${asks.join(', ')}` : ''}`.replace(/,$/, ''), ...set].join('. ')}.`
   }).join('\n')
 }

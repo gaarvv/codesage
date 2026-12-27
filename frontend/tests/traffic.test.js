@@ -180,7 +180,7 @@ describe('drawings', () => {
   it('cost what the cards say', () => {
     expect(priceOf(plan('balancer', 'server', 'server', 'server', 'database'))).toBe(310)
     const strong = change(plan('database', 'copy'), 'database-1', 'size', 4)
-    expect(strong.parts.map(p => price(p, strong.parts))).toEqual([0, 450, 400])
+    expect(strong.parts.map(p => price(p, strong.parts))).toEqual([0, 450, 450])
     expect(can(strong.parts[2], strong.parts, LINKS)).toBe(6000)
   })
   it('survive being saved, and leave out what makes no sense', () => {
@@ -199,7 +199,7 @@ describe('drawings', () => {
   it('can be read out', () => {
     const d = plan('balancer', 'server', 'server', 'database', 'cache')
     expect(nameOf(d, 'server-2')).toBe('Server 2')
-    expect(inWords(d)).toContain('Server 1. asks Database, Cache. Machine: Normal')
+    expect(inWords(d)).toContain('Server 1 asks Database, Cache. Machine: Normal.')
   })
 })
 

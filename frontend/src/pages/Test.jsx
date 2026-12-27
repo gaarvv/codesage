@@ -1,4 +1,4 @@
-import { use, useEffect, useState } from 'react'
+import { lazy, Suspense, use, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bullet, Rich } from '../components/Bits.jsx'
 import { News } from '../components/Celebrate.jsx'
@@ -11,6 +11,7 @@ import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import { Checks, DataTable, Docs, Logs, Problem } from '../components/Output.jsx'
 import Owl from '../components/Owl.jsx'
 import Rails from '../components/Rails.jsx'
+import { useEvenings } from '../components/traffic/useEvenings.js'
 import { inLanguage } from '../content/language.js'
 import { after, lineOf, moduleById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
@@ -20,7 +21,12 @@ import { draw, moduleState, PASS, QUESTIONS, scoreTest, solved, TASKS } from '..
 import { play } from '../game/sound.js'
 import { finishTest, getProgress, useLanguage, useProgress } from '../game/store.js'
 import NotFound from './NotFound.jsx'
+import { readDrawing } from '../traffic/drawing.js'
 import '../styles/design.css'
+
+const Board = lazy(() => import('../components/traffic/Board.jsx'))
+const System = lazy(() => import('../components/traffic/System.jsx'))
+const Wanted = lazy(() => import('../components/traffic/Wanted.jsx'))
 
 const STEPS = QUESTIONS + TASKS
 
@@ -68,7 +74,7 @@ function Exam({ test, m, onStart }) {
     const results = []
     for (const id of attempt.tasks) {
       const code = attempt.code[id]
-      const result = code?.trim() ? await grader.check(id, code) : { ok: false, failure: 'You left this one empty.' }
+      const result = code?.trim() ? await grader.check(id, code, { as: test.tasks.find(t => t.id === id).kind }) : { ok: false, failure: 'You left this one empty.' }
       if (!result) return
       results.push({ id, code, result })
     }
@@ -184,14 +190,34 @@ function Glance({ task, result }) {
   )
 }
 
-function Task({ task, attempt, change, grader }) {
+const Task = props => (props.task.kind === 'traffic' ? <Draw {...props} /> : <Write {...props} />)
+
+/** A drawing shows by itself how well it does, so there’s nothing to keep secret. */
+function Draw({ task, attempt, change, grader }) {
+  const value = attempt.code[task.id] ?? task.starter
+  const [marks, setMarks] = useState(null)
+  const edit = v => change({ code: { ...attempt.code, [task.id]: v } })
+  const evenings = useEvenings({ item: task, value, grader, onMark: m => { setMarks(m); edit(value) } })
+  return (
+    <div className="exam-task">
+      <h1>{task.name}</h1>
+      <p className="exam-ask"><Rich>{task.task}</Rich></p>
+      <Suspense fallback={null}>
+        <Wanted goals={task.tests} tests={marks?.tests} drawing={readDrawing(value)} old={evenings.isNew} playing={evenings.playing || grader.busy} />
+        <div className="exam-board"><Board item={task} value={value} onChange={edit} {...evenings.board} /></div>
+      </Suspense>
+    </div>
+  )
+}
+
+function Write({ task, attempt, change, grader }) {
   const [result, setResult] = useState(null)
   const code = attempt.code[task.id] ?? task.starter ?? ''
   const edit = v => change({ code: { ...attempt.code, [task.id]: v } })
   const run = async () => {
     if (grader.busy || !code.trim()) return
     edit(code)
-    const outcome = await grader.check(task.id, code)
+    const outcome = await grader.check(task.id, code, { as: task.kind })
     if (outcome) setResult(outcome)
   }
   const more = task.given || task.tables || task.collections || task.extraTables || task.data
@@ -211,6 +237,8 @@ function Task({ task, attempt, change, grader }) {
     </div>
   )
 }
+
+const Work = ({ task, children }) => (task.kind === 'traffic' ? <Suspense fallback={null}><System text={children} scene={task.scene} label={task.name} /></Suspense> : <CodeBlock kind={task.kind}>{children}</CodeBlock>)
 
 function Outcome({ test, m, outcome, onAgain }) {
   const { score, right, reward, results } = outcome
@@ -264,8 +292,8 @@ function Outcome({ test, m, outcome, onAgain }) {
               <h3>{task.name}<span>{Math.round(solved(result) * 30)} of 30</span></h3>
               <p><Rich>{task.task}</Rich></p>
               {result.failure ? <p>{result.failure}</p> : result.error ? <Problem error={result.error} /> : result.tests ? <Checks tests={result.tests} /> : <p>{result.ok ? 'Your result is exactly right.' : result.message}</p>}
-              {code?.trim() && <details><summary>What you wrote</summary><CodeBlock kind={task.kind}>{code}</CodeBlock></details>}
-              {!result.ok && <details><summary>One way to do it</summary><CodeBlock kind={task.kind}>{task.solution}</CodeBlock></details>}
+              {code?.trim() && <details><summary>What you {task.kind === 'traffic' ? 'drew' : 'wrote'}</summary><Work task={task}>{code}</Work></details>}
+              {!result.ok && <details><summary>One way to do it</summary><Work task={task}>{task.solution}</Work></details>}
             </section>
           )
         })}

@@ -26,7 +26,7 @@ export const PARTS = {
   },
   queue: { name: 'Queue', about: 'Work that can wait', price: 25, places: 50, ms: 1, asks: [], column: 4, solid: true },
   database: { name: 'Database', about: 'Keeps everything', price: 90, places: 12, ms: 8, asks: [], settings: { size }, column: 5 },
-  copy: { name: 'Copy of the database', about: 'Shares the reading', price: 80, places: 12, ms: 8, asks: [], column: 6, short: 'Copy' },
+  copy: { name: 'Copy of the database', about: 'Shares the reading', price: 90, places: 12, ms: 8, asks: [], column: 6, short: 'Copy' },
   worker: { name: 'Worker', about: 'Empties the queue', price: 40, places: 20, ms: 1, asks: ['queue', 'outside'], column: 5 },
   outside: { name: 'Mail service', about: 'Belongs to somebody else', asks: [], column: 6 },
 }
@@ -43,11 +43,19 @@ export function price(part, parts = []) {
 }
 export const priceOf = ({ parts }) => parts.reduce((sum, p) => sum + price(p, parts), 0)
 
+/** How much work one request is, on average. 1 is the usual amount. */
+function effort(kind, { asks }) {
+  const list = kind === 'server' ? asks.map(a => [a.share, a.work ?? 1]) : asks.flatMap(a => [[a.reads ? a.share : 0, a.readWork ?? 1], [a.writes ? a.share : 0, a.writeWork ?? 1]])
+  const all = list.reduce((n, [share]) => n + share, 0)
+  return all ? list.reduce((n, [share, work]) => n + share * work, 0) / all : 1
+}
+
 /** How many requests a second a part can do. */
 export function can(part, parts, scene) {
   if (part.kind === 'people') return Infinity
   if (part.kind === 'outside') return scene.outside.can
   const { places, ms } = PARTS[part.kind]
   const strong = (part.kind === 'copy' ? parts.find(p => p.id === part.of)?.size : part.size) ?? 1
-  return Math.round((places * strong * 1000) / ms)
+  const each = ['server', 'database', 'copy'].includes(part.kind) ? effort(part.kind, scene) : 1
+  return Math.round((places * strong * 1000) / (ms * each))
 }

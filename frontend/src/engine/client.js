@@ -72,17 +72,25 @@ export async function prepare(kind, id, code) {
 }
 
 const TOO_LONG = 'Stopped: your code ran for too long. Look for a loop that never ends.'
+const TOO_SLOW = 'This took too long on your device. Try again, or take out some parts.'
+const late = kind => (kind === 'traffic' ? TOO_SLOW : TOO_LONG)
 
 /** Checks a stop or a test task (`code`), or a build (`files`, which has many more checks). */
 export async function grade(kind, id, work) {
   await prepare(kind, id)
   const build = typeof work !== 'string'
-  return send(kind, { action: 'grade', levelId: id, [build ? 'files' : 'code']: work }, GRADE_LIMIT[kind], TOO_LONG)
+  return send(kind, { action: 'grade', levelId: id, [build ? 'files' : 'code']: work }, GRADE_LIMIT[kind], late(kind))
 }
 
 export async function run(kind, code) {
   await prepare(kind, undefined, code)
   return send(kind, { action: 'run', code }, RUN_LIMIT[kind], TOO_LONG)
+}
+
+/** One hour of traffic through a drawing, without marks. `broken` is a part that breaks on the way, and `example` says that it’s the one in the lesson. */
+export async function tryOut(kind, id, code, { broken, example } = {}) {
+  await prepare(kind, id)
+  return send(kind, { action: 'run', levelId: id, code, broken, example }, RUN_LIMIT[kind], late(kind))
 }
 
 // ---- The window beside the editor ----

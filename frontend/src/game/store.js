@@ -189,8 +189,9 @@ const NO_PROJECT = { files: {}, repo: null, sent: [], at: 0, shown: [] }
 /**
  * Where the files of a build or a module are kept. A course has one project that grows, under
  * its own id. In system design each module has one, once for each language: "design-m1-java".
+ * A drawing has no language: "design-m6".
  */
-export const projectKey = (item, language = item.language) => (lineOf(item.line).languages ? `${item.module ?? item.id}-${language}` : item.line)
+export const projectKey = (item, language = item.language) => (!lineOf(item.line).languages ? item.line : `${item.module ?? item.id}${language ? `-${language}` : ''}`)
 export const projectOf = (key, s = state) => ({ ...NO_PROJECT, ...s.projects[key] })
 const change = (key, part) => set({ projects: { ...state.projects, [key]: { ...projectOf(key), ...part } } })
 export const saveFiles = (key, files, at) => change(key, { files, at })

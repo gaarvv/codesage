@@ -16,15 +16,18 @@ export function useGrader(kind) {
   }, [kind])
   const here = useCallback(() => at.current === kind, [kind])
 
-  /** Resolves to the result, or to null when the learner has left. */
-  const check = useCallback(async (id, code) => {
+  /**
+   * Resolves to the result, or to null when the learner has left. `as` is for a task of
+   * another kind than the page, and `how` does something else than marking.
+   */
+  const check = useCallback(async (id, code, { as = kind, how = grade } = {}) => {
     setWork({ kind, status: 'loading' })
     let outcome
     try {
-      await prepare(kind, id)
+      await prepare(as, id)
       if (!here()) return null
       setWork({ kind, status: 'running' })
-      outcome = await grade(kind, id, code)
+      outcome = await how(as, id, code)
     } catch (e) {
       outcome = { ok: false, failure: e.message }
     }
@@ -36,4 +39,5 @@ export function useGrader(kind) {
   return { status, busy: status !== 'idle', check, here }
 }
 
-export const waiting = (status, kind) => (status === 'loading' && kind !== 'mongo' && kind !== 'spring' ? kind === 'sql' ? 'Starting Postgres. The first time, it downloads about 5 MB.' : 'Getting everything ready…' : 'Checking your code…')
+const LOADING = { sql: 'Starting Postgres. The first time, it downloads about 5 MB.', node: 'Getting everything ready…' }
+export const waiting = (status, kind) => (kind === 'traffic' ? 'The people are on their way…' : (status === 'loading' && LOADING[kind]) || 'Checking your code…')

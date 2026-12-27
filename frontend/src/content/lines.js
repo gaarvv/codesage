@@ -12,7 +12,7 @@ export const LINES = OUTLINE.map(line => {
     return {
       id, number: i + 1, line: line.id, name: m.name, about: m.about, project: m.project ?? line.project,
       levels: m.stops.map(([stop, name, title, xp, last]) => ({ id: stop, name, title, xp, boss: last === 'last', ...own })),
-      build: { id: `${id}-build`, name: m.build[0], about: m.build[1], ...own },
+      build: { id: `${id}-build`, name: m.build[0], about: m.build[1], ...own, kind: m.build[2] ?? kind },
       test: { id: `${id}-test`, name: `Module ${i + 1} test`, ...own },
     }
   })

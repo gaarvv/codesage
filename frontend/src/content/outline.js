@@ -163,7 +163,7 @@ export const OUTLINE = [
   },
   {
     id: 'design', letter: 'D', name: 'System design', about: 'Decide which classes and which services a program needs, and defend it. In Java or JavaScript.', languages: true,
-    parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }],
+    parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }, { id: 'design-2', name: 'Big systems', about: 'From one server to millions of people, and what breaks on the way.', size: 5 }],
     modules: [
       {
         name: 'Classes with one job', about: 'Find the classes in a story, and give each of them one job.', build: ['The car park', 'One class each for the tickets, the prices and the places.'],
@@ -185,12 +185,20 @@ export const OUTLINE = [
         project: { name: 'Cinema seats', repo: 'cinema-seats', about: 'Pick seats, hold them for ten minutes, and pay, while everybody else does the same.' },
         stops: [['design-race', 'Two buyers, one seat', 'Both of them got A1', 50], ['design-locks', 'Locks, always in order', 'Nobody can move', 55], ['design-hold', 'Hold it for ten minutes', 'Still thinking about it', 50], ['design-lru', 'Keep what’s used', 'The drawer with three maps', 50], ['design-limiter', 'Not so fast', 'A hundred clicks a second', 55]],
       },
+      {
+        name: 'APIs and data', about: 'Plan the requests and the tables before the code.', build: ['Short links', 'An API that makes long links short, and never gives out the same one twice.'],
+        project: { name: 'Short links', repo: 'short-links', about: 'Long links become short ones. With names of your own, a count of the visits, and a list page by page.' },
+        stops: [['design-api', 'Plan the requests', 'The lost property office', 45], ['design-names', 'Short names for long numbers', 'Seven letters for everything', 45], ['design-tables', 'Tables that refuse nonsense', 'A ticket for nobody', 50], ['design-cursor', 'The next page', 'The row that came twice', 50], ['design-stateless', 'Two servers, one truth', 'The basket that was empty', 50]],
+      },
+      {
+        name: 'How big is it?', about: 'Work out how much traffic is coming, and what jams first.', build: ['Short links for everyone', 'Draw the system, and send 5,800 requests a second through it.', 'traffic'],
+        project: { name: 'Short links for everyone', repo: 'short-links-at-scale', about: 'The plan for a system that opens thousands of short links a second, even while a server is broken. With the simulation that proves it.' },
+        stops: [['design-napkin', 'Numbers on a napkin', 'Will one disk do?', 45], ['design-jam', 'What jams first', 'Buy more servers!', 50], ['design-turns', 'Taking turns', 'One of them is sick', 50], ['design-slowest', 'The slowest in a hundred', 'But the average is fine', 50], ['design-spare', 'Nothing stands alone', 'The night the server died', 55], ['design-closer', 'Closer to people', 'A picture from far away', 50]],
+      },
     ],
     soon: [
       {
         name: 'Big systems', modules: [
-          ['APIs and data', 'Plan the requests and the tables before the code.', 'Short links'],
-          ['How big is it?', 'Work out how much traffic is coming, and what jams first.', 'The same short links, for millions'],
           ['Remember the answer', 'Caches: what to keep, how long, and when it’s wrong.', 'A leaderboard'],
           ['Data on many machines', 'Copies, shards, and what happens when a machine dies.', 'A news feed'],
           ['Queues and failures', 'Do it later, do it again, and never do it twice.', 'Order e-mails'],

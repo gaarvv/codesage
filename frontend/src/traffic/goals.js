@@ -17,7 +17,7 @@ const REASONS = {
   broken: (r, name) => (r.broken ? `${name(r.broken)} broke at ${clock(BREAKS_AT)}, and nothing else could do its work.` : 'Something was broken.'),
 }
 function why(result, t) {
-  const name = id => nameOf(t.drawing, id, t.scene)
+  const name = id => (ofKind(t.drawing, partOf(t.drawing, id).kind).length > 1 ? nameOf(t.drawing, id, t.scene) : `Your only ${nameOf(t.drawing, id, t.scene).toLowerCase()}`)
   const [reason] = Object.entries(result.total.reasons).sort((a, b) => b[1] - a[1])[0] ?? []
   if (reason === 'nowhere' || reason === 'nodata') return REASONS[reason]()
   return [reason && reason !== 'late' && REASONS[reason](result, name), jamOf(result, t)].filter(Boolean).join(' ') || (reason ? REASONS[reason](result, name) : '')
@@ -29,13 +29,16 @@ export function jamOf({ jam }, t) {
   return `The jam is at ${nameOf(t.drawing, jam.id, t.scene)}: it can do ${number(can(part, t.drawing.parts, t.scene))} a second, and ${number(jam.waiting)} were waiting for it.`
 }
 
-const goal = (name, options, judge) => ({ name, options, run: t => { const out = judge(t.rush(options), t); if (out.message) throw Object.assign(new Error(out.message), { chip: out.chip }); return out.chip } })
+/** Nothing jams, and it’s still too slow. */
+const far = (ms, { scene: { distance = 40 } }) => (distance > ms * 0.6 ? `Nothing jams here. But the way there and back alone takes ${distance} ms.` : 'Nothing jams here, but the parts are so busy that people wait a little everywhere.')
+
+const goal = (usual, { name = usual, ...options } = {}, judge) => ({ name, options, run: t => { const out = judge(t.rush(options), t); if (out.message) throw Object.assign(new Error(out.message), { chip: out.chip }); return out.chip } })
 
 /** "95 of 100 answers within 200 ms" */
 export const fast = (share, ms, options) => goal(`${share} of 100 answers come within ${number(ms)} ms`, options, (r, t) => {
   const time = r.total[`p${share}`]
   const chip = r.total.works ? `${number(time)} ms` : 'none'
-  return { chip, message: r.total.works && time <= ms ? null : r.total.works ? `${share} of 100 answers came within ${number(time)} ms. ${why(r, t)}` : why(r, t) }
+  return { chip, message: r.total.works && time <= ms ? null : r.total.works ? `${share} of 100 answers came within ${number(time)} ms. ${why(r, t) || far(ms, t)}`.trim() : why(r, t) }
 })
 /** "999 of 1,000 requests work" */
 export const working = (of, options) => goal(`${of} of 1,000 requests work`, options, (r, t) => {
@@ -50,7 +53,7 @@ export const breaking = (kind, { of = 995, ms = 300, name = `Survives a broken $
   if (got < of) return { chip, message: `Only ${got} of 1,000 requests worked in that hour, and it should be ${number(of)}. ${why(r, t)}` }
   return { chip, message: time <= ms ? null : `It went on, but 95 of 100 answers took up to ${number(time)} ms. ${why(r, t)}` }
 })
-export const atMost = dollars => ({ name: `At most $${number(dollars)} a month`, run: t => { const p = priceOf(t.drawing); if (p > dollars) throw Object.assign(new Error(`It costs $${number(p)} a month. That’s $${number(p - dollars)} too much.`), { chip: `$${number(p)}` }); return `$${number(p)}` } })
+export const atMost = dollars => ({ dollars, name: `At most $${number(dollars)} a month`, run: t => { const p = priceOf(t.drawing); if (p > dollars) throw Object.assign(new Error(`It costs $${number(p)} a month. That’s $${number(p - dollars)} too much.`), { chip: `$${number(p)}` }); return `$${number(p)}` } })
 /** "At most 10 of 1,000 answers are out of date" */
 export const fresh = (most, options) => goal(`At most ${most} of 1,000 answers are out of date`, options, r => {
   const old = r.total.stale * 1000

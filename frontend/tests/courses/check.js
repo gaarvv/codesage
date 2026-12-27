@@ -4,14 +4,16 @@ import * as sql from '../../src/engine/sqlEngine.js'
 import * as mongo from '../../src/engine/mongoEngine.js'
 import * as node from '../../src/engine/nodeEngine.js'
 import * as spring from '../../src/engine/springEngine.js'
+import * as traffic from '../../src/engine/trafficEngine.js'
 import { LINES } from '../../src/content/lines.js'
 import { VISUALS } from '../../src/content/visuals.js'
 import { LANGUAGES, speakIn } from '../../src/content/language.js'
 import { loadCourse } from '../../src/content/load.js'
 import { readClasses } from '../../src/diagram/read.js'
 import { bare } from '../../src/engine/sources.js'
+import { readDrawing } from '../../src/traffic/drawing.js'
 
-const engines = { sql, mongo, node, spring }
+const engines = { sql, mongo, node, spring, traffic }
 const show = r => JSON.stringify(r, (k, v) => (k === 'trace' ? undefined : v), 1)
 const START = level => level.starter ?? ''
 
@@ -24,11 +26,12 @@ export async function checkCourse(id, wanted = () => true) {
   const line = LINES.find(l => l.id === id)
   const course = await loadCourse(id)
   if (!line.languages) return checkItems(line, course, wanted)
-  for (const { id: language, name } of LANGUAGES) describe(name, () => checkItems(line, speakIn(course, language), wanted))
+  // Some lessons there have no language: those with a drawing, or about a database. Once is enough for them.
+  LANGUAGES.forEach(({ id: language, name }, i) => describe(name, () => checkItems(line, speakIn(course, language), wanted, x => i === 0 || x.language)))
 }
 
-function checkItems(line, course, wanted) {
-  const all = line.modules.filter(m => wanted(m.number)).flatMap(m => [...m.levels, m.build, m.test].map(x => course.get(x.id)).filter(Boolean))
+function checkItems(line, course, wanted, fits = () => true) {
+  const all = line.modules.filter(m => wanted(m.number)).flatMap(m => [...m.levels, m.build, m.test].map(x => course.get(x.id)).filter(Boolean)).filter(fits)
   const stops = all.filter(x => x.hints && !x.checks)
   const builds = all.filter(x => x.checks)
   const tests = all.filter(x => x.questions)
@@ -47,20 +50,21 @@ function checkItems(line, course, wanted) {
 
     it('has complete teaching material', () => {
       expect(level.hints).toHaveLength(3)
-      for (const field of ['title', 'story', 'example', 'task', 'takeaway']) expect(level[field]).toBeTruthy()
+      for (const field of ['title', 'story', level.kind !== 'traffic' && 'example', 'task', 'takeaway'].filter(Boolean)) expect(level[field], field).toBeTruthy()
       if (level.mode === 'write') expect(level.starter).toBeTruthy()
       for (const text of words(level)) expect(paired(text), text).toBe(true)
     })
 
     it('has a picture that follows its example', () => {
       const { frames, stations } = level.visual ?? VISUALS[level.id]
-      const lines = level.example.split('\n').length
+      const lines = level.example?.split('\n').length ?? 0
       for (const f of frames) {
         expect(Math.max(0, ...f.on), f.say).toBeLessThanOrEqual(lines)
         if (stations) expect(f.at).toBeLessThan(stations.length)
         expect(f.say.length).toBeLessThan(150)
       }
-      if (line.languages) for (const f of frames) expect(f.on.length, f.say).toBeGreaterThan(0)
+      if (level.language) for (const f of frames) expect(f.on.length, f.say).toBeGreaterThan(0)
+      if (level.visual?.kind === 'traffic') for (const f of frames) expect(readDrawing(f.system), f.say).toBeTruthy()
       if (level.visual?.kind === 'classes') {
         const { classes } = readClasses({ [`example.${level.language}`]: level.example }, level.language)
         for (const f of frames) for (const name of [...f.show, ...f.fresh]) expect(classes.map(c => c.name)).toContain(name)
@@ -84,12 +88,12 @@ function checkItems(line, course, wanted) {
       })
     }
 
-    if (!/^node-\d+$/.test(level.id)) { // the first ten show parts of a program
+    if (level.kind !== 'traffic' && !/^node-\d+$/.test(level.id)) { // the first ten show parts of a program
       it('has an example that runs', async () => {
         if (level.id === 'pg-3' || level.exampleOnly) return // uses something that only exists in the example
         const result = await engine.run({ code: level.example, setup: level.setup, level: { ...level, given: level.exampleGiven } })
         expect(result.error, show(result.error)).toBeUndefined()
-        if (line.languages) expect(result.logs.length).toBeGreaterThan(0)
+        if (level.language) expect(result.logs.length).toBeGreaterThan(0)
       })
     }
   })
@@ -123,11 +127,11 @@ function checkItems(line, course, wanted) {
         expect(late.length).toBeGreaterThan(1)
         for (const t of late) expect(t).toMatchObject({ ok: false, waiting: true })
       })
-      it('has a page, and questions like those of an interview', () => {
-        expect(build.page).toMatch(/^<!doctype html>/)
+      it('has a page or a drawing, and questions like those of an interview', () => {
+        if (build.kind !== 'traffic') expect(build.page).toMatch(/^<!doctype html>/)
         expect(build.interview.length).toBeGreaterThanOrEqual(5)
         for (const [question, answer] of build.interview) expect(question && answer).toBeTruthy()
-        expect(build.rule.name && build.rule.story && build.rule.files.length).toBeTruthy()
+        expect(build.rule.name && build.rule.story && (build.kind === 'traffic' || build.rule.files.length)).toBeTruthy()
       })
     }
   })
