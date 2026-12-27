@@ -195,11 +195,15 @@ export const OUTLINE = [
         project: { name: 'Short links for everyone', repo: 'short-links-at-scale', about: 'The plan for a system that opens thousands of short links a second, even while a server is broken. With the simulation that proves it.' },
         stops: [['design-napkin', 'Numbers on a napkin', 'Will one disk do?', 45], ['design-jam', 'What jams first', 'Buy more servers!', 50], ['design-turns', 'Taking turns', 'One of them is sick', 50], ['design-slowest', 'The slowest in a hundred', 'But the average is fine', 50], ['design-spare', 'Nothing stands alone', 'The night the server died', 55], ['design-closer', 'Closer to people', 'A picture from far away', 50]],
       },
+      {
+        name: 'Remember the answer', about: 'Caches: what to keep, how long, and when it’s wrong.', build: ['The spotters’ league', 'A leaderboard that a million people look at, and that doesn’t mind when Redis is away.'],
+        project: { name: 'The spotters’ league', repo: 'spotters-league', about: 'A leaderboard with a place for everybody. Redis keeps the order, the database keeps the truth, and it goes on when Redis is away.' },
+        stops: [['design-cache', 'Look there first', 'Forty steps down to the cellar', 45], ['design-ttl', 'How old may it be?', 'Three days of the old price', 50], ['design-stampede', 'Everybody misses at once', 'Eight o’clock sharp', 50], ['design-sorted-set', 'First of a million', 'Which place am I?', 50], ['design-cache-size', 'How big, how long?', 'The platform that was wrong', 50]],
+      },
     ],
     soon: [
       {
         name: 'Big systems', modules: [
-          ['Remember the answer', 'Caches: what to keep, how long, and when it’s wrong.', 'A leaderboard'],
           ['Data on many machines', 'Copies, shards, and what happens when a machine dies.', 'A news feed'],
           ['Queues and failures', 'Do it later, do it again, and never do it twice.', 'Order e-mails'],
         ],
