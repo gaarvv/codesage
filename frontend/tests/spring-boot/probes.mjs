@@ -21,6 +21,7 @@ class Seed implements CommandLineRunner {
   }
 }
 `
+const ONLY_BOOK = BOOK.slice(0, BOOK.indexOf('\n}\n') + 3)
 
 export const PROBES = [
   { name: 'text, numbers and rounding', code: controller(`
@@ -354,4 +355,72 @@ class Duration { final int days; Duration(int days) { this.days = days; } Durati
   @GetMapping("/more") List<Object> more() { Random r = new Random(); Function f = x -> x * 2; Duration d = new Duration(2).plus(new Duration(3)); return List.of(r.nextInt(6), f.apply(4), Sort.FAST.other(), Sort.valueOf("SLOW"), d.days); }
 }`,
     requests: get('/lock', '/clock', '/queue', '/stack', '/records', '/more') },
+
+  { name: 'queries written by hand', code: `${ONLY_BOOK}
+interface Books extends JpaRepository<Book, Long> {
+  @Query("SELECT b FROM Book b WHERE b.pages > :least AND b.read = false ORDER BY b.pages DESC, b.title")
+  List<Book> unread(@Param("least") int least);
+  @Query("select b from Book as b where b.author = ?1 or b.title in ?2 order by b.id")
+  List<Book> some(String author, List<String> titles);
+  @Query("SELECT COUNT(b) FROM Book b WHERE NOT (b.pages BETWEEN 200 AND 300) AND b.author <> 'X'") long outside();
+  @Query("SELECT b FROM Book b WHERE b.author IS NULL") Optional<Book> nobody();
+  @Query("SELECT b FROM Book b WHERE b.id < :before ORDER BY b.id DESC") List<Book> older(long before, Pageable page);
+  @Transactional @Modifying @Query("UPDATE Book b SET b.pages = b.pages + :more WHERE b.id = :id") int grow(long id, int more);
+  @Transactional @Modifying @Query("UPDATE Book b SET b.pages = b.pages * 2 - 1, b.title = 'New ' WHERE b.author = 'Ann' AND b.pages - 10 >= 100") int many();
+  @Transactional @Modifying @Query("DELETE FROM Book b WHERE b.pages < :most") int thin(int most);
+  @Modifying @Query("UPDATE Book b SET b.pages = 1") int bare();
+  @Transactional @Query("UPDATE Book b SET b.pages = 1") int silent();
+}
+@Component class Shelf implements CommandLineRunner {
+  private final Books books; Shelf(Books books) { this.books = books; }
+  public void run(String... args) { books.save(new Book("Rails", "Ann", 200, false)); books.save(new Book("Tides", "Ben", 320, false)); books.save(new Book("Fog", "Ann", 90, true)); books.save(new Book("Salt", null, 150, false)); books.save(new Book("Bridges", "Cem", 320, false)); }
+}
+@Service class Desk {
+  private final Books books; Desk(Books books) { this.books = books; }
+  @Transactional public String stale() { Book b = books.findById(1L).orElseThrow(); books.grow(1, 5); return b.getPages() + " " + books.findById(1L).orElseThrow().getPages(); }
+  @Transactional public int joined() { return books.bare(); }
+}
+${controller(`
+  private final Books books; private final Desk desk; Probe(Books books, Desk desk) { this.books = books; this.desk = desk; }
+  @GetMapping("/unread") List<Book> unread() { return books.unread(100); }
+  @GetMapping("/some") List<Book> some() { return books.some("Ann", List.of("Tides", "Nope")); }
+  @GetMapping("/outside") long outside() { return books.outside(); }
+  @GetMapping("/nobody") Book nobody() { return books.nobody().orElseThrow(); }
+  @GetMapping("/older") List<Book> older() { return books.older(5, PageRequest.of(0, 2)); }
+  @GetMapping("/grow") String grow() { return books.grow(1, 7) + " " + books.grow(99, 7) + " " + books.findById(1L).orElseThrow().getPages(); }
+  @GetMapping("/stale") String stale() { return desk.stale(); }
+  @GetMapping("/many") int many() { return books.many(); }
+  @GetMapping("/thin") int thin() { return books.thin(100); }
+  @GetMapping("/bare") int bare() { return books.bare(); }
+  @GetMapping("/silent") int silent() { return books.silent(); }
+  @GetMapping("/joined") int joined() { return desk.joined(); }
+  @GetMapping("/all") List<Book> all() { return books.findAll(Sort.by("id")); }`)}`,
+    requests: get('/unread', '/some', '/outside', '/nobody', '/older', '/grow', '/all', '/stale', '/many', '/all', '/thin', '/bare', '/silent', '/joined', '/all') },
+  { name: 'a query about a class that is not there', fails: true, code: `${ONLY_BOOK}
+interface Books extends JpaRepository<Book, Long> { @Query("SELECT b FROM Books b") List<Book> all(); }` },
+  { name: 'a query about a field that is not there', fails: true, code: `${ONLY_BOOK}
+interface Books extends JpaRepository<Book, Long> { @Query("SELECT b FROM Book b WHERE b.size > 3") List<Book> big(); }` },
+  { name: 'a transaction that somebody spoilt', code: `@Entity class Code { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id; @Column(unique = true, nullable = false) private String name; protected Code() {} Code(String name) { this.name = name; } public Long getId() { return id; } public String getName() { return name; } }
+interface Codes extends JpaRepository<Code, Long> { Optional<Code> findByName(String name); }
+@Service class Maker {
+  private final Codes codes; Maker(Codes codes) { this.codes = codes; }
+  public Code twice(String a, String b) { try { return codes.save(new Code(a)); } catch (DataIntegrityViolationException e) { return codes.save(new Code(b)); } }
+  @Transactional public Code together(String a, String b) { try { return codes.save(new Code(a)); } catch (DataIntegrityViolationException e) { return null; } }
+}
+${controller(`
+  private final Maker maker; private final Codes codes; Probe(Maker maker, Codes codes) { this.maker = maker; this.codes = codes; }
+  @GetMapping("/twice") Code twice() { return maker.twice("a", "b"); }
+  @GetMapping("/together") String together(@RequestParam String a) { try { Code c = maker.together(a, "z"); return "fine " + (c == null); } catch (UnexpectedRollbackException e) { return "spoilt"; } }
+  @GetMapping("/names") List<String> names() { return codes.findAll(Sort.by("name")).stream().map(Code::getName).toList(); }`)}`,
+    requests: get('/twice', '/twice', '/together?a=a', '/together?a=c', '/names') },
+  { name: 'addresses and ways to somewhere else', code: `${controller(`
+  @GetMapping("/parts") String parts(@RequestParam String of) { try { URI u = URI.create(of); return u.getScheme() + "|" + u.getHost() + "|" + u.getPort() + "|" + u.getPath() + "|" + u.getQuery() + "|" + u.getFragment() + "|" + u.isAbsolute() + "|" + u; } catch (IllegalArgumentException e) { return "refused"; } }
+  @GetMapping("/found") ResponseEntity<Void> found() { return ResponseEntity.status(HttpStatus.FOUND).location(URI.create("https://example.com/a?b=c")).build(); }
+  @GetMapping("/moved") ResponseEntity<String> moved() { return ResponseEntity.status(301).header("Location", "/found").body("over there"); }
+  @GetMapping("/gone") ResponseEntity<Map<String, String>> gone() { return ResponseEntity.status(HttpStatus.GONE).body(Map.of("error", "gone")); }
+  @PostMapping("/made") ResponseEntity<Map<String, String>> made() { return ResponseEntity.created(URI.create("/made/1")).body(Map.of("a", "b")); }
+  @GetMapping("/empty") String empty(@RequestParam String a, @RequestParam(required = false) String b, @RequestParam(defaultValue = "x") String c, @RequestParam Optional<String> d, @RequestParam Optional<Integer> e) { return a + "|" + b + "|" + c + "|" + d + "|" + e; }
+  @GetMapping("/number") String number(@RequestParam Integer n) { return "n" + n; }
+  @GetMapping("/names") String names() { return HttpStatus.FOUND.value() + HttpStatus.SEE_OTHER.getReasonPhrase() + HttpStatus.MOVED_PERMANENTLY + HttpStatus.valueOf(308); }`)}`,
+    requests: [...get('/gone', '/names', '/empty?a=&b=&c=&d=&e=', '/empty?a=1', '/empty', '/number?n=', '/number'), ['POST', '/made'], ...['https://example.com', 'https://example.com:8443/a/b?c=d&e=f#g', 'http://a_b.com/', 'http://', 'http:', 'https:///x', 'example.com', 'example.com/x', 'mailto:ann@example.com', 'javascript:alert(1)', 'not a link', '', ':x', '1a:b', 'http://exa mple.com', 'http://1.2.3.4/x', 'http://[::1]:80/', 'http://user@host.org/', 'http://example.com:abc/', 'http://example.com/{id}', 'http://example.com/50%', 'http://example.com/a%20b', '//host/x', '/only/a/path?x', 'http://-a.com', 'http://a.b-', 'ftp://files.example.com', 'HTTPS://EXAMPLE.com', 'http://example.com/ü', 'http://ü.example/', 'http://example.123', 'http://localhost', 'a:b:c'].map(u => ['GET', `/parts?of=${encodeURIComponent(u)}`])] },
 ]

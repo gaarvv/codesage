@@ -1059,5 +1059,5 @@ export function createRuntime(program) {
     return done
   }
 
-  return Object.assign(rt, { construct, fits, coerce, evaluate, field, ready, scope })
+  return Object.assign(rt, { construct, fits, coerce, evaluate, field, ready, scope, arithmetic })
 }

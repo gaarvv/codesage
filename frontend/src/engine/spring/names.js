@@ -5,10 +5,10 @@ import { ASSERTIONS } from './junit.js'
 import { SECURITY_TYPES } from './security.js'
 
 export const STATUS = {
-  OK: 200, CREATED: 201, ACCEPTED: 202, NO_CONTENT: 204, BAD_REQUEST: 400, UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
+  OK: 200, CREATED: 201, ACCEPTED: 202, NO_CONTENT: 204, MOVED_PERMANENTLY: 301, FOUND: 302, SEE_OTHER: 303, NOT_MODIFIED: 304, TEMPORARY_REDIRECT: 307, PERMANENT_REDIRECT: 308, BAD_REQUEST: 400, UNAUTHORIZED: 401, FORBIDDEN: 403, NOT_FOUND: 404,
   METHOD_NOT_ALLOWED: 405, CONFLICT: 409, GONE: 410, UNPROCESSABLE_CONTENT: 422, TOO_MANY_REQUESTS: 429, INTERNAL_SERVER_ERROR: 500, SERVICE_UNAVAILABLE: 503,
 }
-export const REASON = { 200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 410: 'Gone', 415: 'Unsupported Media Type', 422: 'Unprocessable Content', 429: 'Too Many Requests', 500: 'Internal Server Error', 503: 'Service Unavailable' }
+export const REASON = { 200: 'OK', 201: 'Created', 202: 'Accepted', 204: 'No Content', 301: 'Moved Permanently', 302: 'Found', 303: 'See Other', 304: 'Not Modified', 307: 'Temporary Redirect', 308: 'Permanent Redirect', 400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 409: 'Conflict', 410: 'Gone', 415: 'Unsupported Media Type', 422: 'Unprocessable Content', 429: 'Too Many Requests', 500: 'Internal Server Error', 503: 'Service Unavailable' }
 
 export const BEANS = ['Component', 'Service', 'Repository', 'RestController', 'Controller', 'Configuration', 'RestControllerAdvice', 'ControllerAdvice', 'SpringBootApplication']
 export const VERBS = { GetMapping: 'GET', PostMapping: 'POST', PutMapping: 'PUT', PatchMapping: 'PATCH', DeleteMapping: 'DELETE' }
@@ -18,7 +18,7 @@ export const KNOWN = {
     ...BEANS, ...Object.keys(VERBS), 'RequestMapping', 'PathVariable', 'RequestParam', 'RequestBody', 'RequestHeader', 'ResponseStatus', 'ResponseBody', 'ExceptionHandler',
     'Autowired', 'Bean', 'Primary', 'Transactional', 'Valid', 'Validated', 'NotNull', 'NotBlank', 'NotEmpty', 'Min', 'Max', 'Positive', 'PositiveOrZero', 'Size', 'Email', 'Pattern',
     'Negative', 'NegativeOrZero', 'DecimalMin', 'DecimalMax', 'Future', 'FutureOrPresent', 'Past', 'PastOrPresent', 'AssertTrue', 'AssertFalse',
-    'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'JoinColumn', 'Version', 'Transient', 'Value', 'Qualifier', 'Order',
+    'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'JoinColumn', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param',
     'EnableWebSecurity', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
   types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation', 'FieldError', 'BindingResult']),
@@ -30,7 +30,7 @@ export const IMPORTS = [
   'java.net.URI', 'java.time.*', 'java.util.*', 'java.util.concurrent.ConcurrentHashMap', 'java.util.concurrent.CopyOnWriteArrayList', 'java.util.concurrent.atomic.*', 'java.util.concurrent.locks.*', 'java.util.function.*', 'java.util.stream.*',
   'jakarta.persistence.*', 'jakarta.validation.Valid', 'jakarta.validation.constraints.*',
   'org.slf4j.*', 'org.springframework.beans.factory.annotation.*', 'org.springframework.boot.CommandLineRunner', 'org.springframework.cache.annotation.CacheEvict', 'org.springframework.cache.annotation.CachePut', 'org.springframework.cache.annotation.Cacheable', 'org.springframework.cache.annotation.EnableCaching', 'org.springframework.context.annotation.*',
-  'org.springframework.dao.*', 'org.springframework.data.domain.*', 'org.springframework.data.jpa.repository.JpaRepository', 'org.springframework.http.*', 'org.springframework.stereotype.*',
+  'org.springframework.dao.*', 'org.springframework.data.domain.*', 'org.springframework.data.jpa.repository.*', 'org.springframework.data.jpa.repository.Query', 'org.springframework.data.repository.query.Param', 'org.springframework.transaction.UnexpectedRollbackException', 'org.springframework.http.*', 'org.springframework.stereotype.*',
   'org.springframework.transaction.annotation.*', 'org.springframework.web.bind.*', 'org.springframework.web.bind.annotation.*', 'org.springframework.web.server.ResponseStatusException',
 ]
 /** Extra imports for the files that need them, by a word they use. */

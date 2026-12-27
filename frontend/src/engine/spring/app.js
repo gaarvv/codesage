@@ -8,6 +8,7 @@ import { fromJson, toJson } from './json.js'
 import { installJunit } from './junit.js'
 import { installSecurity, SECURITY_TYPES } from './security.js'
 import { BEANS, KNOWN, REASON, STATUS, VERBS } from './names.js'
+import { installAddresses } from './uri.js'
 
 const low = s => s[0].toLowerCase() + s.slice(1)
 const mark = (x, ...names) => x?.annotations?.find(a => names.includes(a.name)) ?? null
@@ -37,7 +38,7 @@ function installHttp(rt) {
   rt.extraConstruct.ResponseEntity = (...a) => (a.length === 1 ? entity(codeOf(a[0])) : entity(codeOf(a.at(-1)), a[0]))
   rt.extraMethods.BodyBuilder = { body: (b, v) => entity(b.code, v, b.headers), build: b => entity(b.code, null, b.headers), header: (b, k, v) => builder(b.code, { ...b.headers, [k.toLowerCase()]: v }), location: (b, uri) => builder(b.code, { ...b.headers, location: rt.str(uri) }) }
   rt.extraMethods.ResponseEntity = { getBody: e => e.body, getStatusCode: e => Object.values(status).find(s => s.code === e.code) }
-  rt.extraStatics.URI = { create: text => new Native('URI', { text }) }
+  installAddresses(rt)
   const problem = (code, detail = null) => {
     const p = new Native('ProblemDetail', { code, detail, title: REASON[code] ?? null, more: {} })
     p.json = () => ({ ...(p.detail === null ? {} : { detail: p.detail }), status: p.code, title: p.title, ...p.more })
@@ -267,6 +268,7 @@ export function startApp(code, { settings = {} } = {}) {
       if (text !== null && text !== '') return convert(text, name)
       const fallback = outside && constant(outside.args.defaultValue)
       if (fallback !== undefined && fallback !== null) return convert(fallback, name)
+      if (text === '' && (p.type.name === 'String' || p.type.args?.[0]?.name === 'String')) return convert(text, name) // empty, but there
       if (p.type.name === 'Optional') return new JOptional(null)
       if (!outside || constant(outside.args.required) === false) {
         if (route.names.includes(p.name)) rt.raise('IllegalStateException', `${p.name} is empty`, `It’s part of the path, so mark it @PathVariable ${p.type.name} ${p.name}.`)

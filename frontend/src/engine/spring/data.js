@@ -3,6 +3,7 @@
 import { JavaError } from '../java/parser.js'
 import { ClassRef, didYouMean, JList, JObj, JOptional, Native, num, showType } from '../java/values.js'
 import { toJson } from './json.js'
+import { readQuery } from './jpql.js'
 
 const low = s => s[0].toLowerCase() + s.slice(1)
 const has = (x, name) => x.annotations.some(a => a.name === name)
@@ -150,19 +151,22 @@ export function createDatabase(rt) {
       obj.row = row
     }
   }
+  /** Unchecked exceptions undo the work, checked ones don’t. */
+  const undoes = e => !e.obj || rt.isA(e.obj.cls, 'RuntimeException') || rt.isA(e.obj.cls, 'Error')
   function transaction(work, { readOnly = false, fresh = false } = {}) {
-    if (open && !fresh) return work()
+    // Whoever joins and fails spoils it for everybody, also if the one who called catches the error.
+    if (open && !fresh) try { return work() } catch (e) { if (undoes(e)) open.spoilt = true; throw e }
     const outer = [open, session]
     if (open) session = new Map() // a new transaction doesn’t see what the waiting one is working on
     open = { before: new Map(), readOnly }
     const undo = () => { for (const [rows, k, row] of open.before.values()) if (row) rows.set(k, row); else rows.delete(k); session = new Map() }
     try {
       const value = work()
+      if (open.spoilt) rt.raise('UnexpectedRollbackException', 'Transaction silently rolled back because it has been marked as rollback-only', 'Something in here failed before, for example a save. After that, nothing in the same transaction counts any more, even if you catch the error.')
       if (!readOnly) flush()
       return value
     } catch (e) {
-      // Like Spring: unchecked exceptions undo the work, checked ones don’t.
-      if (!e.obj || rt.isA(e.obj.cls, 'RuntimeException') || rt.isA(e.obj.cls, 'Error')) undo(); else flush()
+      if (undoes(e)) undo(); else flush()
       throw e
     } finally { open = outer[0]; if (open) session = outer[1] }
   }
@@ -248,6 +252,7 @@ export function createDatabase(rt) {
     if (used !== method.params.length - extra) throw new JavaError(`${method.name} needs ${used} ${used === 1 ? 'parameter' : 'parameters'}, but has ${method.params.length - extra}`, line, 'Give it one parameter for each condition in its name.')
     const sorts = [...order.matchAll(/([A-Z][A-Za-z]*?)(Asc|Desc)(?=[A-Z]|$)|([A-Z][A-Za-z]*)$/g)].map(s => [property(s[1] ?? s[3]), s[2] === 'Desc' ? -1 : 1])
     const limit = m[2] ? Number(m[3] || 1) : Infinity
+    const answer = answering(cls, method, extra)
     return args => {
       let rows = all(cls).filter(r => !any.length || any.some(group => group.every(test => test(r, args))))
       rows.sort((a, b) => sorts.reduce((n, [p, way]) => n || way * rt.compare(p.get(a), p.get(b)), 0))
@@ -255,12 +260,52 @@ export function createDatabase(rt) {
       if (m[1] === 'count') return rows.length
       if (m[1] === 'exists') return rows.length > 0
       if (m[1] === 'delete') { rows.forEach(r => remove(cls, r)); return method.returns.name === 'void' ? undefined : rows.length }
+      return answer(rows, args)
+    }
+  }
+  /** Gives back what was found in the way the method asks for: a list, a page, or one of them. */
+  function answering(cls, method, extra) {
+    return (found, args) => {
       const how = extra ? args.at(-1) : null
-      if (how?.type === 'PageRequest') { const cutout = cut(cls, rows, how); return method.returns.name === 'List' ? new JList(cutout.items) : cutout }
-      if (how?.type === 'Sort') rows = sorted(cls, rows, how)
+      if (how?.type === 'PageRequest') { const cutout = cut(cls, found, how); return method.returns.name === 'List' ? new JList(cutout.items) : cutout }
+      const rows = how?.type === 'Sort' ? sorted(cls, found, how) : found
       if (method.returns.name === 'List') return new JList(rows)
       if (rows.length > 1) rt.raise('IncorrectResultSizeDataAccessException', `Query did not return a unique result: ${rows.length} results were returned`, 'Return a List, or use findFirstBy.')
       return method.returns.name === 'Optional' ? new JOptional(rows[0] ?? null) : rows[0] ?? null
+    }
+  }
+
+  /** What stands in an annotation, also if the text was put together from several. */
+  const textOf = v => (v?.t === 'literal' ? v.value : v?.t === 'binary' && v.op === '+' ? `${textOf(v.left)}${textOf(v.right)}` : '')
+  const isOn = (a, key) => a.args[key]?.value === true
+  /** A method with a @Query above it. */
+  function asked(method, line) {
+    const query = method.annotations.find(a => a.name === 'Query')
+    const modifying = method.annotations.find(a => a.name === 'Modifying')
+    const read = readQuery(textOf(query.args.value), method, line, { rt, path, entity: name => { const cls = rt.classes.get(name); return isEntity(cls) ? cls : null }, fieldsOf: cls => allFields(cls).map(f => f.name) })
+    const { cls } = read
+    const changes = read.kind === 'update' || read.kind === 'delete'
+    if (!changes) {
+      const answer = answering(cls, method, method.params.filter(p => ['Pageable', 'PageRequest', 'Sort'].includes(p.type.name)).length)
+      return args => { const rows = read.rows(all(cls), args); return read.kind === 'count' ? rows.length : answer(rows, args) }
+    }
+    if (!['void', 'int', 'Integer'].includes(method.returns.name)) throw new JavaError(`${method.name} changes rows, so it can only give back how many`, line, 'Make it void or int.')
+    return args => {
+      if (!modifying) rt.raise('InvalidDataAccessApiUsageException', `Expecting a SELECT query: ${textOf(query.args.value)}`, 'This query changes something. Say so with @Modifying above the method.')
+      if (!open) rt.raise('InvalidDataAccessApiUsageException', 'Executing an update/delete query', 'It needs a transaction. Put @Transactional above this method, or above the one that calls it.')
+      flush()
+      // It goes straight to the table. Objects that somebody holds already don't hear about it.
+      const now = [...table(cls).rows.values()].map(row => { const obj = new JObj(cls); for (const [name, v] of Object.entries(row)) obj.f[name] = v instanceof Link ? load(v.cls, v.id) : v; obj.ready = true; return obj })
+      const rows = read.rows(now, args)
+      for (const row of rows) {
+        if (read.kind === 'delete') { write(cls, idOf(row), null); continue }
+        for (const [name, v] of Object.entries(read.change(row, args))) row.f[name] = v === null ? null : rt.coerce(v, allFields(cls).find(f => f.name === name).type, line)
+        const changed = rowOf(row)
+        checkRow(cls, idOf(row), changed)
+        write(cls, idOf(row), changed)
+      }
+      if (isOn(modifying, 'clearAutomatically')) session = new Map()
+      return method.returns.name === 'void' ? undefined : rows.length
     }
   }
 
@@ -304,12 +349,18 @@ export function createDatabase(rt) {
       findAllById: ids => list(all(entity).filter(r => items(ids).some(i => rt.equals(i, idOf(r))))), count: () => all(entity).length,
     }
     const built = { ...reads, ...writes }
-    const queries = new Map(cls.methods.filter(m => !m.body && !(m.name in built)).map(m => [m.name, derive(m, entity, m.line)]))
+    const queries = new Map(cls.methods.filter(m => !m.body && (has(m, 'Query') || !(m.name in built))).map(m => [m.name, has(m, 'Query') ? asked(m, m.line) : derive(m, entity, m.line)]))
+    const spoken = new Set(cls.methods.filter(m => has(m, 'Query')).map(m => m.name))
+    const own = new Map(cls.methods.map(m => [m.name, [...m.annotations, ...cls.annotations].find(a => a.name === 'Transactional')]))
     const repo = new JObj(cls)
     repo.handler = (name, args) => {
-      if (queries.has(name) && name.startsWith('delete') && !open) rt.raise('InvalidDataAccessApiUsageException', 'No EntityManager with actual transaction available for current thread - cannot reliably process \'remove\' call', 'Your own delete methods need a transaction. Mark the method that calls this one @Transactional.')
+      const tx = own.get(name)
+      const asks = queries.get(name)
+      if (asks && tx) return transaction(() => asks(args), { readOnly: isOn(tx, 'readOnly') })
+      if (asks && (open || spoken.has(name))) return asks(args) // Only the methods that every repository has bring a transaction of their own.
+      if (asks && name.startsWith('delete')) rt.raise('InvalidDataAccessApiUsageException', 'No EntityManager with actual transaction available for current thread - cannot reliably process \'remove\' call', 'Your own delete methods need a transaction. Mark the method that calls this one @Transactional.')
       return transaction(() => {
-        if (queries.has(name)) return queries.get(name)(args)
+        if (asks) return asks(args)
         if (!(name in built)) throw new JavaError(`${cls.name} has no method ${name}()`, rt.line, didYouMean(name, repo.handler.names))
         if (built[name].length > args.length) throw new JavaError(`${cls.name}.${name} needs a value in its brackets`, rt.line)
         return built[name](...args.map(a => (typeof a === 'object' ? a : typeof a === 'number' ? num(a) : a)))

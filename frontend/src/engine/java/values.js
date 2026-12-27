@@ -78,7 +78,7 @@ export const EXCEPTIONS = {
   MethodArgumentNotValidException: 'Exception', HttpMessageNotReadableException: 'RuntimeException',
   MethodArgumentTypeMismatchException: 'RuntimeException', MissingServletRequestParameterException: 'Exception',
   InvalidDataAccessApiUsageException: 'DataAccessException', EmptyResultDataAccessException: 'DataAccessException', IncorrectResultSizeDataAccessException: 'DataAccessException',
-  OptimisticLockingFailureException: 'DataAccessException', ObjectOptimisticLockingFailureException: 'OptimisticLockingFailureException',
+  UnexpectedRollbackException: 'RuntimeException', OptimisticLockingFailureException: 'DataAccessException', ObjectOptimisticLockingFailureException: 'OptimisticLockingFailureException',
   DateTimeException: 'RuntimeException', DateTimeParseException: 'DateTimeException',
   AuthenticationException: 'RuntimeException', UsernameNotFoundException: 'AuthenticationException', AccessDeniedException: 'RuntimeException',
   AssertionError: 'Error', AssertionFailedError: 'AssertionError',
