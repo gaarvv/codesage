@@ -151,6 +151,19 @@ describe('what the parts do', () => {
     const { total } = hour([...SHOP, 'outside', 'queue', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker', 'worker'], { broken: 'worker' }, ORDERS)
     expect(total.jobs.made).toBe(total.jobs.done)
   })
+  it('a mail service that is away for ten minutes stops everybody who waits for it, but not a queue', () => {
+    const inline = hour([...SHOP, 'outside'], { broken: 'outside' }, ORDERS)
+    expect(inline.broken).toBe('outside-1')
+    expect(inline.total.works).toBeLessThan(0.85)
+    const { total, minutes } = hour([...SHOP, 'outside', 'queue', 'worker', 'worker', 'worker', 'worker', 'worker'], { broken: 'outside' }, ORDERS)
+    expect(total.works).toBeGreaterThan(0.999)
+    expect(total.jobs.lost).toBe(0)
+    expect(minutes.map(m => Boolean(m.parts['outside-1'].broken)).flatMap((b, m) => (b ? [m] : []))).toEqual([35, 36, 37, 38, 39, 40, 41, 42, 43, 44])
+    const waits = m => minutes[m].parts['queue-1'].waiting
+    expect(waits(44)).toBeGreaterThan(waits(34) * 2)
+    expect(waits(59)).toBeLessThan(waits(44))
+    expect(minutes[50].parts['worker-1'].busy).toBeGreaterThan(0.8)
+  })
   it('something that everybody suddenly wants brings more people', () => {
     const r = hour([...FOUR, 'cache'], {}, { ...LINKS, hot: { from: 25, more: 0.5 } })
     near(r.minutes[30].parts['balancer-1'].asked, 8700, 0.1)

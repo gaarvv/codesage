@@ -4,6 +4,8 @@ import { COMPOSE, LOCAL } from './postgres.js'
 import { address, code, readme } from './readme.js'
 
 const VERSIONS = { express: '^5.3.0', pg: '^8.23.1' }
+/** Only for tests: a small Postgres in memory, so nobody’s real database is touched. */
+const FOR_TESTS = { '@electric-sql/pglite': '^0.6.4' }
 
 const SERVER = `const app = require('./app')
 
@@ -83,7 +85,7 @@ function routes(files) {
   // const trips = require('./trips'), or const { tripRoutes } = require('./trips')
   const home = Object.fromEntries([...app.matchAll(/(\w+)\s*\}?\s*=\s*require\(\s*['"]\.\/([\w./-]+?)(?:\.js)?['"]\s*\)/g)].map(m => [m[1], `${m[2]}.js`]))
   const mounts = { 'app.js': '' }
-  for (const [, path = '', name] of app.matchAll(/app\.use\(\s*(?:['"]([^'"]*)['"]\s*,\s*)?(\w+)\s*(?:\([\w\s,]*\)\s*)?\)/g)) if (home[name] in files) mounts[home[name]] = path
+  for (const [, path = '', name] of app.matchAll(/app\.use\(\s*(?:['"]([^'"]*)['"]\s*,\s*)?(\w+)\s*(?:\((?:[^()]|\([^()]*\))*\)\s*)?\)/g)) if (home[name] in files) mounts[home[name]] = path
   return Object.entries(mounts).flatMap(([file, path]) => [...bare(files[file] ?? '').matchAll(/\b(?:app|router)\.(get|post|put|patch|delete)\(\s*['"]([^'"]*)['"]\s*,/g)].map(([, verb, rest]) => address(verb.toUpperCase(), `${path}/${rest}`)))
 }
 
@@ -104,6 +106,7 @@ export function nodeProject({ files, given, project, stage, site, page, more }) 
   const tables = [...(schema ?? '').replace(/--.*$/gm, '').matchAll(/\bCREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:public\.)?(\w+)/gi)].map(m => m[1].toLowerCase())
   const hasApp = 'app.js' in all
   const packages = Object.keys(VERSIONS).filter(uses)
+  const forTests = Object.keys(FOR_TESTS).filter(uses)
   const start = 'node --env-file-if-exists=.env'
   const own = {
     ...(hasApp && { 'server.js': SERVER, 'app.test.js': STARTS }),
@@ -134,6 +137,7 @@ export function nodeProject({ files, given, project, stage, site, page, more }) 
       engines: { node: '>=22.9' },
       scripts: { ...(hasApp && { start: `${start} server.js` }), ...(tables.length && { setup: `${start} setup.js` }), test: `${asksTables ? start : 'node'} --test` },
       ...(packages.length && { dependencies: Object.fromEntries(packages.map(p => [p, VERSIONS[p]])) }),
+      ...(forTests.length && { devDependencies: Object.fromEntries(forTests.map(p => [p, FOR_TESTS[p]])) }),
     }, null, 2)}\n`,
     ...own,
     ...all,

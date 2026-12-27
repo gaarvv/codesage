@@ -58,7 +58,7 @@ export default function Board({ item, value, onChange, play, says, busy, onRun, 
   const used = useRef(false)
   const chosen = picked && partOf(drawing, picked) ? picked : null
   const breakable = [...new Set((item.checks ?? item.tests).map(c => c.options?.broken).filter(Boolean))]
-  const first = breakable.map(kind => ofKind(drawing, kind)[0]).find(Boolean)
+  const victims = breakable.map(kind => ofKind(drawing, kind)[0]).filter(Boolean)
   const minute = play?.minutes[evening.at]
   const name = id => nameOf(drawing, id, scene)
   const save = d => to(writeDrawing(d))
@@ -90,7 +90,7 @@ export default function Board({ item, value, onChange, play, says, busy, onRun, 
           ? <button className="btn btn-quiet" onClick={evening.stop}>Skip to the end</button>
           : (
             <>
-              {first && onTry && <button className="btn btn-quiet" onClick={() => start(() => onTry(first.id))} disabled={busy}>Break a {PARTS[first.kind].name.toLowerCase()}</button>}
+              {onTry && victims.map(({ id, kind }) => <button key={id} className="btn btn-quiet" onClick={() => start(() => onTry(id))} disabled={busy}>Break {kind === 'outside' ? 'the' : 'a'} {(kind === 'outside' ? scene.outside : PARTS[kind]).name.toLowerCase()}</button>)}
               <button className="btn btn-main" onClick={() => start(onRun)} disabled={busy}>{busy ? 'One moment…' : 'Open the line'}</button>
             </>
           )}

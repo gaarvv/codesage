@@ -16,6 +16,7 @@ const HOP = 0.0005 // from one machine to the next
 const TAKEOVER = 1.5 // seconds until a copy has taken over from its database
 const LAG = 0.2 // seconds that a copy is behind
 export const BREAKS_AT = 35
+export const REPAIRED_AT = 45 // Only what belongs to somebody else: they have people for that.
 
 /** Small, quick and good enough: the same numbers for the same seed, in every browser. */
 function dice(seed) {
@@ -81,7 +82,7 @@ const under = (sorted, share) => (sorted.length ? sorted[Math.min(sorted.length 
  *            `changes` writes over something that's there, `later` is work that nobody has to wait for.
  *   things   how many there are, how unequal they are in demand, and how big one of them is
  *   hot      something that everybody suddenly wants: from which minute, and how many more people that brings (1 is twice as many)
- * @param options  broken: a part that breaks, or the kind of it. flat: no evening, always the peak.
+ * @param options  broken: a part that breaks, or the kind of it. The outside comes back after ten minutes. flat: no evening, always the peak.
  */
 export function rushHour(drawing, scene, { broken, seed = 1, flat = false, slice = SLICE, minutes = MINUTES } = {}) {
   const { asks, things = { count: 1e6, skew: 1, kb: 1 }, distance = 40, hot } = scene
@@ -89,6 +90,7 @@ export function rushHour(drawing, scene, { broken, seed = 1, flat = false, slice
   const agenda = new Agenda()
   const end = minutes * slice
   const breaksAt = Math.floor((BREAKS_AT / MINUTES) * minutes) * slice
+  const repairedAt = Math.floor((REPAIRED_AT / MINUTES) * minutes) * slice
   let now = 0
   const minuteOf = time => Math.min(minutes - 1, Math.floor(time / slice))
   const shape = flat ? () => 1 : evening
@@ -318,7 +320,7 @@ export function rushHour(drawing, scene, { broken, seed = 1, flat = false, slice
 
   // ---- Work that can wait ----
   function hand(request, server, then, giveUp) {
-    const job = { at: now, lane: request.lane }
+    const job = { lane: request.lane, since: now, waited: 0 }
     const queue = taking(server, joined(server, 'queue'))
     if (queue) {
       return hop(request, server, queue, () => queue.work(1, () => { jobs.made++; jobs.waiting.add(job); (queue.stock ??= []).push(job); wake(); then() }, () => giveUp('broken')))
@@ -335,7 +337,7 @@ export function rushHour(drawing, scene, { broken, seed = 1, flat = false, slice
       if (worker.isBroken) continue
       const [outside] = joined(worker, 'outside')
       for (const queue of joined(worker, 'queue')) {
-        while (worker.open < worker.places && queue.stock?.length > (queue.taken ?? 0) && outside) {
+        while (worker.open < worker.places && queue.stock?.length > (queue.taken ?? 0) && outside && !outside.isBroken) {
           const job = queue.stock[queue.taken ?? 0]
           queue.taken = (queue.taken ?? 0) + 1
           worker.open++
@@ -343,15 +345,18 @@ export function rushHour(drawing, scene, { broken, seed = 1, flat = false, slice
           travel(worker, outside, job.lane)
           worker.log[minuteOf(now)].asked++
           const from = now
-          // If the worker dies, nobody told the queue that the work is done. So it's still in there.
-          const again = () => { worker.open--; queue.stock.push(job) }
+          // Only waiting counts, and not the work: an hour is played so fast that half a second of work would be minutes.
+          job.waited += now - job.since
+          jobs.slowest = Math.max(jobs.slowest, job.waited)
+          job.since = end
+          // If the worker dies, nobody told the queue that the work is done. So it's still in there, in its old place.
+          const again = () => { worker.open--; queue.stock[--queue.taken] = Object.assign(job, { since: now }) }
           outside.work(1, () => {
             if (worker.isBroken) return again()
             worker.open--
             worker.log[minuteOf(now)].worked += now - from
             jobs.done++
             jobs.waiting.delete(job)
-            jobs.slowest = Math.max(jobs.slowest, now - job.at)
             wake()
           }, again)
         }
@@ -378,6 +383,7 @@ export function rushHour(drawing, scene, { broken, seed = 1, flat = false, slice
     if (victim) agenda.add(breaksAt, () => {
       victim.breakDown()
       // A copy takes over what its database did.
+      if (victim.kind === 'outside') agenda.add(repairedAt, () => { victim.isBroken = false; wake() })
       if (victim.kind === 'database') agenda.add(now + TAKEOVER, () => { victim.heir = [...parts.values()].find(p => p.of === victim.id && !p.isBroken) })
     })
   }
@@ -414,14 +420,14 @@ export function rushHour(drawing, scene, { broken, seed = 1, flat = false, slice
         parts: Object.fromEntries(ids.map(id => {
           const p = parts.get(id)
           const l = p.log[m]
-          const isBroken = p === victim && (m + 0.5) * slice >= breaksAt
+          const isBroken = p === victim && (m + 0.5) * slice >= breaksAt && (p.kind !== 'outside' || (m + 0.5) * slice < repairedAt)
           return [id, { busy: Math.min(1, l.worked / (slice * p.places)), waiting: l.waiting, asked: Math.round(l.asked / slice), hits: l.asked ? l.hits / l.asked : 0, ...(isBroken && { broken: true }) }]
         })),
         tracks: drawing.tracks.map(([a, b]) => lanes.get(`${a} ${b}`).map(l => Math.round(l[m] / slice))),
       }
     })
     const sum = (id, key) => parts.get(id).log.reduce((n, l) => n + l[key], 0)
-    const oldest = Math.max(jobs.slowest, ...[...jobs.waiting].map(j => end - j.at), 0)
+    const oldest = Math.max(jobs.slowest, ...[...jobs.waiting].map(j => j.waited + end - j.since), 0)
     return {
       minutes: minutely, broken: victim?.id ?? null, jam,
       total: {

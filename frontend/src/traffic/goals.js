@@ -2,7 +2,7 @@
 // traffic, and says in plain words what went wrong and where to look.
 import { nameOf, ofKind, partOf, readDrawing } from './drawing.js'
 import { can, priceOf } from './parts.js'
-import { BREAKS_AT, rushHour } from './simulate.js'
+import { BREAKS_AT, REPAIRED_AT, rushHour } from './simulate.js'
 
 export const number = n => Math.round(n).toLocaleString('en-US')
 const thousand = share => Math.floor(share * 1000 + 1e-9)
@@ -15,13 +15,15 @@ const REASONS = {
   full: () => 'The servers were full of people who were waiting, and everybody after that was sent away.',
   late: () => 'People waited for three seconds, and then gave up.',
   broken: (r, name) => (r.broken ? `${name(r.broken)} broke at ${clock(BREAKS_AT)}, and nothing else could do its work.` : 'Something was broken.'),
+  away: (r, name) => `${name(r.broken).replace(/^Your only /, 'The ')} was away from ${clock(BREAKS_AT)} to ${clock(REPAIRED_AT)}, and whoever had to wait for it got no answer.`,
 }
 /** “the database”, or “Server 2” if there are several. */
 const called = (t, id) => { const name = nameOf(t.drawing, id, t.scene); return ofKind(t.drawing, partOf(t.drawing, id).kind).length > 1 ? name : `the ${name[0].toLowerCase()}${name.slice(1)}` }
 
 function why(result, t) {
   const name = id => called(t, id).replace(/^the /, 'Your only ')
-  const [reason] = Object.entries(result.total.reasons).sort((a, b) => b[1] - a[1])[0] ?? []
+  let [reason] = Object.entries(result.total.reasons).sort((a, b) => b[1] - a[1])[0] ?? []
+  if (reason === 'broken' && result.broken && partOf(t.drawing, result.broken).kind === 'outside') reason = 'away'
   if (reason === 'nowhere' || reason === 'nodata') return REASONS[reason]()
   return [reason && reason !== 'late' && REASONS[reason](result, name), jamOf(result, t)].filter(Boolean).join(' ') || (reason ? REASONS[reason](result, name) : '')
 }
@@ -63,9 +65,9 @@ export const fresh = (most, options) => goal(`At most ${most} of 1,000 answers a
   return { chip: old < 10 ? String(Math.round(old * 10) / 10) : number(old), message: old <= most ? null : `${number(Math.max(1, old))} of 1,000 answers were out of date. Something was changed, but the cache or a copy still gave out the old answer.` }
 })
 /** "Every e-mail is sent within 10 minutes" */
-export const soon = (what, minutes, options) => goal(`Every ${what} is sent within ${minutes} minutes`, options, ({ total: { jobs } }, t) => {
+export const soon = (what, minutes, { done = 'sent', name = `Every ${what} is ${done} within ${minutes} minutes`, ...options } = {}) => goal(name, options, ({ total: { jobs } }, t) => {
   if (!jobs.made) return { chip: 'none', message: `Not one ${what} was even written. The orders didn’t get that far.` }
-  if (jobs.lost) return { chip: 'lost', message: `${number(jobs.lost)} were never sent, as nobody was told to. The servers need a track to a queue, or to the ${t.scene.outside.name}.` }
+  if (jobs.lost) return { chip: 'lost', message: `${number(jobs.lost)} were never ${done}, as nobody was told to. The servers need a track to a queue, or to the ${t.scene.outside.name}.` }
   const slowest = Math.ceil(jobs.slowest)
   return { chip: `${slowest} min`, message: slowest <= minutes ? null : jobs.done ? `The slowest one took ${slowest} minutes, and at the end of the hour ${number(jobs.left)} were still in the queue. ${ofKind(t.drawing, 'worker').length ? 'More comes in than your workers take out.' : ''}`.trim() : 'They all lie in the queue, and nobody takes them out.' }
 })

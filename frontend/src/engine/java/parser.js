@@ -632,9 +632,10 @@ export function parseAll(files) {
 /**
  * Two classes may each have a Node of their own. Everything after this finds classes by
  * name, so the second Node gets another name, wherever that one is meant. `shown` keeps the old one.
+ * An Entry always gets one, because Map has an Entry, too.
  */
 function separate(types, inner) {
-  const taken = new Set(types.map(c => c.name))
+  const taken = new Set([...types.map(c => c.name), 'Entry'])
   const rename = (root, from, to, fits) => {
     const seen = new Set()
     const walk = n => {

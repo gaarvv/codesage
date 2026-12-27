@@ -116,11 +116,13 @@ export function createDatabase(rt) {
     obj.ready = true
     return obj
   }
-  /** The rules every row must meet: @Column(nullable = false) and @Column(unique = true). */
+  /** The rules every row must meet: @Column with nullable = false, unique = true, and the length of a text, which is 255 if nobody says. */
   function checkRow(cls, id, row) {
     for (const f of allFields(cls)) {
       const v = row[f.name]
       const needed = setting(f, 'Column', 'nullable') === false || setting(f, 'JoinColumn', 'nullable') === false || setting(f, 'ManyToOne', 'optional') === false
+      const most = has(f, 'Lob') || setting(f, 'Column', 'columnDefinition') ? Infinity : num(setting(f, 'Column', 'length') ?? 255)
+      if (typeof v === 'string' && v.length > most) rt.raise('DataIntegrityViolationException', `Value too long for column: ${cls.name}.${f.name} has room for ${most} characters, not for ${v.length}`)
       if (v === null && needed) rt.raise('DataIntegrityViolationException', `not-null property references a null or transient value: ${cls.name}.${f.name}`)
       const unique = setting(f, 'Column', 'unique') === true || setting(f, 'JoinColumn', 'unique') === true || has(f, 'OneToOne')
       if (unique && v !== null && [...table(cls).rows].some(([k, r]) => k !== rt.key(id) && sameCell(r[f.name], v))) rt.raise('DataIntegrityViolationException', `Unique index or primary key violation: ${cls.name}.${f.name} is already ${show(v)}`)

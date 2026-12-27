@@ -205,13 +205,13 @@ export const OUTLINE = [
         project: { name: 'The news feed', repo: 'news-feed', about: 'A feed like in a social network. The data is spread over four machines, posts are handed out while they’re written, and somebody with two thousand fans doesn’t slow anybody down.' },
         stops: [['design-lag', 'Copies that lag behind', 'I’ve just changed that!', 50], ['design-ring', 'Which machine has it?', 'A fifth cellar', 55], ['design-together', 'Keep it together, or apart', 'Eleven questions for ten posts', 45], ['design-push', 'Write it often, or read it often', 'Forty looks for one post', 50], ['design-quorum', 'Two of three', 'Which one do you believe?', 60], ['design-pieces', 'Cut it in pieces', 'Three copies, and no help', 55]],
       },
+      {
+        name: 'Queues and failures', about: 'Do it later, do it again, and never do it twice.', build: ['Order e-mails', 'A shop whose customers get their mail once, even if the power goes out in between.'],
+        project: { name: 'The museum shop', repo: 'museum-shop', about: 'A shop that takes orders in a moment, and sends the e-mails later. Whatever breaks on the way, each order gets its mail, and none gets two.' },
+        stops: [['design-later', 'Do it later', 'Two books for Ann', 50], ['design-again', 'Again, but slower', '400 machines, all at once', 50], ['design-once', 'Never twice', 'The “thank you” that got lost', 55], ['design-outbox', 'In one breath', 'An order without a mail', 55], ['design-breaker', 'Stop asking', 'No tickets, because of the weather', 55], ['design-outside', 'The line outside', 'The evening of the big sale', 55]],
+      },
     ],
     soon: [
-      {
-        name: 'Big systems', modules: [
-          ['Queues and failures', 'Do it later, do it again, and never do it twice.', 'Order e-mails'],
-        ],
-      },
       {
         name: 'Microservices', modules: [
           ['Split it up', 'Where to cut one program into services, and where not to.', 'Food orders'],
