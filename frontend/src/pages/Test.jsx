@@ -7,16 +7,18 @@ import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
 import { Check, Coin, Cross } from '../components/Icons.jsx'
 import { go, Strip } from '../components/Lesson.jsx'
+import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import { Checks, DataTable, Docs, Logs, Problem } from '../components/Output.jsx'
 import Owl from '../components/Owl.jsx'
 import Rails from '../components/Rails.jsx'
+import { inLanguage } from '../content/language.js'
 import { after, lineOf, moduleById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
 import { useGrader, waiting } from '../engine/useGrader.js'
 import { shuffle } from '../game/rules.js'
 import { draw, moduleState, PASS, QUESTIONS, scoreTest, solved, TASKS } from '../game/scores.js'
 import { play } from '../game/sound.js'
-import { finishTest, getProgress, useProgress } from '../game/store.js'
+import { finishTest, getProgress, useLanguage, useProgress } from '../game/store.js'
 import NotFound from './NotFound.jsx'
 
 const STEPS = QUESTIONS + TASKS
@@ -30,7 +32,10 @@ export default function Test() {
 
 function Fetch({ m }) {
   const test = use(loadCourse(m.line)).get(m.test.id)
-  return test ? <Exam test={test} m={m} /> : <NotFound />
+  const chosen = useLanguage()
+  // A test stays in the language it was started in, whatever is chosen on other pages.
+  const [started, setStarted] = useState(() => read(m.test.id)?.language)
+  return test ? <Exam test={inLanguage(test, started ?? chosen)} m={m} onStart={setStarted} /> : <NotFound />
 }
 
 // An attempt survives a reload, but not closing the tab.
@@ -42,10 +47,10 @@ function begin(test) {
   const seen = getProgress().tests[test.id]?.seen ?? []
   const questions = draw(test.questions, QUESTIONS, seen, shuffle)
   const tasks = draw(test.tasks, TASKS, seen, shuffle)
-  return { at: 0, questions: questions.map(q => ({ id: q.id, order: shuffle([0, 1, 2, 3]) })), tasks: tasks.map(t => t.id), answers: {}, code: {} }
+  return { at: 0, language: test.language, questions: questions.map(q => ({ id: q.id, order: shuffle([0, 1, 2, 3]) })), tasks: tasks.map(t => t.id), answers: {}, code: {} }
 }
 
-function Exam({ test, m }) {
+function Exam({ test, m, onStart }) {
   const line = lineOf(test.line)
   const progress = useProgress()
   const [attempt, setAttempt] = useState(() => read(test.id))
@@ -56,7 +61,7 @@ function Exam({ test, m }) {
   useEffect(() => { document.title = `${m.name}, module test | CodeSage` }, [m])
 
   const change = part => { const now = part && { ...attempt, ...part }; write(test.id, now); setAttempt(now) }
-  const start = () => { const fresh = begin(test); write(test.id, fresh); setAttempt(fresh); setOutcome(null); window.scrollTo(0, 0) }
+  const start = () => { const fresh = begin(test); write(test.id, fresh); onStart(test.language); setAttempt(fresh); setOutcome(null); window.scrollTo(0, 0) }
 
   const handIn = async () => {
     const results = []
@@ -84,12 +89,12 @@ function Exam({ test, m }) {
       </div>
       {outcome ? <Outcome test={test} m={m} outcome={outcome} onAgain={start} />
         : attempt ? <Sheet test={test} attempt={attempt} change={change} grader={grader} onHandIn={handIn} />
-        : <Rules m={m} line={line} record={record} progress={progress} onStart={start} />}
+        : <Rules m={m} line={line} language={test.language} record={record} progress={progress} onStart={start} />}
     </div>
   )
 }
 
-function Rules({ m, line, record, progress, onStart }) {
+function Rules({ m, line, language, record, progress, onStart }) {
   const { done, build } = moduleState(line, m, progress)
   const left = m.levels.length - done
   const tips = [left > 0 && `${left} ${left === 1 ? 'stop' : 'stops'}`, build === null && 'the build'].filter(Boolean)
@@ -104,6 +109,7 @@ function Rules({ m, line, record, progress, onStart }) {
           <li><b>{PASS} points</b> pass the module{m.number < line.modules.length ? ' and open the next one' : ''}. Your best score counts.</li>
           <li><b>No hints, no clock.</b> Take it again whenever you like: you’ll get different questions.</li>
         </ul>
+        {language && <div className="exam-language"><LanguageSwitch language={language} light /><p className="quiet">All the code in this test is in the language you pick here.</p></div>}
         {record && <p>Your best score so far is <b>{record.best}</b>.</p>}
         {tips.length > 0 && !record && <p className="note">You still have {tips.join(' and ')} in this module. If you know this already, go ahead.</p>}
         <div className="actions">
@@ -223,7 +229,7 @@ function Outcome({ test, m, outcome, onAgain }) {
         <News reward={reward} />
         <div className="actions">
           {passed && next && <Link className="btn btn-main btn-big" to={next.to}>{go(next)}</Link>}
-          {passed && !next && <Link className="btn btn-main btn-big" to={`/project/${test.line}`}>Open your project</Link>}
+          {passed && !next && <Link className="btn btn-main btn-big" to={`/project/${test.line}`}>Open your {test.language ? 'projects' : 'project'}</Link>}
           {passed && !build && <Link className="btn btn-line" to={`/build/${m.id}`}>Do the build: {m.build.name}</Link>}
           <button className={passed ? 'btn btn-quiet' : 'btn btn-main btn-big'} onClick={onAgain}>Take it again</button>
           <Link className="btn btn-quiet" to={`/map/${test.line}`}>Back to the map</Link>

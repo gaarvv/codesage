@@ -32,14 +32,26 @@ export const News = ({ reward }) => {
   return news.length > 0 && <ul className="celebrate-news">{news.map((n, i) => <li key={i}>{n}</li>)}</ul>
 }
 
-/** Shown when a stop or build is finished: what you earned, what you learned, and where to go next. */
-export default function Celebrate({ line, reward, title, learned, next, stay = 'Look at my result', onClose, children }) {
+/**
+ * Shown when a stop or build is finished: what you earned, what you learned, and where to go next.
+ * `news` stands above what you learned. With `stayFirst`, there's still something to do here.
+ */
+export default function Celebrate({ line, reward, title, learned, next, news, stay = 'Look at my result', stayFirst, onClose, children }) {
   const dialog = useRef(null)
   const progress = useProgress()
   const account = useAccount()
   const firstStop = canSignIn && account.status === 'guest' && summary(progress).finished === 1
   const jobsReady = todaysJobs(progress).some(j => j.ready && !j.claimed)
-  useEffect(() => { if (!dialog.current.open) dialog.current.showModal() }, [])
+  useEffect(() => {
+    if (dialog.current.open) return
+    dialog.current.showModal()
+    dialog.current.querySelector('.actions .btn-main').focus({ preventScroll: true })
+    dialog.current.scrollTop = 0 // On a small screen, opening it has scrolled to the first button already.
+  }, [])
+  const actions = [
+    <Link key="next" className={stayFirst ? 'btn btn-quiet' : 'btn btn-main btn-big'} to={next?.to ?? '/map'}>{next ? go(next) : 'Choose another line'}</Link>,
+    <button key="stay" className={stayFirst ? 'btn btn-main btn-big' : 'btn btn-quiet'} onClick={() => dialog.current.close()}>{stay}</button>,
+  ]
 
   return (
     <dialog ref={dialog} className="celebrate" data-line={line} onClose={onClose} aria-labelledby="done-title">
@@ -54,12 +66,10 @@ export default function Celebrate({ line, reward, title, learned, next, stay = '
           {reward.gained === 0 && reward.coins === 0 && <span>You’ve done this well before</span>}
         </p>
         <News reward={reward} />
-        <p className="celebrate-learned"><Rich>{learned}</Rich></p>
+        {news}
+        {learned && <p className="celebrate-learned"><Rich>{learned}</Rich></p>}
         {jobsReady && <Jobs readyOnly />}
-        <div className="actions">
-          <Link autoFocus className="btn btn-main btn-big" to={next?.to ?? '/map'}>{next ? go(next) : 'Choose another line'}</Link>
-          <button className="btn btn-quiet" onClick={() => dialog.current.close()}>{stay}</button>
-        </div>
+        <div className="actions">{stayFirst ? actions.toReversed() : actions}</div>
         {firstStop && <p className="celebrate-save">That’s your first stop. <button onClick={openSignIn}>Save my progress</button> to carry on from any device.</p>}
       </div>
     </dialog>

@@ -70,9 +70,10 @@ function Box({ box, fresh, hidden, mark }) {
 export default function Diagram({ model, extra, show, fresh = [], marks = {} }) {
   const plan = useMemo(() => layOut(model, extra), [model, extra])
   const hidden = name => Boolean(show && !show.includes(name))
+  const seen = { classes: model.classes.filter(c => !hidden(c.name)), links: model.links.filter(l => !hidden(l.from) && !hidden(l.to)) }
   return (
-    <div className="uml" tabIndex={0} role="img" aria-label={inWords(model)}>
-      <svg viewBox={`0 0 ${plan.width} ${plan.height}`} style={{ '--w': `${plan.width}px` }} aria-hidden="true">
+    <div className="uml" tabIndex={0} role="img" aria-label={inWords(seen)}>
+      <svg viewBox={`0 0 ${plan.width} ${plan.height}`} style={{ '--w': `${plan.width}px`, '--h': `${plan.height}px` }} aria-hidden="true">
         {plan.lines.map(l => <Line key={`${l.from} ${l.type} ${l.to}`} line={l} hidden={hidden(l.from) || hidden(l.to)} />)}
         {plan.boxes.map(b => <Box key={b.name} box={b} fresh={fresh.includes(b.name)} hidden={hidden(b.name)} mark={marks[b.name]} />)}
       </svg>

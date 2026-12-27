@@ -13,6 +13,7 @@ import { useProgress } from '../game/store.js'
 
 // This brings the code colouring with it, so the page is drawn first.
 const Visual = lazy(() => import('../components/Visual.jsx'))
+const RuleDemo = lazy(() => import('../components/RuleDemo.jsx'))
 
 const SAMPLE = 'SELECT name, platforms\nFROM stations\nWHERE platforms > 4;' // the example of the stop sql-2
 const SHOWN = lineOf('spring')
@@ -28,7 +29,7 @@ export default function Home() {
         <Crossing line={country} className="hero-scene">
           <div className="hero-copy">
             <h1>Learn backend by running a railway</h1>
-            <p>SQL, Postgres, MongoDB, Node.js and Spring Boot, from the first line to a finished project. Learn one small idea at a time, build something with it, and take a test after every module.</p>
+            <p>SQL, Postgres, MongoDB, Node.js, Spring Boot and system design, from the first line to a finished project. Learn one small idea at a time, build something with it, and take a test after every module.</p>
             <div className="actions">
               {next
                 ? <Link className="btn btn-main btn-big" to={next.to}>{returning ? `Continue to ${next.name}` : 'Start the first stop'}</Link>
@@ -41,7 +42,7 @@ export default function Home() {
 
       <section className="home-lines" aria-labelledby="lines">
         <div className="section-head">
-          <h2 id="lines">Five courses, {ALL_LEVELS.length} stops</h2>
+          <h2 id="lines">Six courses, {ALL_LEVELS.length} stops</h2>
           <p>Each course crosses its own country, module by module. New to all this? Begin on the coast with SQL.</p>
         </div>
         <ul className="posters">
@@ -77,9 +78,19 @@ export default function Home() {
         </div>
         <ol className="growth">{SHOWN.modules.map(m => <li key={m.id}><b>{m.build.name}</b><span>{m.build.about}</span></li>)}</ol>
         <div className="growth-end">
-          <p>Each build is judged on whether it works, how it handles bad input and how well it’s organised. Then a test of five questions and two pieces of code decides if the next module opens. All {ALL_MODULES.length} modules work this way.</p>
+          <p>Each build is judged on whether it works, how it handles surprises and how well it’s organised. Then a test of five questions and two pieces of code decides if the next module opens. All {ALL_MODULES.length} modules work this way.</p>
           <Link className="btn btn-line btn-big" to="/map/spring">See the Spring Boot course</Link>
         </div>
+      </section>
+
+      <section className="home-design" aria-labelledby="design" data-line="design">
+        <div className="how-copy">
+          <h2 id="design">Will your design survive?</h2>
+          <p>In System design, you decide which classes a program needs. Your code draws itself while you type, and it runs a real web page right beside it.</p>
+          <p>Once everything works, we add a class that your code has never seen. A good design doesn’t mind.</p>
+          <Link className="btn btn-line btn-big" to="/map/design">See the System design course</Link>
+        </div>
+        <Suspense fallback={<div className="demo" />}><RuleDemo /></Suspense>
       </section>
 
       <section className="home-board" aria-labelledby="board">

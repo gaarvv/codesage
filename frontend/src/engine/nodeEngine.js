@@ -89,6 +89,48 @@ async function runSuite(test, level, project, start) {
   if (test.suite === 'fails' && !(await go(planted(test.swap, files))).some(r => !r.ok)) throw new Error('All your tests still passed with this mistake in the code. Add one that notices it.')
 }
 
+/** The first of the learner's files that can't be read, explained. */
+function typo(project) {
+  for (const [name, text] of Object.entries(project.mine)) {
+    const wrong = name.endsWith('.js') && syntaxError(name, text)
+    if (wrong) return explain(Object.assign(wrong, { file: name }), project)
+  }
+  return null
+}
+
+// ---- The window beside the editor: one app that keeps running, with everything it remembers ----
+let app = null // { program, handle, project }
+
+export async function open({ level, files }) {
+  app?.program.stop()
+  app = null
+  const project = projectOf(level, undefined, files)
+  const wrong = typo(project)
+  if (wrong) return { ok: false, error: wrong }
+  const db = usesDatabase(level) ? await openDatabase() : undefined
+  if (db) await resetDatabase(db, setupOf(level, project.all))
+  const program = startProgram(project.all, { env: { ...ENV, ...level.env }, db })
+  try {
+    const handle = await (level.open ? level.open({ load: program.load }) : program.load(project.main))
+    if (typeof handle !== 'function') throw new Error('Export your app: module.exports = app')
+    app = { program, handle, project }
+    return { ok: true }
+  } catch (e) {
+    program.stop()
+    return { ok: false, error: explain(e, project) }
+  }
+}
+
+/** One request to the open app. `gone` means there is none: the engine had to start again. */
+export async function ask({ method, url, headers, body }) {
+  if (!app) return { gone: true }
+  const { program, handle, project } = app
+  const before = program.unhandled.length
+  const { status, headers: given, text } = await dispatch(handle, { method, url, headers, rawBody: body, patience: 5000 })
+  const thrown = program.unhandled[before]
+  return { status, headers: given, text, thrown: thrown && explain(thrown, project).message, logs: program.logs.splice(0) }
+}
+
 const TOO_SLOW = /never got a response|Took longer than|waited in vain|connections are taken|never ended/
 
 export async function grade({ level, code, files, beat = () => {} }) {
@@ -99,10 +141,8 @@ export async function grade({ level, code, files, beat = () => {} }) {
     return { program: startProgram(all, { env: { ...ENV, ...level.env, ...test?.env }, db }) }
   }
   // First: does it start at all?
-  for (const [name, text] of Object.entries(project.mine)) {
-    const wrong = name.endsWith('.js') && syntaxError(name, text)
-    if (wrong) return { ok: false, error: explain(Object.assign(wrong, { file: name }), project), logs: [] }
-  }
+  const wrong = typo(project)
+  if (wrong) return { ok: false, error: wrong, logs: [] }
   let first
   try { first = (await start(project.all)).program } catch (e) {
     // The only thing that can go wrong this early is the learner's own schema.

@@ -166,9 +166,9 @@ export const OUTLINE = [
     parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }],
     modules: [
       {
-        name: 'Classes with one job', about: 'Find the classes in a story, and give each of them one job.', build: ['The car park', 'Tickets, prices and parking places, each looked after by its own class.'],
+        name: 'Classes with one job', about: 'Find the classes in a story, and give each of them one job.', build: ['The car park', 'One class each for the tickets, the prices and the places.'],
         project: { name: 'Station car park', repo: 'station-car-park', about: 'A car park with a page for the barrier: drivers take a ticket, and pay for the hours they stayed.' },
-        stops: [['design-words', 'From words to classes', 'The left luggage office', 35], ['design-private', 'Keep your data to yourself', 'The card that went below zero', 40], ['design-parts', 'Has a, or is a', 'A train is not an engine', 40], ['design-one-job', 'One reason to change', 'The machine that did it all', 45], ['design-values', 'Values that never change', 'Ten cents too many', 45]],
+        stops: [['design-words', 'From words to classes', 'The left luggage office', 35], ['design-private', 'Keep it private', 'The card that went below zero', 40], ['design-parts', 'Has a, or is a', 'A train is not an engine', 40], ['design-one-job', 'One reason to change', 'The machine that did it all', 45], ['design-values', 'Values that never change', 'Ten cents too many', 45]],
       },
     ],
     soon: [

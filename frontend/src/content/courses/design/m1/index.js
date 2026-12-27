@@ -16,7 +16,8 @@ const lessons = {
       'If something can’t be done, say so: «`throw new IllegalArgumentException("…")`¦`throw new Error(\'…\')`» stops right there, and tells whoever asked.',
     ],
     ...lit(`
-// "The library lends books. A book that's out can't be lent again."
+// "The library lends books.
+//  A book that's out can't be lent again."
 record Book(String title, String author) {} ‹1›
 
 class Library { ‹2›
@@ -43,7 +44,8 @@ class Main {
   }
 }
 `, `
-// “The library lends books. A book that’s out can’t be lent again.”
+// “The library lends books.
+//  A book that’s out can’t be lent again.”
 class Book { ‹1›
   constructor(title, author) { ‹1›
     this.title = title ‹1›

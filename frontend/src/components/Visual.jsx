@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { play } from '../game/sound.js'
 import { Rich } from './Bits.jsx'
 import { CodeBlock } from './Code.jsx'
@@ -97,7 +97,10 @@ function Boxes({ visual, step }) {
   )
 }
 
-const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes }
+// This one can read Java, which only system design needs.
+const Classes = lazy(() => import('./ClassPicture.jsx'))
+
+const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes, classes: Classes }
 
 /** Plays a level's example one step at a time, at the learner's own pace. */
 export default function Visual({ visual, code, kind, onDone }) {
@@ -124,7 +127,8 @@ export default function Visual({ visual, code, kind, onDone }) {
           {step < last ? <button className="v-next" onClick={() => go(step + 1)}>Next step</button> : onDone ? <button className="v-next" onClick={onDone}>Your turn</button> : <button className="v-next" onClick={() => go(0)}>Watch again</button>}
         </div>
       </div>
-      <div className="v-picture" aria-hidden="true"><Picture visual={visual} step={step} /></div>
+      {/* A class drawing describes itself. For the others, the words above are enough. */}
+      <div className="v-picture" data-kind={visual.kind} aria-hidden={visual.kind !== 'classes' || undefined}><Suspense fallback={null}><Picture visual={visual} step={step} code={code} kind={kind} /></Suspense></div>
     </div>
   )
 }

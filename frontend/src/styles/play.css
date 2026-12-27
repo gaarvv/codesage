@@ -38,7 +38,8 @@
 .file { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .lesson > .peek { background: var(--panel); border-radius: 20px; padding: 18px 20px; }
 
-.code-block { font-size: 0.92rem; line-height: 1.65; background: var(--panel); border-radius: 14px; padding: 14px 18px 12px; overflow-x: auto; }
+/* Positioned, because the lines are measured from here when an example scrolls to one of them. */
+.code-block { position: relative; font-size: 0.92rem; line-height: 1.65; background: var(--panel); border-radius: 14px; padding: 14px 18px 12px; overflow-x: auto; }
 .code-keyword { color: var(--code-keyword); font-weight: 650; }
 .code-string { color: var(--code-string); }
 .code-number { color: var(--code-number); }

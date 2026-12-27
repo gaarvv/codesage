@@ -1,19 +1,28 @@
-import { use, useEffect, useState } from 'react'
+import { use, useEffect, useMemo, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Bullet, Meter } from '../components/Bits.jsx'
 import { CodeBlock, languageOf } from '../components/Code.jsx'
+import Diagram from '../components/Diagram.jsx'
+import { Check } from '../components/Icons.jsx'
+import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import Publish from '../components/Publish.jsx'
-import { lineOf } from '../content/lines.js'
+import { inLanguage, languageById, LANGUAGES } from '../content/language.js'
+import { lineOf, moduleById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
+import { readClasses } from '../diagram/read.js'
 import { courseScore, nextStep } from '../game/scores.js'
-import { projectOf, restartProject, useProgress } from '../game/store.js'
+import { isBuilt, projectKey, projectOf, restartProject, useLanguage, useProgress } from '../game/store.js'
 import NotFound from './NotFound.jsx'
 
+/** Most courses have one project, which grows. In system design, every module has its own. */
 export default function Project() {
-  const line = lineOf(useParams().line)
-  return line ? <Fetch key={line.id} line={line} /> : <NotFound />
+  const { line: id } = useParams()
+  const own = moduleById(id)
+  const line = lineOf(own?.line ?? id)
+  if (!line || (own && !line.languages)) return <NotFound />
+  return line.languages && !own ? <Projects line={line} /> : <Fetch key={id} line={line} own={own} />
 }
-const Fetch = ({ line }) => <Workbench line={line} course={use(loadCourse(line.id))} />
+const Fetch = ({ line, own }) => <Workbench line={line} own={own} course={use(loadCourse(line.id))} />
 
 /** Reads like the file list of a repository. */
 function Files({ files, kind }) {
@@ -28,81 +37,148 @@ function Files({ files, kind }) {
   )
 }
 
+/** How the learner's classes hang together, drawn from their code. */
+function Picture({ build, files }) {
+  const model = useMemo(() => readClasses({ ...Object.fromEntries(build.given.filter(g => !g.forChecks).map(g => [g.name, g.code])), ...files }, build.language), [build, files])
+  return model?.classes.length > 1 && <section className="proj-picture" aria-labelledby="picture"><h2 id="picture">How it fits together</h2><Diagram model={model} /></section>
+}
+
 const Mark = ({ children }) => <td data-got={children === undefined ? undefined : true}>{children ?? '–'}</td>
 
-function Scores({ line, progress }) {
+function Scores({ line, modules = line.modules, note, progress }) {
   return (
     <section className="card proj-scores">
-      <div className="card-head"><h2>Your scores</h2><p className="quiet">{courseScore(line, progress)} of 100 for the whole course. Your best try counts.</p></div>
+      <div className="card-head"><h2>Your scores</h2><p className="quiet">{note}</p></div>
       <table>
         <thead><tr><th scope="col">Module</th><th scope="col">Build</th><th scope="col">Test</th></tr></thead>
         <tbody>
-          {line.modules.map(m => <tr key={m.id}><th scope="row"><Link to={`/build/${m.id}`}>{m.number}. {m.build.name}</Link></th><Mark>{progress.builds[m.build.id]?.best}</Mark><Mark>{progress.tests[m.test.id]?.best}</Mark></tr>)}
+          {modules.map(m => <tr key={m.id}><th scope="row"><Link to={`/build/${m.id}`}>{m.number}. {m.build.name}</Link></th><Mark>{progress.builds[m.build.id]?.best}</Mark><Mark>{progress.tests[m.test.id]?.best}</Mark></tr>)}
         </tbody>
       </table>
     </section>
   )
 }
 
-function StartOver({ line }) {
+function StartOver({ project, language }) {
   const [asking, setAsking] = useState(false)
   if (!asking) return <button className="btn btn-quiet proj-reset" onClick={() => setAsking(true)}>Start my project again</button>
   return (
     <div className="confirm">
-      <p>This deletes every file of your project here, and you begin with module 1 again. Your scores stay, and so does anything on GitHub.</p>
-      <button className="btn btn-danger" onClick={() => { restartProject(line.id); setAsking(false) }}>Delete my files</button>
+      <p>{language ? `This deletes the ${language} files of this project here. ` : 'This deletes every file of your project here, and you begin with module 1 again. '}Your scores stay, and so does anything on GitHub.</p>
+      <button className="btn btn-danger" onClick={() => { restartProject(project); setAsking(false) }}>Delete my files</button>
       <button className="btn btn-quiet" onClick={() => setAsking(false)}>Keep them</button>
     </div>
   )
 }
 
-function Workbench({ line, course }) {
+/** Every project of a line where each module has its own. */
+function Projects({ line }) {
   const progress = useProgress()
-  const project = projectOf(line.id, progress)
-  const [query, setQuery] = useSearchParams()
-  const [answer] = useState(query.get('github'))
-  const started = project.at > 0 && Object.keys(project.files).length > 0
-  const m = line.modules[Math.max(project.at, 1) - 1]
-  const build = course.get(m.build.id)
-  const done = Boolean(progress.builds[m.build.id])
-  const next = nextStep(line, progress)
-  const built = line.modules.filter(x => progress.builds[x.build.id]).length
-
-  useEffect(() => { document.title = `${line.project.name} | CodeSage` }, [line])
-  useEffect(() => { if (answer) setQuery({}, { replace: true }) }, [answer, setQuery])
-
+  useEffect(() => { document.title = 'My projects | CodeSage' }, [])
+  const states = m => LANGUAGES.map(l => {
+    const item = { ...m.build, language: l.id }
+    const started = Object.keys(projectOf(projectKey(item), progress).files).length > 0
+    return { ...l, state: !started ? null : isBuilt(item, progress) ? 'built' : 'under way' }
+  }).filter(l => l.state)
   return (
     <div className="project" data-line={line.id}>
       <header className="proj-head">
         <Link to={`/map/${line.id}`} aria-label={`${line.name} line map`}><Bullet line={line.id} size="l" /></Link>
         <div>
-          <h1>{line.project.name}</h1>
-          <p>{line.project.about}</p>
+          <h1>My projects</h1>
+          <p>Every module of {line.name} ends with a program of its own. Keep them: they’re what you show when somebody asks what you’ve made.</p>
         </div>
-        <div className="proj-stage"><Meter value={built / line.modules.length} label={`${built} of ${line.modules.length} builds done`} /><span>{built} of {line.modules.length} builds done</span></div>
+      </header>
+      <div className="proj-body">
+        <ol className="proj-list">
+          {line.modules.map(m => {
+            const own = states(m)
+            return (
+              <li key={m.id} className="card">
+                <div><h2>{m.project.name}</h2><p>{m.project.about}</p></div>
+                {own.length > 0 && <ul className="proj-states">{own.map(l => <li key={l.id} data-built={l.state === 'built' || undefined}>{l.state === 'built' && <Check size={18} />}{l.name}, {l.state}</li>)}</ul>}
+                {own.length ? <Link className="btn btn-line" to={`/project/${m.id}`}>Open it</Link> : <Link className="btn btn-quiet" to={`/build/${m.id}`}>See the job</Link>}
+              </li>
+            )
+          })}
+        </ol>
+        <aside className="proj-side"><Scores line={line} progress={progress} note="Your best try counts, whichever language it was in." /></aside>
+      </div>
+    </div>
+  )
+}
+
+/** Nothing here yet: what this project will be, and where to begin. */
+function Empty({ line, m, own, language, next }) {
+  if (own) {
+    return (
+      <div className="proj-empty">
+        <h2>Nothing built in {language} yet</h2>
+        <p>Its web page is finished already. You write the classes behind it, and try them out on the page while you work.</p>
+        <Link className="btn btn-main btn-big" to={`/build/${m.id}`}>Start the build</Link>
+      </div>
+    )
+  }
+  return (
+    <div className="proj-empty">
+      <h2>Nothing built yet</h2>
+      <p>You’ll write this project yourself, one build at a time. Learn a few small things, then use them in the next build.</p>
+      <ol>{line.modules.map(x => <li key={x.id}><b>{x.build.name}</b> {x.build.about}</li>)}</ol>
+      {next && <Link className="btn btn-main btn-big" to={next.to}>Start with {next.name}</Link>}
+    </div>
+  )
+}
+
+/** One project: its files, its scores, and how to take it home. `own` is the module, if the project belongs to one. */
+function Workbench({ line, own, course }) {
+  const progress = useProgress()
+  const chosen = useLanguage()
+  const [query, setQuery] = useSearchParams()
+  const [answer] = useState(query.get('github'))
+  const m = own ?? line.modules[Math.max(projectOf(line.id, progress).at, 1) - 1]
+  const build = inLanguage(course.get(m.build.id), chosen)
+  const key = projectKey(build)
+  const project = projectOf(key, progress)
+  const { name, about } = m.project
+  const started = project.at > 0 && Object.keys(project.files).length > 0
+  const done = isBuilt(build, progress)
+  const next = nextStep(line, progress)
+  const built = line.modules.filter(x => progress.builds[x.build.id]).length
+  const language = languageById(build.language)?.name
+
+  useEffect(() => { document.title = `${name} | CodeSage` }, [name])
+  useEffect(() => { if (answer) setQuery({}, { replace: true }) }, [answer, setQuery])
+
+  const now = language ? (done ? `This is your finished project, in ${language}.` : `You’re still building this one, in ${language}.`)
+    : done ? `This is your project after build ${m.number}, ${m.build.name}.` : `You’re in the middle of build ${m.number}, ${m.build.name}.`
+  return (
+    <div className="project" data-line={line.id}>
+      <header className="proj-head">
+        <Link to={`/map/${line.id}`} aria-label={`${line.name} line map`}><Bullet line={line.id} size="l" /></Link>
+        <div>
+          <h1>{name}</h1>
+          <p>{about}</p>
+        </div>
+        {own
+          ? <div className="proj-stage"><LanguageSwitch language={build.language} light /><Link to={`/project/${line.id}`}>All my projects</Link></div>
+          : <div className="proj-stage"><Meter value={built / line.modules.length} label={`${built} of ${line.modules.length} builds done`} /><span>{built} of {line.modules.length} builds done</span></div>}
       </header>
 
       <div className="proj-body">
         {started ? (
           <div className="proj-main">
             <div className="proj-now">
-              <p>{done ? `This is your project after build ${m.number}, ${m.build.name}.` : `You’re in the middle of build ${m.number}, ${m.build.name}.`}</p>
-              {done && next ? <Link className="btn btn-main" to={next.to}>Carry on: {next.name}</Link> : <Link className="btn btn-main" to={`/build/${m.id}`}>{done ? 'Open the last build' : 'Carry on building'}</Link>}
+              <p>{now}</p>
+              {!own && done && next ? <Link className="btn btn-main" to={next.to}>Carry on: {next.name}</Link> : <Link className="btn btn-main" to={`/build/${m.id}`}>{!done ? 'Carry on building' : own ? 'Open the build' : 'Open the last build'}</Link>}
             </div>
-            <Files files={project.files} kind={line.id === 'spring' ? 'spring' : course.get(m.build.id).kind} />
+            {own && <Picture build={build} files={project.files} />}
+            <Files key={key} files={project.files} kind={build.kind} />
           </div>
-        ) : (
-          <div className="proj-empty">
-            <h2>Nothing built yet</h2>
-            <p>You’ll write this project yourself, one build at a time. Learn a few small things, then use them in the next build.</p>
-            <ol>{line.modules.map(x => <li key={x.id}><b>{x.build.name}</b> {x.build.about}</li>)}</ol>
-            {next && <Link className="btn btn-main btn-big" to={next.to}>Start with {next.name}</Link>}
-          </div>
-        )}
+        ) : <Empty line={line} m={m} own={own} language={language} next={next} />}
         <aside className="proj-side">
-          {started && <Publish line={line} build={build} project={project} done={done} answer={answer} />}
-          <Scores line={line} progress={progress} />
-          {started && <StartOver line={line} />}
+          {started && <Publish key={key} line={line} page={own?.id ?? line.id} build={build} project={project} done={done} answer={answer} />}
+          <Scores line={line} modules={own && [own]} progress={progress} note={own ? 'Your best try counts, whichever language it was in.' : `${courseScore(line, progress)} of 100 for the whole course. Your best try counts.`} />
+          {started && <StartOver key={key} project={key} language={language} />}
         </aside>
       </div>
     </div>

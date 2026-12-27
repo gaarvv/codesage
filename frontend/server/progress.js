@@ -48,7 +48,7 @@ export function cleanProgress(p) {
     best: pick(p.best, GAMES, count),
     daily: day(p.daily),
     tests: Object.fromEntries(entries(p.tests).filter(([id, t]) => name(id) && isObject(t)).slice(0, 100).map(([id, t]) => [id, { best: score(t.best), tries: count(t.tries), seen: names(t.seen), on: day(t.on) }])),
-    builds: Object.fromEntries(entries(p.builds).filter(([id, b]) => name(id) && isObject(b)).slice(0, 100).map(([id, b]) => [id, { best: score(b.best), on: day(b.on) }])),
+    builds: Object.fromEntries(entries(p.builds).filter(([id, b]) => name(id) && isObject(b)).slice(0, 100).map(([id, b]) => [id, { best: score(b.best), on: day(b.on), ...(b.in !== undefined && { in: LANGUAGES.filter(l => list(b.in).includes(l)) }) }])),
     projects: Object.fromEntries(entries(p.projects).filter(([key, v]) => PROJECT.test(key) && isObject(v)).map(([key, v]) => [key, project(v)])),
     // Copies from before there were two languages don't have this. Leaving it out keeps what is saved.
     ...(p.language !== undefined && { language: LANGUAGES.includes(p.language) ? p.language : null }),

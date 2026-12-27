@@ -60,10 +60,14 @@ export const courseScore = (line, s) => Math.round(line.modules.reduce((n, m) =>
 const passed = (m, s) => testPassed(m, s) && buildPassed(m, s)
 /** A line can't be finished while parts of it are still to come. */
 export const courseFinished = (line, s) => !line.soon && line.modules.every(m => passed(m, s))
-/** `size` is how many modules a part has. Parts stand one after another. */
-export function partFinished(line, part, s) {
+/** The modules of a part that exist already. `size` is how many it will have, and parts stand one after another. */
+export function partModules(line, part) {
   const from = line.parts.slice(0, line.parts.indexOf(part)).reduce((n, p) => n + p.size, 0)
-  return line.modules.length >= from + part.size && line.modules.slice(from, from + part.size).every(m => passed(m, s))
+  return line.modules.slice(from, from + part.size)
+}
+export function partFinished(line, part, s) {
+  const modules = partModules(line, part)
+  return modules.length === part.size && modules.every(m => passed(m, s))
 }
 
 /** The next thing to do on a line: lessons, then the build, then the test. */

@@ -48,6 +48,28 @@ export const Sheep = p => (
 )
 export const Mushroom = p => <g transform={at(p)}><rect x="-3" y="-9" width="6" height="9" fill="#fff8e0" /><path d="M-11-8A11 10 0 0 1 11-8Z" fill="#d8552f" /><circle cx="-3" cy="-12" r="2" fill="#fff8e0" /><circle cx="4" cy="-11" r="1.500" fill="#fff8e0" /></g>
 export const Lamp = ({ glow = '#ffd27a', post = '#0b0820', ...p }) => <g transform={at(p)}><path d="M0 0V-40" stroke={post} strokeWidth="4" /><circle cy="-46" r="15" fill={glow} opacity="0.25" /><circle cy="-46" r="7" fill={glow} /></g>
+/** From up here, somebody decides which train goes where. */
+export const SignalBox = ({ wall = '#fffaf0', brick = '#8a70cb', roof = '#2c2160', glow = '#ffd45e', ...p }) => (
+  <g transform={at(p)}>
+    <path d="M40-54 68 0M52-54 80 0M46-42H58M52-30H64M58-18H70M64-6H76" stroke={roof} strokeWidth="3.500" fill="none" strokeLinecap="round" />
+    <rect x="-34" y="-56" width="68" height="56" fill={brick} /><path d="M-34-42H34M-34-28H34M-34-14H34" stroke={roof} strokeWidth="1.500" opacity="0.35" /><path d="M-24 0V-26A8 8 0 0 1-8-26V0Z" fill={roof} /><rect x="4" y="-34" width="20" height="16" rx="2" fill={glow} />
+    <rect x="-46" y="-102" width="104" height="48" fill={wall} /><rect x="-46" y="-60" width="104" height="8" fill={roof} />{[-41, -21, -1, 19, 39].map(x => <rect key={x} x={x} y="-94" width="15" height="28" fill={glow} />)}
+    <rect x="22" y="-140" width="11" height="26" fill={brick} /><path d="M-58-101H70L50-126H-38Z" fill={roof} />
+  </g>
+)
+export const Semaphore = ({ post = '#2c2160', arm = '#e8553d', go = false, ...p }) => (
+  <g transform={at(p)}>
+    <rect x="-3.500" y="-118" width="7" height="118" fill={post} /><circle cy="-122" r="6" fill={post} /><rect x="-10" y="-5" width="20" height="5" fill={post} />
+    <g transform={`translate(0 -102) rotate(${go ? 42 : 0})`}><rect x="-8" y="-7" width="56" height="14" rx="2" fill={arm} /><rect x="32" y="-7" width="7" height="14" fill="#fffaf0" /></g>
+    <rect x="-11" y="-84" width="22" height="26" rx="6" fill={post} /><circle cy="-71" r="6.500" fill={go ? '#3ddc84' : '#ff5a47'} />
+  </g>
+)
+export const WaterTower = ({ tank = '#8a70cb', frame = '#2c2160', ...p }) => (
+  <g transform={at(p)}>
+    <path d="M-24 0-17-62M24 0 17-62M-22-14 18-54M22-14-18-54" stroke={frame} strokeWidth="5" strokeLinecap="round" fill="none" />
+    <rect x="-33" y="-108" width="66" height="46" rx="5" fill={tank} /><path d="M-33-94H33M-33-77H33" stroke={frame} strokeWidth="3" opacity="0.5" /><path d="M-38-107 0-128 38-107Z" fill={frame} /><path d="M33-70H52V-48" stroke={frame} strokeWidth="6" fill="none" strokeLinejoin="round" />
+  </g>
+)
 
 /** A station building: the end of every line. */
 export const Station = ({ wall = '#fff8e6', roof, trim, glow = '#ffd45e', ...p }) => (

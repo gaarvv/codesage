@@ -6,6 +6,7 @@ import { CodeBlock, Editor } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
 import { Details } from '../components/Output.jsx'
+import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import Owl from '../components/Owl.jsx'
 import { go, Strip } from '../components/Lesson.jsx'
 import Rails from '../components/Rails.jsx'
@@ -13,6 +14,7 @@ import { AskSage, SageReview } from '../components/Sage.jsx'
 import Tabs from '../components/Tabs.jsx'
 import Tiles from '../components/Tiles.jsx'
 import Visual from '../components/Visual.jsx'
+import { inLanguage } from '../content/language.js'
 import { after, DAILY_POOL, levelById, lineOf } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
 import { TABLES } from '../content/railway.js'
@@ -21,7 +23,7 @@ import { indent } from '../engine/sources.js'
 import { useGrader, waiting } from '../engine/useGrader.js'
 import { dailyLevel, shuffle, starsFor } from '../game/rules.js'
 import { play } from '../game/sound.js'
-import { clearDraft, finishLevel, getProgress, saveDraft } from '../game/store.js'
+import { clearDraft, finishLevel, getProgress, saveDraft, useLanguage, workKey } from '../game/store.js'
 import NotFound from './NotFound.jsx'
 
 export default function Play() {
@@ -33,10 +35,10 @@ export default function Play() {
 
 /** The lesson itself arrives with its course, the first time one of its stops is opened. */
 function Fetch({ level }) {
-  const lesson = use(loadCourse(level.line)).get(level.id)
+  const language = useLanguage()
+  const lesson = inLanguage(use(loadCourse(level.line)).get(level.id), language)
   return lesson ? <Level level={lesson} /> : <NotFound />
 }
-
 
 function Learn({ level, onDone }) {
   return (
@@ -103,14 +105,16 @@ function Level({ level }) {
   const isDaily = params.has('daily') && dailyLevel(DAILY_POOL).id === level.id
   const building = level.mode === 'build'
   const [tab, setTab] = useState('learn')
-  const [code, setCode] = useState(() => getProgress().drafts[level.id] ?? level.starter ?? '')
+  // In system design, the language can change at any time. Each one keeps its own code and result.
+  const key = workKey(level)
+  const [work, setWork] = useState({})
+  const { code = getProgress().drafts[key] ?? level.starter ?? '', result = null, reward = null } = work[key] ?? {}
+  const update = useCallback(change => setWork(all => ({ ...all, [key]: { ...all[key], ...change } })), [key])
   const [picked, setPicked] = useState([])
   const [order] = useState(() => shuffle(level.tiles?.map((_, i) => i) ?? []))
   const [help, setHelp] = useState({ hints: 0, asked: false, revealed: false })
-  const [result, setResult] = useState(null)
-  const [reward, setReward] = useState(null)
   const [party, setParty] = useState(false)
-  const { status, busy, check, alive } = useGrader(level.kind)
+  const { status, busy, check, here } = useGrader(level.kind)
   const bench = useRef(null)
   const next = after(level)
 
@@ -125,20 +129,18 @@ function Level({ level }) {
 
   useEffect(() => { document.title = `${level.name} | CodeSage` }, [level])
 
-  const edit = useCallback(value => { setCode(value); saveDraft(level.id, value) }, [level.id])
+  const edit = useCallback(value => { update({ code: value }); saveDraft(key, value) }, [key, update])
 
   const run = async () => {
     if (busy || !source.trim()) return
     const outcome = await check(level.id, source)
     if (!outcome) return
-    setResult(outcome)
+    update({ result: outcome, reward: outcome.ok ? finishLevel(level.id, { ...effort, isDaily }) : null })
     if (outcome.ok) {
-      setReward(finishLevel(level.id, { ...effort, isDaily }))
       play('depart')
       // Let the train pull away before covering the scene.
-      setTimeout(() => { if (alive.current) setParty(true) }, 900)
+      setTimeout(() => { if (here()) setParty(true) }, 900)
     } else {
-      setReward(null)
       play('wrong')
       requestAnimationFrame(() => bench.current?.querySelector('.sage-line')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
     }
@@ -156,16 +158,15 @@ function Level({ level }) {
 
   const startAgain = () => {
     if (building) setPicked([])
-    else { setCode(level.starter); clearDraft(level.id) }
-    setResult(null)
-    setReward(null)
+    else clearDraft(key)
+    update({ code: level.starter ?? '', result: null, reward: null })
   }
 
   const problem = result && !result.ok ? result.failure ?? result.error?.message ?? [result.message, ...(result.tests ?? []).filter(t => !t.ok).map(t => t.message)].join(' ') : ''
   const says = busy ? { mood: 'thinking', text: waiting(status, level.kind) } : verdict(result, building)
 
   return (
-    <div className="play" data-line={level.line}>
+    <div className={`play${level.language ? ' has-langs' : ''}`} data-line={level.line}>
       <div className="play-head">
         <Link to={`/map/${level.line}`} className="play-line" aria-label={`${lineOf(level.line).name} line map`}><Bullet line={level.line} /></Link>
         <Strip item={level} arrived={Boolean(reward)} />
@@ -188,12 +189,13 @@ function Level({ level }) {
         <section className="goal" tabIndex={-1}>
           <h2>Your job</h2>
           <Stars count={starsFor(effort)} size={22} />
+          {level.language && <LanguageSwitch language={level.language} />}
           <p><Rich>{level.task}</Rich></p>
         </section>
         <section className="bench-code" aria-label="Your code">
           {building
             ? <Tiles tiles={level.tiles} order={order} picked={picked} onChange={setPicked} stacked={level.joiner === '\n'} guide={nextTile(level, picked)} />
-            : <Editor kind={level.kind} schema={schema} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." />}
+            : <Editor key={key} kind={level.kind} schema={schema} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." />}
           <div className="bench-bar">
             <button className="btn btn-main btn-big" onClick={run} disabled={busy || !source.trim()}>{busy ? 'Running…' : 'Run'}</button>
             <button className="btn btn-quiet" onClick={startAgain}>Start again</button>
@@ -204,7 +206,7 @@ function Level({ level }) {
         <section className="bench-out" aria-label="Result">
           <Rails line={level.line} state={busy ? 'check' : !result ? 'wait' : result.ok ? 'go' : 'stop'} />
           <div className="sage-line" role="status"><Owl size={58} mood={says.mood} /><p className="bubble">{says.text}</p></div>
-          {result && !busy && <div className="details"><Details level={level} result={result} />{reward && <SageReview language={level.kind} code={source} />}</div>}
+          {result && !busy && <div className="details"><Details level={level} result={result} />{reward && <SageReview language={level.language ?? level.kind} code={source} />}</div>}
         </section>
       </div>
       {party && (

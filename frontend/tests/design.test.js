@@ -83,6 +83,24 @@ describe('code in two languages', () => {
     expect(game.projectOf('design-m1-js').files).toEqual({})
     expect(game.projectOf('design-m1-java').files).not.toEqual({})
   })
+  it('remembers which languages a build works in, and pays for it once', () => {
+    const [a, b] = [java('design-m1-build'), js('design-m1-build')]
+    expect(game.isBuilt(a)).toBe(false)
+    game.finishBuild(a, 80)
+    expect([game.isBuilt(a), game.isBuilt(b)]).toEqual([true, false])
+    const { coins } = game.getProgress()
+    game.finishBuild(b, 70)
+    expect([game.isBuilt(a), game.isBuilt(b)]).toEqual([true, true])
+    expect(game.getProgress().builds['design-m1-build']).toMatchObject({ best: 80, in: ['java', 'js'] })
+    expect(game.getProgress()).toMatchObject({ xp: 80, coins })
+    // The builds of the other courses have one language, and don't mention it.
+    const old = lineOf('node').modules[0].build
+    game.finishBuild({ ...old, line: 'node' }, 90)
+    expect(game.isBuilt(old)).toBe(true)
+    expect(game.getProgress().builds[old.id]).not.toHaveProperty('in')
+    expect(cleanProgress(game.portable())).toEqual(game.portable())
+    expect(cleanProgress({ builds: { x: { best: 5, on, in: ['js', 'python', '<b>'] } } }).builds.x.in).toEqual(['js'])
+  })
   it('starts in the language of the course somebody did more of, until they choose', () => {
     expect(game.languageOf()).toBe('java')
     game.finishLevel(lineOf('node').levels[0].id, { hints: 0, revealed: false })
@@ -137,6 +155,9 @@ describe('progress from before this course', () => {
     for (const joined of [merge(base, phone, laptop), merge(base, laptop, phone)]) {
       expect(joined).toMatchObject({ language: 'js', drafts: { 'sql-1': 'SELECT 1', 'design-words-js': 'a' }, projects: { node: { files: { 'app.js': 'x' } }, 'design-m1-java': { files: { 'Ticket.java': 'b' } } } })
     }
+    // The same build in Java on one device, and in JavaScript on the other.
+    const built = (best, ...languages) => ({ ...structuredClone(base), builds: { 'design-m1-build': { best, on, in: languages } } })
+    for (const joined of [merge(base, built(100, 'js'), built(60, 'java')), merge(base, built(60, 'java'), built(100, 'js'))]) expect(joined.builds['design-m1-build']).toEqual({ best: 100, on, in: ['java', 'js'] })
     // A copy without the field, as an older page still has it, doesn't undo the choice.
     const { language, ...older } = structuredClone(base)
     expect(merge(base, older, phone).language).toBe('js')

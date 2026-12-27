@@ -20,4 +20,8 @@ export const REGIONS = {
     name: 'Blossom Valley', pitch: 'Java servers, the professional way',
     sky: '#fcdfe0', low: '#fff1ea', sun: '#ff948c', far: '#dfa9c3', mid: '#a6c99a', near: '#5b9f74', ground: '#28604a', wall: '#d9c7ba', wallDark: '#b59f91', accent: '#e0508a', cream: '#fff6f3',
   },
+  design: {
+    name: 'Grand Junction', pitch: 'Decide what goes where, and why',
+    sky: '#cfc2f0', low: '#fde7cf', sun: '#fff3d1', far: '#b3a0e0', mid: '#8a70cb', near: '#5b439f', ground: '#2c2160', wall: '#d8cdf0', wallDark: '#ab9ad8', accent: '#e8553d', cream: '#fffaf0',
+  },
 }

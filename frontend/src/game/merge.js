@@ -31,6 +31,7 @@ function joinDay(a, b) {
 }
 
 const joinTests = (a, b) => ({ best: max(a.best, b.best), tries: max(a.tries, b.tries), seen: [...new Set([...a.seen, ...b.seen])], on: later(a.on, b.on) })
+const joinBuilds = (a, b) => ({ ...(a.best >= b.best ? a : b), ...((a.in || b.in) && { in: [...new Set([...(a.in ?? []), ...(b.in ?? [])])].sort() }) })
 const NONE = { files: {}, repo: null, sent: [], at: 0, shown: [] }
 /** File by file, so working on two builds on two devices loses neither. */
 function joinProjects(base, mine, theirs) {
@@ -59,7 +60,7 @@ export function merge(base, mine, theirs) {
     ...mine,
     done: settleEach(base.done, mine.done, theirs.done, (a, b) => (a.stars >= b.stars ? a : b)),
     tests: settleEach(base.tests, mine.tests, theirs.tests, joinTests),
-    builds: settleEach(base.builds, mine.builds, theirs.builds, (a, b) => (a.best >= b.best ? a : b)),
+    builds: settleEach(base.builds, mine.builds, theirs.builds, joinBuilds),
     projects: joinProjects(base.projects, mine.projects, theirs.projects),
     language: settle(base.language, mine.language, theirs.language, (a, b) => a ?? b) ?? null,
     days: settleList(base.days, mine.days, theirs.days).sort(),

@@ -19,6 +19,11 @@
   --line-mongo: #0f8551;
   --line-node: #d13a21;
   --line-spring: #c2307a;
+  --line-design: #6b46b8;
+
+  --drawing: #f7f5fc;
+  --ours: #fff3cf;
+  --ours-edge: #a87b00;
 
   --code-keyword: #0f5c8c;
   --code-string: #96400b;
@@ -55,6 +60,10 @@
   --line-mongo: #1fae6e;
   --line-node: #f0604a;
   --line-spring: #e8649f;
+  --line-design: #a488ee;
+  --drawing: #17142a;
+  --ours: #3d3413;
+  --ours-edge: #f5b301;
   --code-keyword: #7fc4ef;
   --code-string: #f3b27c;
   --code-number: #cda3ee;
@@ -74,12 +83,14 @@
 [data-line='mongo'] { --line: var(--line-mongo); --on-line: #fff; --wash: #f0f3dc; }
 [data-line='node'] { --line: var(--line-node); --on-line: #fff; --wash: #ece9f7; }
 [data-line='spring'] { --line: var(--line-spring); --on-line: #fff; --wash: #fcedf1; }
+[data-line='design'] { --line: var(--line-design); --on-line: #fff; --wash: #efeaf8; }
 :root[data-theme='dark'] {
   [data-line='sql'] { --wash: #0f2326; }
   [data-line='postgres'] { --wash: #121d35; --on-line: #0b1512; }
   [data-line='mongo'] { --wash: #12241a; --on-line: #0b1512; }
   [data-line='node'] { --wash: #181330; --on-line: #0b1512; }
   [data-line='spring'] { --wash: #261722; --on-line: #0b1512; }
+  [data-line='design'] { --wash: #1c1730; --on-line: #0b1512; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }

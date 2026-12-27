@@ -24,7 +24,7 @@ header { display: flex; flex-wrap: wrap; align-items: center; justify-content: s
 .car b { justify-self: center; padding: 0 .25rem; border-radius: .2rem; background: #ffd84d; color: #14181d; font: 700 .68rem/1.35 ui-monospace, monospace; white-space: nowrap; }
 .car.new { animation: arrive .7s ease-out; }
 @keyframes arrive { from { transform: translate(-9rem, var(--from)) rotate(60deg); opacity: 0; } 60% { transform: translate(0, var(--from)); opacity: 1; } }
-.display { margin: 0 0 1rem; padding: .75rem 1rem; border-radius: .5rem; background: #11181f; color: #ffd84d; font: 600 1rem/1.4 ui-monospace, monospace; }
+.display { margin: 1rem 0; padding: .75rem 1rem; border-radius: .5rem; background: #11181f; color: #ffd84d; font: 600 1rem/1.4 ui-monospace, monospace; }
 .display.no { color: #ff9d94; }
 form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
 #plate { width: 8rem; text-transform: uppercase; }
@@ -35,7 +35,6 @@ form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
     <h1>Station car park</h1>
     <p class="sign" id="sign">…</p>
   </header>
-  <section class="park" id="park" aria-label="Parking places"></section>
   <p class="display" id="display" role="status" tabindex="-1">Welcome. Take a ticket, please.</p>
   <form id="barrier">
     <label for="plate">Number plate</label>
@@ -44,6 +43,7 @@ form { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; }
     <button type="button" class="quiet" id="later">One hour later</button>
     <span id="clock"></span>
   </form>
+  <section class="park" id="park" aria-label="Parking places"></section>
 </main>`,
   script: String.raw`
 const COLOURS = ['#d1495b', '#2e7da8', '#e09f3e', '#3f8f6b', '#7a5aa6', '#8a939e']

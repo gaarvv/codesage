@@ -9,6 +9,7 @@ export const Sun = p => <Icon {...p}><circle cx="12" cy="12" r="4" /><path d="M1
 export const Moon = p => <Icon {...p}><path d="M20 14.500A8 8 0 0 1 9.500 4a8 8 0 1 0 10.500 10.500Z" /></Icon>
 export const Check = p => <Icon {...p}><path d="m5 12.500 4.500 4.500L19 7.500" /></Icon>
 export const Cross = p => <Icon {...p}><path d="m6.500 6.500 11 11m0-11-11 11" /></Icon>
+export const Pause = p => <Icon {...p}><path d="M9 7v10M15 7v10" /></Icon>
 export const Star = ({ filled, size = 20 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="m12 3.500 2.600 5.500 6 .8-4.400 4.200 1.100 6L12 17.100 6.700 20l1.100-6L3.400 9.800l6-.8L12 3.500Z" /></svg>
 )

@@ -5,7 +5,7 @@ import { summary, useProgress } from '../game/store.js'
 import { Stars } from './Bits.jsx'
 import { Spanner } from './Icons.jsx'
 import { isDone } from './Lesson.jsx'
-import { Blossom, Block, Boat, Cloud, House, Lamp, Lookout, Mushroom, Oak, Peak, Pine, Sheep, Station } from './Props.jsx'
+import { Blossom, Block, Boat, Cloud, House, Lamp, Lookout, Mushroom, Oak, Peak, Pine, Semaphore, Sheep, SignalBox, Station, WaterTower } from './Props.jsx'
 import TrainArt from './TrainArt.jsx'
 
 const ROW = 138
@@ -20,6 +20,7 @@ const PROPS = {
   mongo: [<Pine s={1.4} fill="#2d7a4d" dark="#143f2d" />, <Oak s={1.3} fill="#e0a13a" light="#ffe08a" />, <Mushroom s={2.2} />, <Lookout s={0.9} />, <Oak s={1.2} fill="#d9772f" light="#ffc27a" />],
   node: [<Block w={64} h={112} fill="#33225f" glow="#ffd27a" />, <Lamp s={1.5} />, <Block w={52} h={92} fill="#553486" glow="#ffd27a" step />, <Block w={78} h={78} fill="#1c143f" glow="#ffe3a6" />, <Lamp s={1.4} />],
   spring: [<Blossom s={1.15} />, <House s={1.3} roof="#5c3b3b" />, <Blossom s={0.9} fill="#f6a7c4" deep="#e77aa6" />, <Cloud s={0.9} opacity={0.9} />, <Blossom s={1.05} />],
+  design: [<Semaphore s={1} go />, <WaterTower s={0.95} />, <Semaphore s={0.85} />, <SignalBox s={0.85} />, <Semaphore s={1} />],
 }
 
 /** A smooth track through every stop. x is a percentage, y is in pixels. */
@@ -70,7 +71,8 @@ export default function Journey({ line, module, next }) {
           const side = x < 50 ? 'right' : 'left'
           return (
             <li key={step.id} className={`stop is-${last ? 'boss' : side} is-${step.type}${isDone(step, progress) ? ' is-done' : ''}${isNext ? ' is-next' : ''}`} style={{ '--x': `${x}%`, top: y }}>
-              {!last && <svg className="stop-prop" viewBox="-90 -130 180 134" aria-hidden="true">{PROPS[line.id][(i + module.number) % 5]}</svg>}
+              {/* Beside a build there's no room: the station stands right below it. */}
+              {step.type === 'stop' && <svg className="stop-prop" viewBox="-90 -130 180 134" aria-hidden="true">{PROPS[line.id][(i + module.number) % 5]}</svg>}
               {last && <svg className="stop-station" viewBox="-110 -160 220 164" aria-hidden="true"><Station s={1.5} wall={c.cream} roof={c.accent} trim={line.id === 'node' ? '#33225f' : c.ground} /></svg>}
               {isNext && <TrainArt train={{ ...train, cars: Math.min(train.cars, 2) }} className="stop-train" />}
               <Link to={step.to}>

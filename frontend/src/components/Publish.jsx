@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { canUpload, connectLink, disconnect, readRepo, upload, whoAmI } from '../export/github.js'
-import { takeHome } from '../export/index.js'
+import { languageById, LANGUAGES } from '../content/language.js'
+import { projectFor, takeHome } from '../export/index.js'
 import { zip } from '../export/zip.js'
 import { play } from '../game/sound.js'
-import { published } from '../game/store.js'
+import { projectKey, projectOf, published } from '../game/store.js'
 
 const ANSWERS = { no: 'GitHub said no, or you closed the page there. You can try again.', yes: 'Connected. Now pick a name for your repository.' }
 const link = repo => `https://github.com/${repo}`
@@ -14,16 +15,22 @@ function save(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
 }
 
+/** What to call the repository. Whoever has the other language on GitHub already needs a second name. */
+function nameFor(build) {
+  const { repo } = projectFor(build)
+  const other = build.language && LANGUAGES.find(l => l.id !== build.language).id
+  return other && projectOf(projectKey(build, other)).repo ? `${repo}-${build.language}` : repo
+}
+
 /** For when CodeSage can't upload by itself: how to do it by hand, and where to note the address. */
-function ByHand({ line, project }) {
+function ByHand({ build, project, repo }) {
   const [text, setText] = useState('')
   const [wrong, setWrong] = useState(false)
-  const { repo } = line.project
   const note = e => {
     e.preventDefault()
     const found = readRepo(text)
     setWrong(!found)
-    if (found) { published(line.id, found, []); play('depart'); setText('') }
+    if (found) { published(projectKey(build), found, []); play('depart'); setText('') }
   }
   return (
     <details className="by-hand">
@@ -32,7 +39,7 @@ function ByHand({ line, project }) {
         <li>Download the ZIP file, and unpack it.</li>
         <li>Make a repository at <a href={`https://github.com/new?name=${repo}`} target="_blank" rel="noreferrer">github.com/new</a>. Leave everything else as it is.</li>
         <li>Open a terminal in the folder and type these lines, with your own name in the address:
-          <pre tabIndex={0}><code>{`git init -b main\ngit add .\ngit commit -m "${line.project.name}"\ngit remote add origin https://github.com/YOU/${repo}.git\ngit push -u origin main`}</code></pre>
+          <pre tabIndex={0}><code>{`git init -b main\ngit add .\ngit commit -m "${projectFor(build).name}"\ngit remote add origin https://github.com/YOU/${repo}.git\ngit push -u origin main`}</code></pre>
         </li>
       </ol>
       <p>No Git on your computer? Choose “uploading an existing file” on the page of your new repository, and drag everything from the folder into it.</p>
@@ -45,9 +52,10 @@ function ByHand({ line, project }) {
   )
 }
 
-function Uploader({ line, build, project, answer, pack }) {
+function Uploader({ page, build, project, repo: firstName, answer, pack }) {
+  const key = projectKey(build)
   const [login, setLogin] = useState(undefined)
-  const [name, setName] = useState(line.project.repo)
+  const [name, setName] = useState(firstName)
   const [isPrivate, setPrivate] = useState(true)
   const [busy, setBusy] = useState(false)
   const [news, setNews] = useState(ANSWERS[answer] ? { text: ANSWERS[answer] } : null)
@@ -63,14 +71,14 @@ function Uploader({ line, build, project, answer, pack }) {
     setNews(null)
     const files = pack()
     try {
-      const { repo: at, same } = await upload({ name: name.trim(), repo, isPrivate, about: line.project.about, message: `Module ${build.number}: ${build.name}`, files, gone: repo ? project.sent : [] })
-      published(line.id, at, Object.keys(files))
+      const { repo: at, same } = await upload({ name: name.trim(), repo, isPrivate, about: projectFor(build).about, message: build.language ? `${build.name}, in ${languageById(build.language).name}` : `Module ${build.number}: ${build.name}`, files, gone: repo ? project.sent : [] })
+      published(key, at, Object.keys(files))
       setFresh(false)
       setNews({ text: same ? 'Your repository already had all of this.' : 'Everything is uploaded.', good: true })
       play('depart')
     } catch (error) {
       if (error.status === 401) setLogin(null)
-      if (error.repo) { published(line.id, error.repo, Object.keys(files)); setFresh(false) }
+      if (error.repo) { published(key, error.repo, Object.keys(files)); setFresh(false) }
       if (error.lost) setFresh(true)
       setNews({ text: error.message })
     }
@@ -84,7 +92,7 @@ function Uploader({ line, build, project, answer, pack }) {
   return (
     <>
       {login === null
-        ? <a className="btn btn-line" href={connectLink(line.id)}>Connect GitHub</a>
+        ? <a className="btn btn-line" href={connectLink(page)}>Connect GitHub</a>
         : (
           <form className="publish-form" onSubmit={send}>
             {!repo && (
@@ -107,10 +115,11 @@ function Uploader({ line, build, project, answer, pack }) {
   )
 }
 
-/** Take the project home, as a ZIP file or into a repository. */
-export default function Publish({ line, build, project, done, answer }) {
+/** Take the project home, as a ZIP file or into a repository. `page` is the end of this page's address, to come back to from GitHub. */
+export default function Publish({ line, page, build, project, done, answer }) {
+  const repo = nameFor(build)
   const pack = () => takeHome({ line, build, files: project.files, site: location.origin })
-  const download = () => save(zip(pack(), line.project.repo), `${line.project.repo}.zip`)
+  const download = () => save(zip(pack(), repo), `${repo}.zip`)
   return (
     <section className="card publish">
       <div className="card-head">
@@ -119,10 +128,10 @@ export default function Publish({ line, build, project, done, answer }) {
           ? <p><a href={link(project.repo)} target="_blank" rel="noreferrer">{project.repo}</a></p>
           : <p className="quiet">You get your code, a README, tests and everything needed to run it on your own computer.</p>}
       </div>
-      {!done && <p className="note">Build {build.number} isn’t finished, so the project may not run yet.</p>}
-      {canUpload && <Uploader line={line} build={build} project={project} answer={answer} pack={pack} />}
+      {!done && <p className="note">{build.language ? 'The build' : `Build ${build.number}`} isn’t finished, so the project may not run yet.</p>}
+      {canUpload && <Uploader page={page} build={build} project={project} repo={repo} answer={answer} pack={pack} />}
       <button className={canUpload ? 'btn btn-quiet' : 'btn btn-line'} onClick={download}>Download as ZIP</button>
-      {!canUpload && <ByHand line={line} project={project} />}
+      {!canUpload && <ByHand build={build} project={project} repo={repo} />}
     </section>
   )
 }

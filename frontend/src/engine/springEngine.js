@@ -57,6 +57,30 @@ export async function run({ code }) {
   }
 }
 
+// ---- The window beside the editor: one app that keeps running, with everything it remembers ----
+let running = null // { app, sources }
+
+export async function open({ level, files }) {
+  running = null
+  const sources = sourcesOf(level, undefined, files)
+  try {
+    running = { app: startApp(sources.list), sources }
+    return { ok: true }
+  } catch (e) {
+    return { ok: false, error: explain(e, sources) }
+  }
+}
+
+/** One request to the open app. `gone` means there is none: the engine had to start again. */
+export async function ask({ method, url, headers, body }) {
+  if (!running) return { gone: true }
+  const { app, sources } = running
+  const { request, trace } = client(app, sources)
+  const { status, body: reply, headers: own } = request(method, url, { rawBody: body, headers })
+  const [type, text] = reply === undefined ? [] : typeof reply === 'string' ? ['text/plain;charset=UTF-8', reply] : ['application/json', JSON.stringify(reply)]
+  return { status, headers: { ...(type && { 'content-type': type }), ...own }, text: text ?? '', thrown: trace.at(-1).thrown, logs: app.logs.splice(0) }
+}
+
 /**
  * Runs the learner's own JUnit tests. `suite: 'passes'` means they must pass on this
  * code. `suite: 'fails'` plants a mistake in it, and one of them must notice.

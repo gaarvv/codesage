@@ -1,5 +1,5 @@
 import { Rich } from './Bits.jsx'
-import { Check, Cross } from './Icons.jsx'
+import { Check, Cross, Pause } from './Icons.jsx'
 
 // Postgres averages come back with 16 decimals. Four are plenty to read.
 const LONG_DECIMAL = /^-?\d+\.\d{5,}$/
@@ -42,18 +42,32 @@ export function Docs({ docs }) {
 
 const reply = v => (v === undefined || v === null || v === '' ? 'an empty reply' : typeof v === 'string' ? v : compact(v))
 
-/** The requests that were sent, and what came back. */
-export const Trace = ({ trace }) => (
-  <ol className="trace">
-    {trace.map((t, i) => (
-      <li key={i}>
-        <span><b>{t.method}</b> {t.url}{t.body !== undefined && <> with {typeof t.body === 'string' ? t.body : compact(t.body)}</>}</span>
-        <span data-tone={t.status >= 400 ? 'bad' : 'good'}><b>{t.status}</b> {reply(t.reply)}</span>
-        {t.thrown && <span className="trace-why">{t.thrown}</span>}
-      </li>
-    ))}
-  </ol>
+const Asked = ({ of: t }) => (
+  <>
+    <span><b>{t.method}</b> {t.url}{t.body !== undefined && <> with {typeof t.body === 'string' ? t.body : compact(t.body)}</>}</span>
+    {t.status !== undefined && <span data-tone={t.status >= 400 ? 'bad' : 'good'}><b>{t.status}</b> {reply(t.reply)}</span>}
+    {t.thrown && <span className="trace-why">{t.thrown}</span>}
+  </>
 )
+const Called = ({ of: t }) => (
+  <>
+    <span>{t.call}</span>
+    {t.threw !== undefined && <span data-tone="bad"><b>threw</b> {t.threw}</span>}
+    {t.gave !== undefined && <span data-tone="good"><b>gave</b> {t.gave}</span>}
+  </>
+)
+const TRACED = 8
+
+/** What a check did, step by step: requests and calls, and what came back. The last ones matter most. */
+export const Trace = ({ trace }) => {
+  const before = Math.max(0, trace.length - TRACED)
+  return (
+    <ol className="trace">
+      {before > 0 && <li className="trace-more">{before} {before === 1 ? 'step' : 'steps'} before these</li>}
+      {trace.slice(before).map((t, i) => <li key={before + i}>{t.call ? <Called of={t} /> : <Asked of={t} />}</li>)}
+    </ol>
+  )
+}
 
 /** Results next to each other: what the learner got, and what was asked for. */
 const Tables = ({ tables }) => <div className="compare">{tables.map(t => <div key={t.caption}><h4>{t.caption}</h4><DataTable table={t.table} caption={t.caption} /></div>)}</div>
@@ -61,10 +75,10 @@ const Tables = ({ tables }) => <div className="compare">{tables.map(t => <div ke
 export const Checks = ({ tests }) => (
   <ul className="checks">
     {tests.map(t => (
-      <li key={t.name} className={t.ok ? 'is-ok' : 'is-bad'}>
-        {t.ok ? <Check /> : <Cross />}
+      <li key={t.name} className={t.waiting ? 'is-waiting' : t.ok ? 'is-ok' : 'is-bad'}>
+        {t.waiting ? <Pause /> : t.ok ? <Check /> : <Cross />}
         <div><b>{t.name}</b>{t.message && <p>{t.group === 'tidy' ? <Rich>{t.message}</Rich> : t.message}</p>}{!t.ok && t.trace?.length > 0 && <Trace trace={t.trace} />}{t.tables && <details><summary>Compare the results</summary><Tables tables={t.tables} /></details>}</div>
-        <span className="sr-only">{t.ok ? 'passed' : 'failed'}</span>
+        <span className="sr-only">{t.waiting ? 'not checked yet' : t.ok ? 'passed' : 'failed'}</span>
       </li>
     ))}
   </ul>

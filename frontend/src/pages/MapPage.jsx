@@ -4,13 +4,14 @@ import { Bullet, Meter } from '../components/Bits.jsx'
 import { Chevron, Coin } from '../components/Icons.jsx'
 import Jobs from '../components/Jobs.jsx'
 import Journey from '../components/Journey.jsx'
+import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import { Crossing } from '../components/Rails.jsx'
 import TrainArt from '../components/TrainArt.jsx'
 import { DAILY_POOL, LINES, lineOf } from '../content/lines.js'
 import { REGIONS } from '../content/regions.js'
 import { COINS, dailyLevel, dayKey } from '../game/rules.js'
-import { courseScore, moduleState, nextStep, suggest } from '../game/scores.js'
-import { DAILY_BONUS, projectOf, summary, todaysJobs, useProgress } from '../game/store.js'
+import { courseScore, moduleState, nextStep, partModules, suggest } from '../game/scores.js'
+import { DAILY_BONUS, projectOf, summary, todaysJobs, useLanguage, useProgress } from '../game/store.js'
 import NotFound from './NotFound.jsx'
 
 /** One module. Open, it shows its track. Closed, it's a line in the timetable. */
@@ -49,12 +50,46 @@ function Modules({ line }) {
   const next = nextStep(line, progress)
   const current = line.modules.find(m => next && (m.build.id === next.id || m.test.id === next.id || m.levels.some(l => l.id === next.id)))
   const [open, setOpen] = useState(current?.id ?? null)
-  return (
+  const list = modules => (
     <ol className="modules">
-      {line.modules.map(m => <Module key={m.id} line={line} module={m} state={moduleState(line, m, progress)} next={next} isOpen={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
+      {modules.map(m => <Module key={m.id} line={line} module={m} state={moduleState(line, m, progress)} next={next} isOpen={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
     </ol>
   )
+  if (!line.parts) return list(line.modules)
+  return line.parts.map(part => <section key={part.id} className="part" aria-labelledby={part.id}><h2 id={part.id}>{part.name}</h2><p>{part.about}</p>{list(partModules(line, part))}</section>)
 }
+
+/** Track that's still being laid: modules that aren't written yet. */
+const Soon = ({ soon }) => (
+  <section className="soon" aria-labelledby="soon">
+    <h2 id="soon">Still to come</h2>
+    <p>This line is being built, one part at a time. These modules open here as soon as they’re ready.</p>
+    {soon.map(part => (
+      <div key={part.name}>
+        <h3>{part.name}</h3>
+        <ul>{part.modules.map(([name, about, project]) => <li key={name}><b>{name}</b><span>{about}</span><span className="soon-build">You’ll build: {project}</span></li>)}</ul>
+      </div>
+    ))}
+  </section>
+)
+
+/** What to know before a course that's taught in two languages. */
+function Languages() {
+  const language = useLanguage()
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Java or JavaScript?</h2><p className="quiet">Every stop, build and test comes in both. Switch whenever you like: each language keeps its own code, and your score counts once.</p></div>
+      <LanguageSwitch language={language} light />
+      <p className="quiet">New to both? Do the first two modules of <Link to="/map/spring">Spring Boot</Link> or <Link to="/map/node">Node.js</Link> before this.</p>
+    </section>
+  )
+}
+const Limits = () => (
+  <section className="card">
+    <div className="card-head"><h2>What it can’t teach</h2></div>
+    <p className="quiet">You’ll write code that survives new wishes, and you’ll be able to explain why. What no course can give you is a system that real people lean on every day. So put one of these projects online and let somebody use it.</p>
+  </section>
+)
 
 export default function MapPage() {
   const { line: chosen } = useParams()
@@ -94,18 +129,25 @@ export default function MapPage() {
       </header>
 
       <div className="map-body">
-        <Modules key={line.id} line={line} />
+        <div className="map-main">
+          <Modules key={line.id} line={line} />
+          {line.soon && <Soon soon={line.soon} />}
+        </div>
         <aside className="map-side">
+          {line.languages && <Languages />}
           <section className="card card-course">
             <div className="course-score" role="img" aria-label={`Your course score is ${score} of 100`} style={{ '--score': score }}><b>{score}</b></div>
-            <div><h2>Your course score</h2><p className="quiet">Half comes from your {line.modules.length} builds, half from your {line.modules.length} module tests.</p></div>
+            <div><h2>Your course score</h2><p className="quiet">{line.modules.length > 1 ? `Half comes from your ${line.modules.length} builds, half from your ${line.modules.length} module tests.` : 'Half comes from the build, half from the module test.'}</p></div>
           </section>
           <section className="card">
-            <div className="card-head"><h2>{line.project.name}</h2><p className="quiet">{line.project.about}</p></div>
+            {line.languages
+              ? <div className="card-head"><h2>My projects</h2><p className="quiet">Each module ends with a program of its own, for you to keep and to show.</p></div>
+              : <div className="card-head"><h2>{line.project.name}</h2><p className="quiet">{line.project.about}</p></div>}
             <Meter value={built / line.modules.length} label={`${built} of ${line.modules.length} builds done`} />
             <p className="quiet">{built} of {line.modules.length} builds done{project.repo ? ', and it’s on GitHub.' : '.'}</p>
-            <Link className="btn btn-line" to={`/project/${line.id}`}>Open my project</Link>
+            <Link className="btn btn-line" to={`/project/${line.id}`}>{line.languages ? 'Open my projects' : 'Open my project'}</Link>
           </section>
+          {line.languages && <Limits />}
           <section className="card">
             <div className="card-head"><h2>Today’s jobs</h2><p className="quiet">{jobs.every(j => j.claimed) ? 'All done. New jobs arrive tomorrow.' : <>Finish all three for <Coin size={16} /> {COINS.allJobs} extra.</>}</p></div>
             <Jobs />

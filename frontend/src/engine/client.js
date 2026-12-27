@@ -47,7 +47,7 @@ function send(kind, message, limit, reason) {
     const job = { resolve, reject, wait() { clearTimeout(job.timer); job.timer = setTimeout(() => stop(kind, reason), limit) } }
     job.wait()
     entry.waiting.set(id, job)
-    entry.worker.postMessage({ id, ...message })
+    entry.worker.postMessage({ ...message, id })
   })
 }
 
@@ -76,3 +76,13 @@ export async function run(kind, code) {
   await prepare(kind, undefined, code)
   return send(kind, { action: 'run', code }, RUN_LIMIT[kind], TOO_LONG)
 }
+
+// ---- The window beside the editor ----
+/** Starts the app of a build, which then keeps running. Resolves to { ok } or { ok: false, error }. */
+export async function openApp(kind, id, files) {
+  await prepare(kind, id)
+  return send(kind, { action: 'open', levelId: id, files }, RUN_LIMIT[kind], TOO_LONG)
+}
+
+/** Sends one request to the open app: { method, url, headers, body }. Resolves to { status, headers, text, thrown, logs }, or to { gone: true }. */
+export const askApp = (kind, { method, url, headers, body }) => send(kind, { action: 'ask', method, url, headers, body }, RUN_LIMIT[kind], TOO_LONG)

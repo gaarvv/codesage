@@ -1,6 +1,6 @@
 .map-page { background: var(--wash); flex: 1; }
-.regions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; padding: 14px max(var(--pad), calc((100vw - var(--page)) / 2)); background: var(--panel); }
-.regions a { display: flex; gap: 12px; align-items: center; padding: 10px 14px; border-radius: 16px; text-decoration: none; }
+.regions { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 14px max(var(--pad), calc((100vw - var(--page)) / 2)); background: var(--panel); }
+.regions a { display: flex; gap: 11px; align-items: center; padding: 10px 12px; border-radius: 16px; text-decoration: none; }
 .regions a > span:last-child { flex: 1; min-width: 0; display: grid; gap: 4px; line-height: 1.2; padding-top: 2px; }
 .regions b { white-space: nowrap; }
 .regions .meter { height: 8px; background: color-mix(in srgb, var(--line) 22%, var(--panel)); }
@@ -15,6 +15,20 @@
 .map-name p { margin-top: 6px; max-width: 25em; line-height: 1.4; color: #d5e2dc; }
 
 .map-body { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: clamp(24px, 4vw, 60px); padding: 30px max(var(--pad), calc((100vw - var(--page)) / 2)) 70px; }
+.map-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 44px; align-content: start; min-width: 0; }
+.part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.part > h2, .soon > h2 { font-size: clamp(1.6rem, 3.2vw, 2.1rem); font-weight: 900; letter-spacing: -0.03em; }
+.part > p, .soon > p { color: var(--muted); }
+.part > .modules { margin-top: 14px; }
+.soon { display: grid; gap: 6px; }
+.soon > div { display: grid; gap: 14px; margin-top: 20px; }
+.soon h3 { font-size: 1.2rem; font-weight: 850; }
+/* Sleepers without rails: this is where the line will go. */
+.soon ul { display: grid; gap: 20px; padding: 6px 0 6px 58px; background: repeating-linear-gradient(to bottom, color-mix(in srgb, var(--line) 34%, var(--wash)) 0 6px, transparent 6px 18px) 14px 0 / 26px 100% no-repeat; }
+.soon li { display: grid; line-height: 1.4; }
+.soon b { font-size: 1.12rem; font-weight: 800; }
+.soon span { color: var(--muted); }
+.soon .soon-build { color: var(--ink); font-weight: 650; }
 .map-side { display: grid; gap: 18px; align-content: start; }
 .card { display: grid; gap: 14px; align-content: start; background: var(--panel); border-radius: 22px; padding: 22px 22px 20px; box-shadow: 0 4px 0 color-mix(in srgb, var(--line) 26%, var(--rule)); }
 .card h2 { font-size: 1.3rem; font-weight: 900; }
@@ -65,21 +79,21 @@
   .map-body { grid-template-columns: minmax(0, 1fr); }
   .map-side { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
   .regions { gap: 4px; }
-  .regions a { padding: 10px; gap: 10px; }
+  .regions a { padding: 10px 8px; gap: 8px; }
 }
 @media (max-width: 860px) {
   .stop-prop { width: 104px; height: 78px; }
-  /* All five lines stay in view, with the name under the bullet. */
+  /* All six lines stay in view, with the name under the bullet. */
   .regions { padding-block: 10px; }
   .regions a { flex-direction: column; gap: 7px; padding: 9px 5px; text-align: center; }
   .regions a > span:last-child { width: 100%; justify-items: center; gap: 5px; }
   .regions .meter { width: 100%; max-width: 76px; height: 6px; }
 }
-@media (max-width: 480px) {
-  .regions b { font-size: 0.78rem; letter-spacing: -0.02em; }
-}
-@media (max-width: 350px) {
-  .regions b { font-size: 0.7rem; white-space: normal; }
+@media (max-width: 560px) {
+  .regions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .regions a { flex-direction: row; gap: 8px; padding: 7px 8px; text-align: left; }
+  .regions a > span:last-child { justify-items: start; }
+  .regions b { font-size: 0.84rem; letter-spacing: -0.02em; white-space: normal; }
 }
 @media (max-width: 700px) {
   .stop-prop { display: none; }

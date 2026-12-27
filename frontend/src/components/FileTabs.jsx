@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Cross } from './Icons.jsx'
 
-/** The project's files, as tabs above the editor. */
-export default function FileTabs({ files, open, onOpen, onAdd, onRemove, fixed, marked, ending }) {
+/** The project's files, as tabs above the editor. Whatever is inside stands at the right end. */
+export default function FileTabs({ files, open, onOpen, onAdd, onRemove, fixed, marked, ending, children }) {
   const [name, setName] = useState(null)
   const wanted = (name ?? '').trim().replace(new RegExp(`(\\${ending})?$`), ending)
   const wrong = name !== null && (!/^[A-Za-z][\w-]*(\/[A-Za-z][\w-]*)*\.\w+$/.test(wanted) ? 'Use letters and numbers only.' : files.includes(wanted) ? 'You already have that file.' : null)
@@ -30,6 +30,7 @@ export default function FileTabs({ files, open, onOpen, onAdd, onRemove, fixed, 
         ))}
         {name === null && <button className="files-new" onClick={() => setName('')}>New file</button>}
       </div>
+      {children}
       {name !== null && (
         <form className="files-form" onSubmit={add}>
           <label>File name <input autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.key === 'Escape' && setName(null)} maxLength={60} placeholder={`Something${ending}`} /></label>

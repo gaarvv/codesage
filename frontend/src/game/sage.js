@@ -31,11 +31,12 @@ async function post(path, body, human) {
   return data
 }
 
-const LANGUAGE = { sql: 'PostgreSQL', mongo: 'MongoDB shell', node: 'Node.js', spring: 'Java with Spring Boot' }
+// Lessons on code design are written in one of two languages, and mostly need no framework.
+const LANGUAGE = { sql: 'PostgreSQL', mongo: 'MongoDB shell', node: 'Node.js', spring: 'Java with Spring Boot', java: 'Java 21', js: 'JavaScript for Node.js' }
 const text = v => (typeof v === 'string' ? v.trim() : '')
 
 export async function askMentor({ level, code, problem }, human) {
-  const { hint } = await post('mentor', { language: LANGUAGE[level.kind], task: level.task, code: code.slice(0, 6000), problem: (problem ?? '').slice(0, 1000) }, human)
+  const { hint } = await post('mentor', { language: LANGUAGE[level.language ?? level.kind], task: level.task, code: code.slice(0, 6000), problem: (problem ?? '').slice(0, 1000) }, human)
   if (!text(hint)) throw new Error(AWAY)
   return text(hint)
 }

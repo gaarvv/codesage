@@ -159,8 +159,12 @@ export function finishTest(test, score, seen) {
 export function finishBuild(build, score) {
   const old = state.builds[build.id]
   const record = { best: Math.max(old?.best ?? 0, score), on: dayKey() }
+  if (build.language) record.in = [...new Set([...(old?.in ?? []), build.language])].sort()
   return improve(build.line, old?.best ?? 0, score, old ? 0 : COINS.build, { builds: { ...state.builds, [build.id]: record } })
 }
+
+/** Whether a build works. In system design it can work in one language, and not yet in the other. */
+export const isBuilt = (build, s = state) => Boolean(s.builds[build.id]) && (!build.language || Boolean(s.builds[build.id].in?.includes(build.language)))
 
 // ---- Two languages ----
 // System design is taught in Java and JavaScript. Code is kept once for each
@@ -173,6 +177,8 @@ export function languageOf(s = state) {
   return js > java ? 'js' : 'java'
 }
 export const setLanguage = language => set({ language })
+/** The same for a page, which hears about a change. */
+export const useLanguage = () => useSyncExternalStore(subscribe, () => languageOf(state))
 /** Where the code for a stop is kept: "design-race-java". In other courses, that's its id. */
 export const workKey = item => (item.language ? `${item.id}-${item.language}` : item.id)
 
