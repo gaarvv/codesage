@@ -431,6 +431,13 @@ module.exports = { Door }
           for (let i = 0; i < 6; i++) await all.mayTry('ann')
           for (const [, ttl] of await lives(t)) if (ttl < 0) throw new Error('After some more tries, the count never ends any more. Ann would be locked out for good.')
         }),
+        check('The minute begins with the first try', async t => {
+          const all = await door(t)
+          await all.mayTry('ann')
+          for (const key of await t.redis.keys()) await t.redis.expire(key, 20) // 40 seconds later
+          await all.mayTry('ann')
+          for (const [, ttl] of await lives(t)) if (ttl > 20) throw new Error(`The first try was 40 seconds ago, so everything should be forgotten in 20 seconds. But now it takes ${ttl} seconds. Somebody who tries again and again would never get in any more.`)
+        }),
         check('Two servers count at the same moment', t => t.together({
           start: async x => {
             const [one, two] = [await door(x), await door(x)]

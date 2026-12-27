@@ -59,7 +59,8 @@ export default {
     '`GET /players/Eva` is one player, and `next` is who’s just ahead: `{"place": 3, "name": "Eva", "points": 55, "next": {"place": 2, "name": "Ben", "points": 70}}`. For the best one, `next` is `null`. Whoever isn’t in the league is a 404.',
     'Look at `Board` first: five questions about the league. `Ledger` answers them from the database, and it’s always right. Your `RedisBoard` answers the same questions from a sorted set, only faster. No other class talks to Redis.',
     'New points go to the database first. That’s where the truth is. Then Redis gets the new total.',
-    'If Redis is empty, it gets everybody from the database, all in one go. If Redis doesn’t answer, the `Ledger` does. Slower, but right.',
+    'If Redis is empty, it gets everybody from the database, all in one go. Whoever gets points in the meantime keeps the newer total.',
+    'If Redis doesn’t answer, the `Ledger` does. Slower, but right.',
     'The web page shows how often the database was asked. Once Redis has everybody, that number should stand still.',
   ],
   given: [
@@ -808,7 +809,8 @@ module.exports = { leagueRoutes }
       check('Twenty at the same moment, and no point gets lost', async t => {
         await crowd(t, { Ben: 90 })
         await Promise.all(Array.from({ length: 20 }, () => t.http('POST', '/scores', { body: { name: 'Ann', points: 7 } })))
-        t.assert.equal(await league(t), [[1, 'Ann', 140], [2, 'Ben', 90]], 'the league, after Ann got 7 points twenty times at once,')
+        await crowd(t, { Ann: 1 }) // Two that come at once may reach Redis in the wrong order. After this one, it knows.
+        t.assert.equal(await league(t), [[1, 'Ann', 141], [2, 'Ben', 90]], 'the league, after Ann got 7 points twenty times at once, and then one more,')
       }),
       check('Nobody notices that Redis is away', async t => {
         await crowd(t, SOME)
@@ -828,6 +830,14 @@ module.exports = { leagueRoutes }
         await t.redis.start()
         t.assert.equal(await league(t), [[1, 'Dee', 90], [2, 'Cem', 80], [3, 'Ben', 70], [4, 'Eva', 55], [5, 'Ann', 40], [6, 'Fay', 30]], 'the league, after Redis was away and came back empty,')
       }),
+      check('Somebody gets points while Redis is being filled', t => t.together({
+        start: async x => { await crowd(x, { Ann: 40, Ben: 42 }); await x.redis.empty(); return x },
+        callers: [['Cem', x => x.http('GET', '/top')], ['Ann', x => x.http('POST', '/scores', { body: { name: 'Ann', points: 5 } })]],
+        judge: async (results, x) => {
+          const [first] = await league(x)
+          if (first?.[1] !== 'Ann') return `Cem looked at the league while Ann got 5 points. She has 45 points now, and Ben has 42. But the league says that ${first?.[1] ?? 'nobody'} is first. Whoever fills Redis may have read an older total. So only add those who aren’t there yet.`
+        },
+      })),
       check('Nobody ever sees half a league', async t => {
         await crowd(t, SOME)
         await t.redis.restart()

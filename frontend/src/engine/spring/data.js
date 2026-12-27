@@ -371,5 +371,7 @@ export function createDatabase(rt) {
     return repo
   }
 
-  return { isRepository, createRepository, checkEntities, transaction, endRequest: () => { session = new Map() } }
+  return { isRepository, createRepository, checkEntities, transaction, 
+    /** Each request has its own objects and its own transaction, also if another one comes in between. */
+    inRequest(work) { const outer = [open, session]; open = null; session = new Map(); try { return work() } finally { [open, session] = outer } } }
 }

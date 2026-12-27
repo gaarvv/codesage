@@ -187,7 +187,7 @@ describe('taking a module home', () => {
     expect(readme).toContain(`# ${projectFor(build).name}`)
     expect(readme).toContain('```mermaid\nclassDiagram')
     expect(readme).toMatch(/It’s the project of the module “[^”]+”, in the System design course\./)
-    expect(readme).toMatch(/\| (GET|POST) \| `\/(api\/|links`)/)
+    expect(readme).toMatch(/\| (GET|POST) \| `\/[a-z]/)
   })
   it('works with half-finished code too', () => {
     const build = java('design-m1-build')

@@ -249,9 +249,10 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
   sources.filter(s => s.cls && db.isRepository(s.cls)).forEach(get)
   sources.forEach(get)
   const runners = sources.filter(s => s.cls && rt.isA(s.cls, 'CommandLineRunner')).map(get)
-  runners.forEach(r => rt.invoke(r, 'run', []))
-  sources.filter(s => s.type === 'CommandLineRunner').map(get).forEach(r => rt.fn(r)(new JArray([])))
-  db.endRequest()
+  db.inRequest(() => {
+    runners.forEach(r => rt.invoke(r, 'run', []))
+    sources.filter(s => s.type === 'CommandLineRunner').map(get).forEach(r => rt.fn(r)(new JArray([])))
+  })
   const guard = security.guard(type => { const found = matching({ name: type })[0]; return found ? get(found) : null })
 
   // ---- Requests ----
@@ -334,7 +335,8 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
   }
 
   /** Sends one pretend HTTP request, and gives back the status, body and headers. */
-  function request(verb, url, { body, rawBody, headers = {} } = {}) {
+  const request = (...sent) => db.inRequest(() => answer(...sent))
+  function answer(verb, url, { body, rawBody, headers = {} } = {}) {
     const [path, search = ''] = url.split('?')
     const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
     const door = guard?.(verb, path, lower) ?? {}
@@ -344,25 +346,23 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
     if (door.status) return door.status === 401 ? refused(401) : shown({ status: door.status, body: errorBody(door.status, path), headers: {}, errorPage: true, ...(door.why && rt.log('hint', door.why)) })
     const req = { me: door.me, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower }
     // "/" shows index.html, unless a method answers it. And a method for /{name} catches index.html as well.
-    if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return request(verb, '/index.html', { body, rawBody, headers })
+    if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return answer(verb, '/index.html', { body, rawBody, headers })
     const here = routes.filter(r => r.pattern.test(path))
     const [route, rival] = here.filter(r => r.verb === verb || r.verb === 'ANY')
+    const puzzled = route?.bad ? ['IllegalArgumentException', `No capture groups allowed in the constraint regex: ${route.bad}`, 'Write (?: … ) instead of ( … ).']
+      : rival && rival.verb === route.verb && rival.names.length === route.names.length && rival.length === route.length ? ['IllegalStateException', `Ambiguous handler methods mapped for '${path}': {${route.method.name}(), ${rival.method.name}()}`, 'Two paths fit this address equally well. Change one of them.'] : null
+    if (puzzled) try { rt.raise(...puzzled) } catch (e) { return shown(handleError(e, route, path, req)) }
+    if (!here.length && page && verb === 'GET' && path === '/index.html') return { status: 200, body: page, headers: { 'content-type': 'text/html' } }
+    if (!route) return shown({ status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true })
+    if (!route.body) throw new JavaError(`${route.cls.name} is a @Controller, so Spring looks for a web page named after what it returns`, route.cls.line, 'Use @RestController to send the value itself.')
+    const params = Object.fromEntries(route.pattern.exec(path).slice(1).map((v, i) => [route.names[i], decodeURIComponent(v)]))
     try {
-      const puzzled = route?.bad ? ['IllegalArgumentException', `No capture groups allowed in the constraint regex: ${route.bad}`, 'Write (?: … ) instead of ( … ).']
-        : rival && rival.verb === route.verb && rival.names.length === route.names.length && rival.length === route.length ? ['IllegalStateException', `Ambiguous handler methods mapped for '${path}': {${route.method.name}(), ${rival.method.name}()}`, 'Two paths fit this address equally well. Change one of them.'] : null
-      if (puzzled) try { rt.raise(...puzzled) } catch (e) { return shown(handleError(e, route, path, req)) }
-      if (!here.length && page && verb === 'GET' && path === '/index.html') return { status: 200, body: page, headers: { 'content-type': 'text/html' } }
-      if (!route) return shown({ status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true })
-      if (!route.body) throw new JavaError(`${route.cls.name} is a @Controller, so Spring looks for a web page named after what it returns`, route.cls.line, 'Use @RestController to send the value itself.')
-      const params = Object.fromEntries(route.pattern.exec(path).slice(1).map((v, i) => [route.names[i], decodeURIComponent(v)]))
-      try {
-        const args = route.method.params.map(p => argument(p, route, req, params))
-        return respond(rt.invoke(get(sources.find(s => s.id === route.cls.name)), route.method.name, args, route.method.line), route.method)
-      } catch (e) {
-        if (!(e instanceof Thrown)) throw e
-        return shown(handleError(e, route, path, req))
-      }
-    } finally { db.endRequest() }
+      const args = route.method.params.map(p => argument(p, route, req, params))
+      return respond(rt.invoke(get(sources.find(s => s.id === route.cls.name)), route.method.name, args, route.method.line), route.method)
+    } catch (e) {
+      if (!(e instanceof Thrown)) throw e
+      return shown(handleError(e, route, path, req))
+    }
   }
 
   /** Runs `public static void main`, for programs without Spring. */

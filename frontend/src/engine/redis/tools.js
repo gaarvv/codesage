@@ -18,6 +18,9 @@ export function redisTools(server, client) {
     get: async key => look('GET', key),
     scores: async key => Object.fromEntries(look('ZRANGE', key, '0', '-1', 'WITHSCORES')),
     set: async (...words) => { look('SET', ...words) },
+    /** As if some time had passed: now it only has this many seconds left. */
+    expire: async (key, seconds) => { look('EXPIRE', key, String(seconds)) },
+    empty: async () => { look('FLUSHALL') },
     /** It’s back after a second, and empty. */
     restart: async () => { server.stop(); server.start() },
     stop: async () => server.stop(),

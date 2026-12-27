@@ -18,8 +18,11 @@ export function createGates(placeOf) {
   let shut = []
   let last = 0
   let holding = false
+  let working = 0
   return {
     clock: {
+      /** Something real that takes a moment, such as a query. It isn’t waiting for anybody. */
+      async busy(work) { working++; try { return await work } finally { working-- } },
       setTimeout(fn, ms = 0, ...args) {
         const gate = { id: ++last, ms: Number(ms) || 0, open: () => fn(...args), place: holding ? placeOf(new Error()) : null, owner: null }
         shut.push(gate)
@@ -28,6 +31,8 @@ export function createGates(placeOf) {
       },
       clearTimeout(id) { shut = shut.filter(g => g.id !== id) },
     },
+    /** Lets everything run that doesn’t have to wait for a gate. */
+    async settle() { do await settle(); while (working) },
     hold() { holding = true },
     release() { holding = false; for (const g of shut.filter(g => g.ms <= FOREVER)) { shut.splice(shut.indexOf(g), 1); settle().then(g.open) } },
     /** Resolves when nothing has happened for a while, although nobody has to wait for a timer. */
@@ -72,7 +77,7 @@ export const nodeTurns = ({ fresh, place, trace }) => async ({ start, callers, j
     const { t, driver, tell: words, trace: own, stop } = await fresh(gates.clock)
     try {
       const thing = await start(t)
-      await settle()
+      await gates.settle()
       const calls = []
       const ended = [false, false]
       const call = i => { calls[i] = (async () => callers[i][1](thing))(); calls[i].then(() => { ended[i] = true }, () => { ended[i] = true }) }
@@ -101,7 +106,7 @@ export const nodeTurns = ({ fresh, place, trace }) => async ({ start, callers, j
         const move = { owner: busy, next: null }
         moves.push(move)
         gates.open(gate)
-        await settle()
+        await gates.settle()
         // Whoever is done can't be waiting. If they let the other one in, the new gates are the other's.
         for (const g of gates.shut) if (!before.has(g)) { g.owner = ended[busy] ? 1 - busy : busy; if (g.owner === busy) move.next = g.place ?? 'a file that was given' }
         if (!move.next && !ended[busy]) move.next = WAITS

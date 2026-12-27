@@ -48,7 +48,11 @@ async function ask(db, query, values) {
 const PATIENCE = 1200
 const OPEN = 'A query waited in vain, because a transaction is still open. End every transaction with COMMIT or ROLLBACK, and use the client for everything inside it, not the pool.'
 
-export function createPg(db) {
+/**
+ * @param pause  the way to the database. While two callers are played, others can come in here.
+ * @param busy   gets each query as long as it runs, so that nobody takes it for somebody who waits
+ */
+export function createPg(db, { pause = null, busy = work => work } = {}) {
   let holder = null // The client that is in a transaction.
   let waiting = []
   let stopped = false
@@ -57,11 +61,12 @@ export function createPg(db) {
   const turn = async client => { while (holder && holder !== client) await patience(OPEN, go => waiting.push(go)) }
 
   async function send(client, query, values) {
+    if (pause) await pause()
     await turn(client)
     if (stopped) return new Promise(() => {}) // A program that has ended doesn't touch the database again.
     const text = typeof query === 'string' ? query : query?.text ?? ''
     if (/^\s*(begin|start\s+transaction)\b/i.test(text)) holder = client
-    try { return await ask(db, query, values) } finally { if (/^\s*(commit|rollback(?!\s+to)|end)\b/i.test(text)) free(client) }
+    try { return await busy(ask(db, query, values)) } finally { if (/^\s*(commit|rollback(?!\s+to)|end)\b/i.test(text)) free(client) }
   }
 
   class Pool extends EventEmitter {

@@ -833,7 +833,7 @@ module.exports = { Prices }
         t.assert.equal(await prices.priceOf('day'), 900, 'the price, after a change that failed,')
       }, { with: [PRICES] }),
     ],
-    takeaway: 'Decide how old an answer may be. When you change something, write first and then forget. The time limit catches whatever still slips through.',
+    takeaway: 'Decide how old an answer may be. When you change something, write first and then forget. Somebody who fetched the old price just before can still remember it a moment later, and the time limit catches that.',
   },
 
   'design-stampede': {

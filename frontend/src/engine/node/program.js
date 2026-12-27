@@ -134,7 +134,7 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
     return encoding ? files[name] : Buffer.from(files[name])
   }
   const encodingOf = o => (typeof o === 'string' ? o : o?.encoding)
-  const pg = db && createPg(db)
+  const pg = db && createPg(db, other && { pause: () => new Promise(done => { time.setTimeout(done, 0) }), busy: other.busy })
   const BUILT_IN = {
     express: () => express,
     events: () => events,

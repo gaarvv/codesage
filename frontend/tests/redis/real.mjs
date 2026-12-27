@@ -50,6 +50,8 @@ export async function startRedis() {
       get: key => quietly(() => look.get(key)),
       scores: key => quietly(async () => Object.fromEntries((await look.zRangeWithScores(key, 0, -1)).map(e => [e.value, e.score]))),
       set: (key, value, ...more) => quietly(() => look.sendCommand(['SET', key, value, ...more])),
+      expire: (key, seconds) => quietly(() => look.expire(key, seconds)),
+      empty: () => quietly(() => look.flushAll()),
       restart: async () => { own = 0; await stop(); await start(); await back(look); await settled() },
       stop: async () => { await stop(); await wait(30) },
       start: async () => { own = 0; await start(); await back(look); await settled() },

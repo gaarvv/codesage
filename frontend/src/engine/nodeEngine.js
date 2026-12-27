@@ -180,7 +180,11 @@ export async function grade({ level, code, files, beat = () => {} }) {
     const scene = { ...project, all: { ...project.all, ...more }, ours: Object.keys(more) }
     const { program } = await start(scene.all, test) // every check starts clean, so order never matters
     const { t, trace } = helpers(program, level, scene, db)
-    const fresh = clock => { const other = startProgram(scene.all, { env: { ...ENV, ...level.env, ...test.env }, clock }); return { ...helpers(other, level, scene), stop: other.stop } }
+    const fresh = async clock => {
+      if (db) await resetDatabase(db, setupOf(level, scene.all))
+      const other = startProgram(scene.all, { env: { ...ENV, ...level.env, ...test.env }, db, clock })
+      return { ...helpers(other, level, scene, db), stop: other.stop }
+    }
     t.together = nodeTurns({ fresh, place: e => placeIn(e, scene), trace })
     try {
       await withLimit(async () => test.run(t), db ? 8000 : 4000)

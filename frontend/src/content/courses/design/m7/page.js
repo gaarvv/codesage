@@ -29,7 +29,8 @@ h2 { margin: 0; font-size: 1.15rem; }
 .empty { margin: 0; padding: 1.4rem 1rem; border: 2px dashed var(--main); border-radius: .4rem; text-align: center; }
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1.5rem; }
 .foot p { margin: 0; }
-[hidden] { display: none !important; }`,
+[hidden] { display: none !important; }
+@media (max-width: 30rem) { .trains { display: grid; grid-template-columns: 1fr 1fr; } }`,
   body: String.raw`
 <main>
   <h1>The spotters’ league</h1>
