@@ -2,7 +2,7 @@
 
 # CodeSage
 
-Learn backend development by building it. You run a railway, and the trains only move when your SQL, Postgres, MongoDB, Node.js and Spring Boot code works. Each course ends with a project of your own that you can put on GitHub.
+Learn backend development by building it. You run a railway, and the trains only move when your SQL, Postgres, MongoDB, Node.js and Spring Boot code works. Each course ends with a project of your own that you can put on GitHub, and system design brings one with every module.
 
 **Play it:** https://codesage-gaarvv.vercel.app
 
@@ -10,7 +10,7 @@ Learn backend development by building it. You run a railway, and the trains only
 
 ## What's in it
 
-Five courses, 31 modules and 159 lessons:
+Six courses, 35 modules and 180 lessons:
 
 | Course | Modules | What you build |
 |---|---|---|
@@ -19,6 +19,9 @@ Five courses, 31 modules and 159 lessons:
 | MongoDB | 6 | The data layer of a passenger app |
 | Node.js | 8 | A ticket shop's API with Express and Postgres: accounts, bookings, tests |
 | Spring Boot | 8 | The same kind of API, in Java |
+| System design, part 1 | 4 | Four small web apps: a car park, a bill splitter, delay alerts and cinema seats |
+
+System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Large systems and microservices come next, and the map shows them as closed.
 
 Every module has three parts:
 
@@ -35,6 +38,8 @@ There's also:
 - **Help when you're stuck.** Three written hints per lesson, the full answer, and Sage, an AI tutor that gives a nudge based on your code.
 - **A train of your own.** Stars and daily jobs earn coins for engines, paint and spare tickets, which save your streak if you miss a day.
 - **An arcade.** Switchyard (send each request down the right track), Signal Rush (a 60-second quiz), Loop Line (predict what Node prints) and Coupling Yard (put broken code back together).
+- **A new rule.** Each system design project ends with a class your code has never seen, such as a longer pass or a slow bank. Your design has to cope without a change.
+- **A drawing of your classes** that changes while you type, and your web app running beside the editor.
 - **A sandbox** for every engine, and a **logbook** with scores, ranks, streaks and stamps.
 
 ![A build: the job on the left, the project's files and the checks on the right](docs/build.png)
@@ -49,6 +54,7 @@ Learner code runs in the browser, inside Web Workers, so an endless loop can be 
 | MongoDB | A small store with rules, unique indexes and query plans, on top of [mingo](https://github.com/kofrasa/mingo), which implements Mongo's query language. There are no transactions |
 | Node.js | A small CommonJS loader with compact versions of `express`, `pg` and the parts of Node's own library that the lessons teach. The database behind `pg` is PGlite. There are no files or network ports |
 | Spring Boot | A small Java interpreter and a stand-in for the parts of Spring the lessons teach. See below |
+| System design | The Java and Node.js engines above. Where two people come at the same moment, they play both calls in many orders, so a race is found every time and not only now and then |
 
 To grade a lesson, the engine runs your code and the lesson's own solution on identical fresh data and compares the two, or runs a list of checks. Builds and tests always run checks.
 
@@ -62,6 +68,7 @@ Most of these engines are imitations, and an imitation that's wrong teaches some
 | `npm run check:mongo` | Runs every MongoDB solution, and 292 tricky pieces of code, in a real MongoDB with the real shell and driver |
 | `npm run check:node` | Runs every Node.js solution with real Node, Express and Postgres |
 | `npm run check:spring` | Starts real Spring Boot apps, sends the same requests to both, and compares every status and body |
+| `npm run check:design` | Runs every system design solution with real Java and real Node.js. Where two people come at the same moment, that's two real threads, up to 2,000 times. It also makes the usual mistakes on purpose, to see that they go wrong for real as well |
 | `npm run check:exports` | Takes every project home after each module, installs it and runs its tests, as a learner would |
 
 The Spring engine isn't a Java compiler, and three differences are worth knowing:
@@ -134,7 +141,7 @@ cd frontend && npm test
 cd backend && python -m unittest
 ```
 
-The comparisons with the real thing need the real thing: Postgres' own programs for `check:sql` and `check:node`, `mongod` for `check:mongo` (in your `PATH`, or its place in `MONGOD`), and Java 21 with Maven for `check:spring`. `check:exports` needs all of them. Each takes the name of a course or module, if you don't want to wait for everything:
+The comparisons with the real thing need the real thing: Postgres' own programs for `check:sql` and `check:node`, `mongod` for `check:mongo` (in your `PATH`, or its place in `MONGOD`), and Java 21 with Maven for `check:spring` and `check:design`, which share a folder, so run them one after the other. `check:exports` needs all of them. Each takes the name of a course or module, if you don't want to wait for everything:
 
 ```bash
 cd frontend && npm run check:exports -- mongo-m6
