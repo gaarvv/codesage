@@ -8,6 +8,8 @@ import { NodeProblem, startProgram, syntaxError } from './node/program.js'
 import { assert, complaint, explain, placeIn, projectOf, wait, withLimit } from './node/project.js'
 import { nodeTurns } from './node/turns.js'
 import { Problem, tools } from './objects.js'
+import { createRedis } from './redis/server.js'
+import { redisTools } from './redis/tools.js'
 import { extras, inOrder, look, MISFIT, planted } from './sources.js'
 
 const ENV = { NODE_ENV: 'development', API_KEY: 'signal-box-7', DATABASE_URL: 'postgres://localhost/railway' }
@@ -37,8 +39,14 @@ function helpers(program, level, project, db, trace = []) { // `trace`: what was
   const tell = e => complaint(e, project)
   const driver = jsObjects(program, project.all, tell)
   const objects = tools(driver, trace)
+  /** A client like the one the learner's code would make. When Redis is away, it says so at once instead of waiting. */
+  const redisClient = async () => {
+    const client = program.redisModule.createClient({ disableOfflineQueue: true }).on('error', () => {})
+    objects.called(client, 'redis')
+    return client.connect()
+  }
   const t = {
-    ...objects, assert, wait, request, logs: program.logs, load: program.load, fetch: program.fetch, signal: program.signal, env: program.env, exits: program.exits, express: program.express,
+    ...objects, redis: redisTools(program.redis, redisClient), assert, wait, request, logs: program.logs, load: program.load, fetch: program.fetch, signal: program.signal, env: program.env, exits: program.exits, express: program.express,
     get exports() { return program.load(project.main) },
     /** One app for the whole check, opened with the first request. */
     http: async (...args) => request(await (app ??= level.open ? level.open(t) : t.exports), ...args),

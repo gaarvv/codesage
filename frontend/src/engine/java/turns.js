@@ -14,6 +14,8 @@ const MOST = 20_000 // Steps of the second caller. More means that it never ends
 const SLOW = 100 // Milliseconds. Whoever sleeps this long may not keep others out.
 const CHANGES = /^(put|remove|clear|merge|compute|replace|sort|set|add|retain|push|pop|poll|offer|append|insert|delete|reverse$)/
 const ATOMIC = /^Atomic|^LongAdder$/
+/** Each command to Redis happens on its own. In between, others can come in. */
+const REDIS = /^(StringRedisTemplate|(Value|Hash|List|Set|ZSet)Operations)$/
 /** A view of a map, or a part of a list, is that map or list. */
 const whole = v => (v instanceof JView || v instanceof JSet ? v.map : v instanceof JList && v.whole ? whole(v.whole) : v)
 const isPlain = v => (v instanceof JMap ? v.type !== 'ConcurrentHashMap' : v instanceof JList ? v.type !== 'CopyOnWriteArrayList' : v instanceof Native && v.type === 'StringBuilder') && !v.guarded && !v.fixed
@@ -89,6 +91,7 @@ function follow(rt, stop, guest) {
     },
     at(object, key, write, decl) { step(); use(object, key, write, !decl?.mods?.has('volatile')) },
     call(target, kind, name, args) {
+      if (REDIS.test(kind)) return void (name.startsWith('opsFor') || step())
       const object = whole(target)
       const isKnown = object instanceof JMap || object instanceof JList || (object instanceof Native && (ATOMIC.test(kind) || kind === 'StringBuilder'))
       if (!isKnown) return

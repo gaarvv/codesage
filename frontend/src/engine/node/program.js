@@ -7,6 +7,8 @@ import { EventEmitter } from './events.js'
 import { dispatch, makeExpress } from './express.js'
 import { format, inspect } from './inspect.js'
 import { createPg, createPglite } from './pg.js'
+import { redisPackage } from '../redis/client.js'
+import { createRedis } from '../redis/server.js'
 import { assertLoose, assertStrict, createTests } from './testing.js'
 
 const ROOT = '/app'
@@ -53,9 +55,11 @@ export const placeOf = (error, files) => placesOf(error, files)[0] ?? null
  * @param files  { name: code }
  * @param env    what process.env holds
  * @param db     a Postgres, if the code needs one
- * @param clock  other timers than the usual ones: { setTimeout, clearTimeout }
+ * @param clock  other timers than the usual ones: { setTimeout, clearTimeout }. Then, two callers are played.
+ * @param redis  a server from redis/server.js, if it's not one of its own
  */
-export function startProgram(files, { env = {}, db, modules = {}, clock = { setTimeout: (...a) => setTimeout(...a), clearTimeout: id => clearTimeout(id) } } = {}) {
+export function startProgram(files, { env = {}, db, modules = {}, clock: other, redis = createRedis() } = {}) {
+  const clock = other ?? { setTimeout: (...a) => setTimeout(...a), clearTimeout: id => clearTimeout(id) }
   const logs = []
   const timers = new Set()
   const servers = new Map()
@@ -78,6 +82,10 @@ export function startProgram(files, { env = {}, db, modules = {}, clock = { setT
     clearTimeout: t => t?.stop?.(), clearInterval: t => t?.stop?.(), setImmediate: (fn, ...a) => time.setTimeout(fn, 0, ...a), clearImmediate: t => t?.stop?.(),
   }
   const crash = e => { if (!(e instanceof Exit)) write('error')(e) }
+  const redisModule = redisPackage(redis, {
+    ...(other && { pause: () => new Promise(done => { time.setTimeout(done, 0) }) }),
+    crash: e => write('error')(`${e.message}. Nobody listens to this client’s errors, so a real program would end here. Write redis.on('error', …).`),
+  })
 
   // ---- The network: apps that listen, and fetch() to reach them ----
   const network = {
@@ -142,6 +150,7 @@ export function startProgram(files, { env = {}, db, modules = {}, clock = { setT
     assert: () => assertLoose,
     'assert/strict': () => assertStrict,
     test: () => { const last = suites.at(-1) ?? (suites.push(createTests()), suites[0]); return last.module },
+    redis: () => redisModule,
     ...modules,
     ...(pg && { pg: () => pg.module, '@electric-sql/pglite': () => createPglite(db) }),
   }
@@ -197,7 +206,7 @@ export function startProgram(files, { env = {}, db, modules = {}, clock = { setT
   }
 
   return {
-    logs, network, express, env: process.env, exits, unhandled,
+    logs, network, express, redis, redisModule, env: process.env, exits, unhandled,
     load: name => run(find(`${ROOT}/${name.replace(/^\.\//, '')}`) ?? name),
     fetch: reach,
     signal: name => signals.emit(name, name),

@@ -79,6 +79,7 @@ export const EXCEPTIONS = {
   MethodArgumentTypeMismatchException: 'RuntimeException', MissingServletRequestParameterException: 'Exception',
   InvalidDataAccessApiUsageException: 'DataAccessException', EmptyResultDataAccessException: 'DataAccessException', IncorrectResultSizeDataAccessException: 'DataAccessException',
   UnexpectedRollbackException: 'RuntimeException', OptimisticLockingFailureException: 'DataAccessException', ObjectOptimisticLockingFailureException: 'OptimisticLockingFailureException',
+  QueryTimeoutException: 'DataAccessException', RedisConnectionFailureException: 'DataAccessException', RedisSystemException: 'DataAccessException',
   DateTimeException: 'RuntimeException', DateTimeParseException: 'DateTimeException',
   AuthenticationException: 'RuntimeException', UsernameNotFoundException: 'AuthenticationException', AccessDeniedException: 'RuntimeException',
   AssertionError: 'Error', AssertionFailedError: 'AssertionError',

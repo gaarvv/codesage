@@ -35,7 +35,7 @@ export function installTime(rt) {
     Instant: { now: c => instant(now(c)), ofEpochSecond: s => instant(s) },
   }
   for (const [name, table] of Object.entries(stamps)) rt.extraStatics[name] = { ...table, parse: read[name] }
-  rt.extraStatics.Duration = { ofSeconds: duration, ofMinutes: n => duration(n * 60), ofHours: n => duration(n * 3600), ofDays: n => duration(n * DAY), between: (a, b) => duration(b.rank - a.rank) }
+  rt.extraStatics.Duration = { ofMillis: n => duration(n / 1000), ofSeconds: duration, ofMinutes: n => duration(n * 60), ofHours: n => duration(n * 3600), ofDays: n => duration(n * DAY), between: (a, b) => duration(b.rank - a.rank) }
   rt.extraStatics.Clock = { systemDefaultZone: () => clock('system', () => now()), systemUTC: () => clock('system', () => now()), fixed: at => clock('fixed', () => at.rank) }
   rt.extraStatics.ZoneId = { of: name => new Native('ZoneId', { text: name }), systemDefault: () => new Native('ZoneId', { text: 'UTC' }) }
   rt.extraConstants.ZoneOffset = { UTC: new Native('ZoneOffset', { text: 'Z' }) }
@@ -54,7 +54,7 @@ export function installTime(rt) {
     LocalTime: { ...order, ...steps(time, { Hours: 3600, Minutes: 60, Seconds: 1 }), ...timeParts(a => a.rank) },
     LocalDateTime: { ...order, isEqual: (a, b) => a.rank === b.rank, ...steps(dateTime, { Days: DAY, Hours: 3600, Minutes: 60, Seconds: 1 }), plus: (a, d) => dateTime(a.rank + d.rank), minus: (a, d) => dateTime(a.rank - d.rank), ...dateParts(a => Math.floor(a.rank / DAY)), ...timeParts(a => ((a.rank % DAY) + DAY) % DAY), toLocalDate: a => date(Math.floor(a.rank / DAY)), toLocalTime: a => time(a.rank) },
     Instant: { ...order, ...steps(instant, { Seconds: 1 }), plus: (a, d) => instant(a.rank + d.rank), minus: (a, d) => instant(a.rank - d.rank), getEpochSecond: a => a.rank, toEpochMilli: a => a.rank * 1000 },
-    Duration: { ...order, toMinutes: d => Math.trunc(d.rank / 60), toHours: d => Math.trunc(d.rank / 3600), toDays: d => Math.trunc(d.rank / DAY), getSeconds: d => d.rank, toSeconds: d => d.rank, isNegative: d => d.rank < 0, isZero: d => d.rank === 0 },
+    Duration: { ...order, toMinutes: d => Math.trunc(d.rank / 60), toHours: d => Math.trunc(d.rank / 3600), toDays: d => Math.trunc(d.rank / DAY), getSeconds: d => Math.floor(d.rank), toSeconds: d => Math.floor(d.rank), toMillis: d => Math.round(d.rank * 1000), isNegative: d => d.rank < 0, isZero: d => d.rank === 0 },
     Clock: { instant: c => instant(c.read()), millis: c => c.read() * 1000 },
   })
   rt.extraStatics.UUID = { randomUUID: () => new Native('UUID', { text: crypto.randomUUID() }) }

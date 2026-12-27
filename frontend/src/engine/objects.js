@@ -38,6 +38,7 @@ export function tools(driver, trace = []) {
   function write(v, whole = false) {
     if (Array.isArray(v)) return `[${v.map(x => write(x, whole)).join(', ')}]`
     if (!isObject(v)) return typeof v === 'string' ? JSON.stringify(v) : String(v)
+    if (names.has(v)) return names.get(v)
     const { type = '', keys = Object.keys(v) } = isHandle(v) ? driver.view(v[REAL]) : {}
     if (isHandle(v) && type && !(whole && keys.length)) return names.has(v[REAL]) || !whole ? nameOf(v[REAL], type) : `a ${type}`
     return `${type && `${type} `}{ ${keys.map(k => `${k}: ${write(v[k], whole)}`).join(', ')} }`
@@ -116,7 +117,10 @@ export function tools(driver, trace = []) {
     if (name) { const { type } = driver.view(thing[REAL]); throw new Error(`Anybody can change ${name} of your ${type}, without asking the ${type}. ${tip}`) }
   }
 
-  return { make, statics, read, refusal, meddle, closed }
+  /** Something that isn't the learner's, but theirs to use. From now on, it's shown with this name. */
+  const called = (object, name) => names.set(object, name)
+
+  return { make, statics, read, refusal, meddle, closed, called }
 }
 
 /** A check called something that turned out to be a value. The name, or undefined if that isn't what went wrong. */

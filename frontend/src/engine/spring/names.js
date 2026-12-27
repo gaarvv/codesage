@@ -2,6 +2,7 @@
 import { TIME_TYPES } from '../java/time.js'
 import { DATA_TYPES, REPOSITORIES } from './data.js'
 import { ASSERTIONS } from './junit.js'
+import { REDIS_TYPES } from './redis.js'
 import { SECURITY_TYPES } from './security.js'
 
 export const STATUS = {
@@ -21,7 +22,7 @@ export const KNOWN = {
     'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'JoinColumn', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param',
     'EnableWebSecurity', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation', 'FieldError', 'BindingResult']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation', 'FieldError', 'BindingResult']),
   calls: new Set(ASSERTIONS),
 }
 
@@ -39,5 +40,6 @@ export const MORE_IMPORTS = [
   [/\b(FieldError|BindingResult)\b/, ['org.springframework.validation.*']],
   [/@Order\b/, ['org.springframework.core.annotation.Order']],
   [/\bPrincipal\b/, ['java.security.Principal']],
+  [/RedisTemplate|TypedTuple|\b(Value|Hash|List|Set|ZSet)Operations\b|\bRedis\w+Exception/, ['org.springframework.data.redis.*', 'org.springframework.data.redis.core.*', 'org.springframework.data.redis.core.ZSetOperations.TypedTuple']],
   [/@Test\b/, ['org.junit.jupiter.api.*', 'static org.junit.jupiter.api.Assertions.*']],
 ]

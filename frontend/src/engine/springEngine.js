@@ -7,6 +7,8 @@ import { assert } from './node/project.js'
 import { checkRules } from './compare.js'
 import { javaTurns } from './java/turns.js'
 import { Problem, tools } from './objects.js'
+import { createRedis } from './redis/server.js'
+import { redisTools } from './redis/tools.js'
 import { createSources, extras, inOrder, look, MISFIT, planted } from './sources.js'
 
 /** The learner's code comes first, so its line numbers are the ones in the editor. A file of theirs takes the place of a given one. */
@@ -114,11 +116,13 @@ export async function grade({ level, code, files, beat = () => {} }) {
     try {
       if (test.suite) { runSuite(test, sources); return { name, group, ok: true } }
       const fresh = steps => { // every check gets a fresh app and a fresh database
-        const made = startApp(all.list, { settings: test.settings, page: level.page })
+        const made = startApp(all.list, { settings: test.settings, page: level.page, redis: createRedis() })
         const { request } = client(made, all, steps)
         const tell = e => explain(e, all).message
         const driver = javaObjects(made.rt, tell)
-        return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, assert, logs: made.logs, ...tools(driver, steps) } }
+        const own = tools(driver, steps)
+        own.called(made.redis.template, 'redis')
+        return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, assert, logs: made.logs, ...own, redis: redisTools(made.redis.server, async () => made.redis.template) } }
       }
       const main = fresh(trace)
       app = main.app

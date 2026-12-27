@@ -8,6 +8,7 @@ import { fromJson, toJson } from './json.js'
 import { installJunit } from './junit.js'
 import { installSecurity, SECURITY_TYPES } from './security.js'
 import { BEANS, KNOWN, REASON, STATUS, VERBS } from './names.js'
+import { installRedis, REDIS_TYPES } from './redis.js'
 import { installAddresses } from './uri.js'
 
 const low = s => s[0].toLowerCase() + s.slice(1)
@@ -94,9 +95,10 @@ export const readSettings = text => Object.fromEntries(text.split('\n').map(l =>
 /**
  * Starts the learner's application. Throws a JavaError if Spring would refuse to start.
  * `code` is text, or a list of { name, code } files. A .properties file holds settings,
- * and `settings` overrules it, like the settings of the machine it runs on.
+ * and `settings` overrules it, like the settings of the machine it runs on. `redis` is a
+ * server from redis/server.js, if it's not one of its own.
  */
-export function startApp(code, { settings = {}, page } = {}) {
+export function startApp(code, { settings = {}, page, redis: server } = {}) {
   const files = typeof code === 'string' ? [{ name: 'App.java', code }] : code
   const java = []
   let line = 1
@@ -108,12 +110,13 @@ export function startApp(code, { settings = {}, page } = {}) {
   const program = parseAll(java)
   check(program, KNOWN)
   const rt = createRuntime(program)
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES])
   rt.functional = new Set(['UserDetailsService'])
-  Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], Authentication: ['Principal'], GrantedAuthority: ['SimpleGrantedAuthority'] })
+  Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], Authentication: ['Principal'], GrantedAuthority: ['SimpleGrantedAuthority'], TypedTuple: ['DefaultTypedTuple'] })
   const security = installSecurity(rt)
   const runTests = installJunit(rt)
   const http = installHttp(rt)
+  const redis = installRedis(rt, server)
   const db = createDatabase(rt)
   const own = [...rt.classes.values()].filter(c => !c.native)
 
@@ -185,6 +188,7 @@ export function startApp(code, { settings = {}, page } = {}) {
     const value = mark({ annotations }, 'Value')
     if (value) return setting(value, type, line)
     if (type.name === 'HttpSecurity') return security.http()
+    if (type.name === 'StringRedisTemplate') return redis.template
     if (type.name === 'List' || type.name === 'Collection') return new JList(matching(type.args[0]).map(get))
     if (type.name === 'Set') return rt.library.construct.LinkedHashSet(new JList(matching(type.args[0]).map(get)))
     if (type.name === 'Map' && type.args[0]?.name === 'String') return rt.library.makeMap(matching(type.args[1]).map(s => [beanName(s), get(s)]))
@@ -369,5 +373,5 @@ export function startApp(code, { settings = {}, page } = {}) {
     rt.invokeMethod(null, at.m, at.m.params.map(() => new JArray([], 'String')))
   }
 
-  return { rt, request, routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
+  return { rt, redis, request, routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
 }
