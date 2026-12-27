@@ -83,11 +83,13 @@
 }
 @media (max-width: 860px) {
   .stop-prop { width: 104px; height: 78px; }
+  .is-left .stop-prop { display: none; } /* The name needs the room. */
   /* All six lines stay in view, with the name under the bullet. */
   .regions { padding-block: 10px; }
   .regions a { flex-direction: column; gap: 7px; padding: 9px 5px; text-align: center; }
   .regions a > span:last-child { width: 100%; justify-items: center; gap: 5px; }
   .regions .meter { width: 100%; max-width: 76px; height: 6px; }
+  .regions b { letter-spacing: -0.03em; }
 }
 @media (max-width: 560px) {
   .regions { grid-template-columns: repeat(3, minmax(0, 1fr)); }

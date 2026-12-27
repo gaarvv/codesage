@@ -26,6 +26,7 @@ import { GROUPS, scoreBuild } from '../game/scores.js'
 import { play } from '../game/sound.js'
 import { finishBuild, getProgress, isBuilt, markShown, projectKey, projectOf, saveFiles, useLanguage, useProgress } from '../game/store.js'
 import NotFound from './NotFound.jsx'
+import '../styles/design.css'
 
 // Only system design has one. It can read Java, so it’s not small.
 const Stage = lazy(() => import('../components/Stage.jsx'))

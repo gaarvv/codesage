@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { LANGUAGES } from '../content/language.js'
 import { readClasses } from '../diagram/read.js'
 import Diagram from './Diagram.jsx'
+import '../styles/design.css'
 
 /** The classes of an example, which join the drawing one step at a time. */
 export default function ClassPicture({ visual, step, code, kind }) {

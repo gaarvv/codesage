@@ -29,7 +29,7 @@ export default function Home() {
         <Crossing line={country} className="hero-scene">
           <div className="hero-copy">
             <h1>Learn backend by running a railway</h1>
-            <p>SQL, Postgres, MongoDB, Node.js, Spring Boot and system design, from the first line to a finished project. Learn one small idea at a time, build something with it, and take a test after every module.</p>
+            <p>SQL, Postgres, MongoDB, Node.js, Spring Boot and system design, from the first line to a finished project. Learn one small idea at a time, build something with it, and prove it in a test.</p>
             <div className="actions">
               {next
                 ? <Link className="btn btn-main btn-big" to={next.to}>{returning ? `Continue to ${next.name}` : 'Start the first stop'}</Link>

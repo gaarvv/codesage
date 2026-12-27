@@ -27,15 +27,6 @@
 .files:has(.langs) { display: flex; flex-wrap: wrap; align-items: end; gap: 0 12px; }
 .files:has(.langs) .files-list { flex: 1; min-width: 0; }
 .files:has(.langs) .files-form { order: 3; flex: 1 0 100%; }
-.langs { flex: none; display: flex; gap: 3px; align-self: center; margin-bottom: 8px; padding: 4px; border-radius: 13px; background: rgb(255 255 255 / 14%); }
-.langs button { min-height: 36px; padding: 6px 13px 2px; border-radius: 10px; color: #d5e2dc; font-weight: 750; font-size: 0.95rem; }
-.langs button:hover { color: #fff; }
-.langs button[aria-pressed='true'] { background: #fff; color: #10231f; }
-.langs :focus-visible { outline-color: var(--line-sql); }
-.langs[data-light] { justify-self: start; margin: 0; background: color-mix(in srgb, var(--line) 16%, var(--panel)); }
-.langs[data-light] button { min-height: 42px; padding-inline: 18px; color: var(--ink); }
-.langs[data-light] button[aria-pressed='true'] { background: var(--line); color: var(--on-line); }
-.langs[data-light] :focus-visible { outline-color: var(--line-postgres); }
 .exam-language { display: grid; gap: 8px; }
 /* In a lesson, it stands next to the stars. */
 .has-langs .goal { grid-template-columns: auto 1fr auto; row-gap: 8px; }

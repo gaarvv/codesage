@@ -25,6 +25,7 @@ import { dailyLevel, shuffle, starsFor } from '../game/rules.js'
 import { play } from '../game/sound.js'
 import { clearDraft, finishLevel, getProgress, saveDraft, useLanguage, workKey } from '../game/store.js'
 import NotFound from './NotFound.jsx'
+import '../styles/design.css'
 
 export default function Play() {
   const { id } = useParams()

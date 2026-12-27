@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Diagram from './Diagram.jsx'
+import '../styles/design.css'
 
 const method = (name, ...params) => ({ name, params })
 const secret = name => ({ name, hidden: true })

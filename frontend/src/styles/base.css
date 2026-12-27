@@ -208,3 +208,14 @@ dialog::backdrop { background: rgb(8 20 17 / 65%); }
 .jobs .btn { padding-inline: 14px; }
 /* In code, every letter stands on its own. */
 code, pre, .cm-editor, input { font-variant-ligatures: none; }
+
+/* Java or JavaScript, on the map, in lessons and in builds */
+.langs { flex: none; display: flex; gap: 3px; align-self: center; margin-bottom: 8px; padding: 4px; border-radius: 13px; background: rgb(255 255 255 / 14%); }
+.langs button { min-height: 36px; padding: 6px 13px 2px; border-radius: 10px; color: #d5e2dc; font-weight: 750; font-size: 0.95rem; }
+.langs button:hover { color: #fff; }
+.langs button[aria-pressed='true'] { background: #fff; color: #10231f; }
+.langs :focus-visible { outline-color: var(--line-sql); }
+.langs[data-light] { justify-self: start; margin: 0; background: color-mix(in srgb, var(--line) 16%, var(--panel)); }
+.langs[data-light] button { min-height: 42px; padding-inline: 18px; color: var(--ink); }
+.langs[data-light] button[aria-pressed='true'] { background: var(--line); color: var(--on-line); }
+.langs[data-light] :focus-visible { outline-color: var(--line-postgres); }

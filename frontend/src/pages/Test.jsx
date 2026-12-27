@@ -20,6 +20,7 @@ import { draw, moduleState, PASS, QUESTIONS, scoreTest, solved, TASKS } from '..
 import { play } from '../game/sound.js'
 import { finishTest, getProgress, useLanguage, useProgress } from '../game/store.js'
 import NotFound from './NotFound.jsx'
+import '../styles/design.css'
 
 const STEPS = QUESTIONS + TASKS
 

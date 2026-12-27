@@ -13,6 +13,7 @@ import { readClasses } from '../diagram/read.js'
 import { courseScore, nextStep } from '../game/scores.js'
 import { isBuilt, projectKey, projectOf, restartProject, useLanguage, useProgress } from '../game/store.js'
 import NotFound from './NotFound.jsx'
+import '../styles/design.css'
 
 /** Most courses have one project, which grows. In system design, every module has its own. */
 export default function Project() {

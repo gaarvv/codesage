@@ -61,6 +61,7 @@
 
 
 @media (max-width: 960px) {
+  .hero-copy > p { max-width: 25em; }
   .home-how, .home-design, .home-board { grid-template-columns: minmax(0, 1fr); }
   .home-arcade ul { grid-template-columns: 1fr 1fr; }
   .posters { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; margin-inline: calc(-1 * var(--pad)); padding: 4px var(--pad) 14px; }
