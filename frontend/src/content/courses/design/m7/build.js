@@ -322,7 +322,7 @@ const redis = createClient({ url: process.env.REDIS_URL, disableOfflineQueue: tr
 // Without this line, the whole program would end when Redis goes away.
 // The client keeps trying to reach it, all by itself.
 redis.on('error', () => {})
-redis.connect()
+redis.connect().catch(() => {})
 
 module.exports = redis
 ` }),

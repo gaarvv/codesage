@@ -2,8 +2,9 @@
 import { bare } from '../engine/sources.js'
 import { COMPOSE, LOCAL } from './postgres.js'
 import { address, code, readme } from './readme.js'
+import { REDIS_HERE, withRedis } from './redis.js'
 
-const VERSIONS = { express: '^5.3.0', pg: '^8.23.1' }
+const VERSIONS = { express: '^5.3.0', pg: '^8.23.1', redis: '^6.4.0' }
 /** Only for tests: a small Postgres in memory, so nobody’s real database is touched. */
 const FOR_TESTS = { '@electric-sql/pglite': '^0.6.4' }
 
@@ -62,16 +63,20 @@ for (const name of ${JSON.stringify(names).replace(/"/g, "'").replace(/,/g, ', '
   })
 }
 `
-const STARTS = `const { test, before, after } = require('node:test')
+const starts = redis => `const { test, before, after } = require('node:test')
 const assert = require('node:assert/strict')
 
 // Nothing here touches the database, but the app wants to know where it is.
 process.env.DATABASE_URL ??= '${LOCAL}'
-const app = require('./app')
+const app = require('./app')${redis ? `
+const redis = require('./${redis}')` : ''}
 
 let server
 before(() => new Promise(ready => { server = app.listen(0, ready) }))
-after(() => server.close())
+${redis ? `after(() => {
+  server.close()
+  redis.destroy() // Otherwise it keeps the program running, and looks for Redis for ever.
+})` : 'after(() => server.close())'}
 
 test('the app starts, and knows what it does not have', async () => {
   const response = await fetch(\`http://localhost:\${server.address().port}/no/such/page\`)
@@ -93,6 +98,7 @@ function routes(files) {
 const settingsOf = (text, checked) => Object.entries({
   PORT: '3000',
   DATABASE_URL: checked ? null : { text: 'it looks for Postgres on this computer' },
+  REDIS_URL: { text: 'it looks for Redis on this computer' },
   TIMETABLE_URL: { text: 'timetables can’t be imported' },
   PROXIES: '0',
 }).filter(([name]) => name === 'PORT' || new RegExp(`\\b${name}\\b`).test(text))
@@ -108,10 +114,13 @@ export function nodeProject({ files, given, project, stage, site, page, more }) 
   const packages = Object.keys(VERSIONS).filter(uses)
   const forTests = Object.keys(FOR_TESTS).filter(uses)
   const start = 'node --env-file-if-exists=.env'
+  // The file that connects to Redis, and gives the client to the others.
+  const redis = packages.includes('redis') && Object.entries(all).find(([name, c]) => name.endsWith('.js') && !name.endsWith('.test.js') && /\bcreateClient\(/.test(bare(c)))?.[0].replace(/\.js$/, '')
   const own = {
-    ...(hasApp && { 'server.js': SERVER, 'app.test.js': STARTS }),
+    ...(hasApp && { 'server.js': SERVER, 'app.test.js': starts(redis) }),
     ...(!hasApp && { 'project.test.js': loads(Object.keys(all).filter(f => /\.js$/.test(f) && !/\.test\.js$/.test(f)).map(f => f.replace(/\.js$/, ''))) }),
-    ...(tables.length && { 'setup.js': setup(tables), 'compose.yaml': COMPOSE, '.env.example': `DATABASE_URL=${LOCAL}\nPORT=3000\n` }),
+    ...(tables.length && { 'setup.js': setup(tables), 'compose.yaml': redis ? withRedis(COMPOSE) : COMPOSE, '.env.example': `DATABASE_URL=${LOCAL}\n${redis ? `REDIS_URL=${REDIS_HERE}\n` : ''}PORT=3000\n` }),
+    ...(redis && !tables.length && { 'compose.yaml': withRedis(), '.env.example': `REDIS_URL=${REDIS_HERE}\nPORT=3000\n` }),
   }
   const api = hasApp ? routes(all) : []
   const open = api.find(r => r.verb === 'GET' && !r.path.includes(':'))
@@ -121,7 +130,7 @@ export function nodeProject({ files, given, project, stage, site, page, more }) 
     'README.md': readme({
       project, stage, site,
       run: [
-        `You need Node.js 22.9 or later${tables.length ? ', and a Postgres database. If you have Docker, `docker compose up -d` starts one' : ''}.`,
+        `You need Node.js 22.9 or later${tables.length && redis ? ', a Postgres database and a Redis. If you have Docker, `docker compose up -d` starts both' : tables.length ? ', and a Postgres database. If you have Docker, `docker compose up -d` starts one' : redis ? ', and a Redis. If you have Docker, `docker compose up -d` starts one' : ''}.`,
         ...(tables.length ? [code('npm install\ncp .env.example .env\nnpm run setup\nnpm start'), 'Put the address of your database in `.env`. `npm run setup` creates the tables, and leaves tables alone that are already there.'] : hasApp ? [code('npm install\nnpm start')] : ['There’s no server yet, only the parts for one. Try them in a terminal:', code('node -p "require(\'./fares\').price(3, 40)"')]),
         ...(page ? ['Then open http://localhost:3000 in your browser.'] : hasApp ? [`The app then listens on http://localhost:3000${open ? `. Try http://localhost:3000${open.path}` : ''}`] : []),
         ...(staff ? ['Everyone who signs up is a customer. To make someone staff, change it in the database:', code('UPDATE accounts SET role = \'staff\' WHERE email = \'you@example.com\';', 'sql')] : []),

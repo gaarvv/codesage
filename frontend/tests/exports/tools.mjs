@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startMongo } from '../mongodb.mjs'
 import { startPostgres } from '../postgres.mjs'
+import { startRedis } from '../redis/real.mjs'
 
 let postgres
 let mongo
@@ -116,6 +117,9 @@ const startDesign = (command, setting) => async (folder, id, port, { live }) => 
     const tests = await run('npm test', folder, env)
     must(tests.ok && /^(?:#|ℹ) skipped 0$/m.test(tests.said), `npm test, with a database: ${tests.said}`)
   }
+  // Its own tests ran without a Redis. The app gets a real one, until that goes away.
+  const redis = existsSync(join(folder, 'compose.yaml')) && /image: redis/.test(readFileSync(join(folder, 'compose.yaml'), 'utf8')) && await startRedis()
+  if (redis) Object.assign(env, { REDIS_URL: redis.url, REDIS_PORT: String(redis.port) })
   const server = spawn('sh', ['-c', `exec ${command}`], { cwd: folder, env: { ...process.env, ...env } })
   let said = ''
   server.stdout.on('data', d => { said += d })
@@ -129,14 +133,20 @@ const startDesign = (command, setting) => async (folder, id, port, { live }) => 
     let page
     for (let i = 0; i < 300 && !page && server.exitCode === null; i++) page = await ask('GET', '/').catch(() => new Promise(r => setTimeout(r, 100)))
     must(page?.status === 200 && /text\/html/.test(page.type) && page.text.includes('</html>'), `The page: ${page?.status} ${page?.type} ${said.slice(-3000)}`)
-    for (const [line, body, status, part] of live) {
+    const answers = async list => { for (const [line, body, status, part] of list) {
       const [method, url] = line.split(' ')
       const answer = await ask(method, url, body)
       must(answer.status === status && answer.text.includes(part), `${line} should answer ${status} with ${part}: ${answer.status} ${answer.text}`)
+    } }
+    await answers(live)
+    if (redis) {
+      must((await redis.look.keys('*')).length > 0, 'There’s nothing in Redis.')
+      await redis.stop()
+      await answers(live.filter(([line]) => line.startsWith('GET ')))
     }
-  } finally { server.kill('SIGTERM') }
+  } finally { server.kill('SIGTERM'); await redis?.end?.() }
   await ended
-  return `${stored ? 'passes with a real Postgres, ' : ''}opens its page, and answers ${live.length} requests`
+  return `${stored ? 'passes with a real Postgres, ' : ''}opens its page, and answers ${live.length} requests${redis ? ', also after Redis is gone' : ''}`
 }
 
 const MAVEN = { test: 'mvn -B -ntp package', count: said => /Tests run: (\d+), Failures: 0, Errors: 0, Skipped: 0\s*$/m.exec(said.split('Results:')[1] ?? '')?.[0].trim() }

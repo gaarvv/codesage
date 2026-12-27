@@ -1,6 +1,7 @@
 // Turns the learner's files into a Spring Boot project that Maven can build.
 import { bare } from '../engine/sources.js'
 import { address, code, readme } from './readme.js'
+import { SETTINGS, withRedis } from './redis.js'
 
 const SPRING_BOOT = '4.2.1'
 
@@ -96,13 +97,14 @@ function pom(all, { repo, about }) {
   const parts = [
     starter('webmvc'),
     /jakarta\.validation/.test(all) && starter('validation'),
-    /jakarta\.persistence|springframework\.data/.test(all) && `${starter('data-jpa')}
+    /jakarta\.persistence|springframework\.data\.(?!redis)/.test(all) && `${starter('data-jpa')}
     <dependency>
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
       <scope>runtime</scope>
     </dependency>`,
     /springframework\.security/.test(all) && starter('security'),
+    /springframework\.data\.redis/.test(all) && starter('data-redis'),
     /springframework\.cache/.test(all) && starter('cache'),
     starter('test', 'test'),
   ]
@@ -201,7 +203,13 @@ export function springProject({ files, given, project, stage, site, page, more, 
   const written = Object.values(out).join('\n')
   if (!own.has('Application')) out[`src/main/java/${home}/Application.java`] = APPLICATION(home)
   if (!own.has('ApplicationTest')) out[`src/test/java/${home}/ApplicationTest.java`] = STARTS(home)
-  const settings = Object.entries(all).filter(([name]) => name.endsWith('.properties')).map(([, text]) => text.trim()).join('\n')
+  const redis = /springframework\.data\.redis/.test(written)
+  const settings = [
+    ...Object.entries(all).filter(([name]) => name.endsWith('.properties')).map(([, text]) => text.trim()),
+    redis && SETTINGS,
+    // With Redis in the project, @Cacheable would use it as well.
+    redis && /springframework\.cache/.test(written) && 'spring.cache.type=simple',
+  ].filter(Boolean).join('\n')
   const stored = /jakarta\.persistence/.test(written)
   if (settings || stored) out['src/main/resources/application.properties'] = `${settings}\n${stored && !/spring\.datasource/.test(settings) ? DATABASE : ''}`.trimStart()
   if (page) out['src/main/resources/static/index.html'] = page
@@ -211,13 +219,14 @@ export function springProject({ files, given, project, stage, site, page, more, 
   return {
     'README.md': readme({
       project, stage, site,
-      run: ['You need Java 21 and [Maven](https://maven.apache.org).', code('mvn spring-boot:run'), page ? 'Then open http://localhost:8080 in your browser.' : `The app then listens on http://localhost:8080${open ? `. Try http://localhost:8080${open.path}` : ''}`],
+      run: [redis ? 'You need Java 21, [Maven](https://maven.apache.org) and a Redis. If you have Docker, `docker compose up -d` starts one.' : 'You need Java 21 and [Maven](https://maven.apache.org).', code('mvn spring-boot:run'), page ? 'Then open http://localhost:8080 in your browser.' : `The app then listens on http://localhost:8080${open ? `. Try http://localhost:8080${open.path}` : ''}`],
       settings: variables.map(([, name, otherwise]) => [name, otherwise]),
       test: 'mvn test',
       api, more,
     }),
     '.gitignore': 'target/\ndata/\n.env\n.idea/\n.vscode/\n',
     'pom.xml': pom(written, project),
+    ...(redis && { 'compose.yaml': withRedis() }),
     ...out,
   }
 }

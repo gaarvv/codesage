@@ -38,6 +38,9 @@ for (const line of LINES) {
   }
 }
 
+/** From the first failed test on, or else the end. */
+const excerpt = lines => { const i = lines.findIndex(l => /^not ok/.test(l)); return i < 0 ? lines.slice(-45) : lines.slice(Math.max(0, i - 25), i + 20) }
+
 let bad = 0
 await Promise.all(Array.from({ length: 3 }, async () => {
   while (jobs.length) {
@@ -48,7 +51,7 @@ await Promise.all(Array.from({ length: 3 }, async () => {
     if (ok && count && tools.live) try { live = `, ${await tools.live(folder, id, 45000 + Math.floor(Math.random() * 5000), build)}` } catch (e) { live = null; bad++; console.log(`✗ ${id}: ${e.message}`) }
     if (live === null) continue
     if (ok && count) console.log(`✓ ${id}: ${count}${live}`)
-    else { bad++; console.log(`✗ ${id}\n${said.split('\n').filter(l => !/^\s+at |Picked up/.test(l)).slice(-45).join('\n')}`) }
+    else { bad++; console.log(`✗ ${id}\n${excerpt(said.split('\n').filter(l => !/^\s+at |Picked up/.test(l))).join('\n')}`) }
   }
 }))
 await stopTools()
