@@ -45,7 +45,7 @@ describe('explainers', () => {
     const only = Object.entries(visual.only ?? {}).map(([t, ids]) => `ALTER TABLE ${t} DISABLE TRIGGER ALL; DELETE FROM ${t} WHERE id NOT IN (${ids}); ALTER TABLE ${t} ENABLE TRIGGER ALL;`).join(' ')
     const setup = [id === 'pg-3' ? "CREATE TABLE settings (key text primary key, value text); INSERT INTO settings VALUES ('theme','light'), ('language','en');" : level.setup, only].filter(Boolean).join(' ')
     const check = visual.check ?? (id === 'pg-3' ? 'SELECT key, value FROM settings' : '')
-    const { table, error } = await sql.run({ setup, code: `${level.example.trim().replace(/;?$/, ';')} ${check}` })
+    const { table, error } = await sql.run({ level, setup, code: `${level.example.trim().replace(/;?$/, ';')} ${check}` })
     expect(error).toBeUndefined()
     const rows = plain(table.rows)
     // An ORDER BY inside brackets sorts a window or a list, not the result.

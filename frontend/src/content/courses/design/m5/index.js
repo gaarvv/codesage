@@ -537,11 +537,11 @@ CREATE INDEX lockers_by_person ON lockers (person_id);
 INSERT INTO lockers (person_id, number, day)
 VALUES (1, 12, '2026-03-04'), (2, 12, '2026-03-05')
 RETURNING *;`,
-    visual: film('lockers', ['id', 'person_id', 'number', 'day'], [{ key: 1, id: 1, person_id: 1, number: 12, day: '4 March' }, { key: 2, id: 2, person_id: 2, number: 12, day: '5 March' }])
+    visual: film('lockers', ['id', 'person_id', 'number', 'day'], [{ key: 1, id: 1, person_id: 1, number: 12, day: '2026-03-04' }, { key: 2, id: 2, person_id: 2, number: 12, day: '2026-03-05' }])
       .step([2, 10, 11], 'Two people rent a locker. The database numbers the rows by itself.')
-      .step([3], 'Somebody writes a row for person 9. There’s no such person, so it doesn’t get in.', ({ rows }) => ({ rows: [...rows, { key: 'a', id: '–', person_id: 9, number: 3, day: '4 March' }], off: ['a'], hot: ['person_id'] }))
-      .step([4], 'There are only 40 lockers. The check refuses number 99.', ({ rows }) => ({ rows: [...rows.slice(0, 2), { key: 'b', id: '–', person_id: 3, number: 99, day: '4 March' }], off: ['b'], hot: ['number'] }))
-      .step([6], 'Locker 12 is taken on 4 March. On 5 March, the pair was a different one, so that was fine.', ({ rows }) => ({ rows: [...rows.slice(0, 2), { key: 'c', id: '–', person_id: 3, number: 12, day: '4 March' }], off: ['c'], hot: ['number', 'day'] }))
+      .step([3], 'Somebody writes a row for person 9. There’s no such person, so it doesn’t get in.', ({ rows }) => ({ rows: [...rows, { key: 'a', id: '–', person_id: 9, number: 3, day: '2026-03-04' }], off: ['a'], hot: ['person_id'] }))
+      .step([4], 'There are only 40 lockers. The check refuses number 99.', ({ rows }) => ({ rows: [...rows.slice(0, 2), { key: 'b', id: '–', person_id: 3, number: 99, day: '2026-03-04' }], off: ['b'], hot: ['number'] }))
+      .step([6], 'Locker 12 is taken on 4 March. On 5 March, the pair was a different one, so that was fine.', ({ rows }) => ({ rows: [...rows.slice(0, 2), { key: 'c', id: '–', person_id: 3, number: 12, day: '2026-03-04' }], off: ['c'], hot: ['number', 'day'] }))
       .step([8], 'People ask for their own lockers all day. With an index, the database finds them without reading every row.', ({ rows }) => ({ rows: rows.slice(0, 2), hot: ['person_id'] })).done(),
     task: 'Create the table `tickets`, so that last week can’t happen again. The database chooses the `id`. `trip_id` and `person_id` say what it’s for and whose it is. `seat` is from 1 to 80, and `cents` is the price, never below 0. None of them may be missing, and each seat is sold once per trip. All day long, people look up their own tickets, so make that fast.',
     starter: `CREATE TABLE tickets (

@@ -54,6 +54,8 @@ export default function Board({ item, value, onChange, play, says, busy, onRun, 
   const [news, setNews] = useState('')
   const evening = useEvening(play, onOver)
   const board = useRef(null)
+  const bar = useRef(null)
+  const used = useRef(false)
   const chosen = picked && partOf(drawing, picked) ? picked : null
   const breakable = [...new Set((item.checks ?? item.tests).map(c => c.options?.broken).filter(Boolean))]
   const first = breakable.map(kind => ofKind(drawing, kind)[0]).find(Boolean)
@@ -73,11 +75,15 @@ export default function Board({ item, value, onChange, play, says, busy, onRun, 
   const take = id => { setNews(`${name(id)} is gone.`); setPicked(null); save(remove(drawing, id)) }
   const pick = id => { setPicked(chosen === id ? null : id); setTarget(null); setFresh(null) }
   const back = () => { undo(); setFresh(null); setNews('Undone.') }
-  const start = how => { setPicked(null); setFresh(null); how(); requestAnimationFrame(() => board.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })) }
+  // The button that was pressed makes way for another one. That one gets the focus, or people without a mouse would start from the top.
+  useEffect(() => {
+    if (used.current && document.activeElement === document.body) (bar.current?.querySelector('.btn-main:enabled') ?? bar.current?.querySelector('button:enabled'))?.focus({ preventScroll: true })
+  }, [busy, evening.running])
+  const start = how => { used.current = true; setPicked(null); setFresh(null); how(); requestAnimationFrame(() => board.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })) }
 
   return (
     <div className="board" ref={board}>
-      <div className="board-bar">
+      <div className="board-bar" ref={bar}>
         <output className="board-clock" aria-label="Time in the game">{clock(minute ? evening.at : 0)}</output>
         <p>{minute ? `${number(minute.people)} requests a second` : `At rush hour, ${number(scene.people)} requests a second`}</p>
         {evening.running

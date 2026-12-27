@@ -48,6 +48,7 @@ const PAGE = 6
 let links = [] // what is on the wall
 let next = null // the way to the older ones
 let fresh = null // the code that was just made
+let offer = 0
 
 function say(text, no = false) {
   $('display').textContent = text
@@ -55,6 +56,13 @@ function say(text, no = false) {
 }
 
 const older = async after => call('GET', '/links?limit=' + PAGE + (after ? '&after=' + encodeURIComponent(after) : ''))
+
+/** Back to the newest ones. */
+async function newest() {
+  const page = await older()
+  links = page.links
+  next = page.next
+}
 
 function draw() {
   $('empty').hidden = links.length > 0
@@ -129,7 +137,8 @@ $('make').onsubmit = event => {
     fresh = made.code
     say('/' + made.code + ' is ready for the poster.')
     $('code').value = ''
-    $('url').value = OFFERS[links.length % OFFERS.length]
+    $('url').value = OFFERS[++offer % OFFERS.length]
+    await newest()
   })
 }
 $('more').onclick = () => act(async () => {
@@ -139,9 +148,5 @@ $('more').onclick = () => act(async () => {
 })
 
 $('url').value = OFFERS[0]
-act(async () => {
-  const page = await older()
-  links = page.links
-  next = page.next
-})`,
+act(newest)`,
 })
