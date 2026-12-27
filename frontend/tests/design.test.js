@@ -213,6 +213,19 @@ describe('taking a module home', () => {
     expect(alone['README.md']).toContain('No track leads from People to a server')
     expect(alone['README.md']).not.toMatch(/undefined|NaN|Infinity|What each part is good for|--without/)
   })
+  it('brings a Redis along for whoever needs one, and only for them', () => {
+    const [inJava, inJs] = [java, js].map(inOne => home(inOne('design-m7-build')))
+    for (const files of [inJava, inJs]) {
+      expect(files['compose.yaml']).toMatch(/image: redis:8\n/)
+      expect(files['README.md']).toContain('Redis')
+    }
+    expect(inJava['pom.xml']).toContain('spring-boot-starter-data-redis')
+    expect(inJava['src/main/resources/application.properties']).toContain('spring.data.redis.timeout=300ms')
+    expect(inJs['compose.yaml']).toMatch(/image: postgres[\s\S]*image: redis:8[\s\S]*\nvolumes:/)
+    expect(JSON.parse(inJs['package.json']).dependencies).toMatchObject({ redis: expect.any(String), pg: expect.any(String) })
+    expect(inJs['.env.example']).toContain('REDIS_URL=redis://localhost:6379')
+    for (const build of [java('design-m8-build'), js('design-m9-build')]) expect(JSON.stringify(home(build))).not.toMatch(/redis/i)
+  })
   it('works with half-finished code too', () => {
     const build = java('design-m1-build')
     const files = takeHome({ line: DESIGN, build, files: { ...build.adds, 'CarPark.java': 'class CarPark { oops' }, site: 'https://codesage.example' })
