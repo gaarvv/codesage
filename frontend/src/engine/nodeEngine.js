@@ -5,7 +5,8 @@ import { dispatch } from './node/express.js'
 import { openDatabase, resetDatabase } from './node/pg.js'
 import { jsObjects } from './node/objects.js'
 import { NodeProblem, startProgram, syntaxError } from './node/program.js'
-import { assert, complaint, explain, projectOf, wait, withLimit } from './node/project.js'
+import { assert, complaint, explain, placeIn, projectOf, wait, withLimit } from './node/project.js'
+import { nodeTurns } from './node/turns.js'
 import { Problem, tools } from './objects.js'
 import { extras, inOrder, look, MISFIT, planted } from './sources.js'
 
@@ -24,8 +25,7 @@ async function send(app, method, url, { body, rawBody, headers = {}, ip } = {}) 
 }
 
 /** What a check gets to work with. */
-function helpers(program, level, project, db) {
-  const trace = [] // what was done and what came back, to show next to a failed check
+function helpers(program, level, project, db, trace = []) { // `trace`: what was done and what came back, to show next to a failed check
   const request = async (app, method, url, options) => {
     const errors = program.unhandled.length
     const res = await send(app, method, url, options)
@@ -34,7 +34,9 @@ function helpers(program, level, project, db) {
     return { ...res, unhandled: Boolean(thrown) }
   }
   let app
-  const objects = tools(jsObjects(program, project.all, e => complaint(e, project)), trace)
+  const tell = e => complaint(e, project)
+  const driver = jsObjects(program, project.all, tell)
+  const objects = tools(driver, trace)
   const t = {
     ...objects, assert, wait, request, logs: program.logs, load: program.load, fetch: program.fetch, signal: program.signal, env: program.env, exits: program.exits, express: program.express,
     get exports() { return program.load(project.main) },
@@ -44,7 +46,7 @@ function helpers(program, level, project, db) {
     /** Runs another server for the learner's code to talk to. */
     serve: other => new Promise(done => { const server = program.network.listen(other, 0, () => done(`http://localhost:${server.address().port}`)) }),
   }
-  return { t, trace }
+  return { t, trace, driver, tell }
 }
 
 const lineAt = (text, position) => (position ? text.slice(0, Number(position) - 1).split('\n').length : null)
@@ -171,6 +173,8 @@ export async function grade({ level, code, files, beat = () => {} }) {
     const scene = { ...project, all: { ...project.all, ...more }, ours: Object.keys(more) }
     const { program } = await start(scene.all, test) // every check starts clean, so order never matters
     const { t, trace } = helpers(program, level, scene, db)
+    const fresh = clock => { const other = startProgram(scene.all, { env: { ...ENV, ...level.env, ...test.env }, clock }); return { ...helpers(other, level, scene), stop: other.stop } }
+    t.together = nodeTurns({ fresh, place: e => placeIn(e, scene), trace })
     try {
       await withLimit(async () => test.run(t), db ? 8000 : 4000)
       said ??= { ok: true, logs: program.logs }

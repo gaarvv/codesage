@@ -37,21 +37,25 @@ export function syntaxError(name, code) {
 
 /** The engine writes this[#prices] in its messages, but nobody types it like that. */
 export const readable = message => String(message).replace(/\[(#\w+)\]/g, '.$1')
-/** Where an error came from in the learner's own files: { name, line }. */
-export function placeOf(error, files) {
+/** Every line an error went through in these files, the last one first: { name, line }. */
+export function placesOf(error, files) {
+  const out = []
   for (const [, path, line] of String(error?.stack ?? '').matchAll(/(\/app\/[\w./-]+?\.(?:js|json)):(\d+)/g)) {
     const name = path.slice(ROOT.length + 1)
-    if (name in files) return { name, line: Number(line) - 2 }
+    if (name in files) out.push({ name, line: Number(line) - 2 })
   }
-  return null
+  return out
 }
+/** Where an error came from in the learner's own files. */
+export const placeOf = (error, files) => placesOf(error, files)[0] ?? null
 
 /**
  * @param files  { name: code }
  * @param env    what process.env holds
  * @param db     a Postgres, if the code needs one
+ * @param clock  other timers than the usual ones: { setTimeout, clearTimeout }
  */
-export function startProgram(files, { env = {}, db, modules = {} } = {}) {
+export function startProgram(files, { env = {}, db, modules = {}, clock = { setTimeout: (...a) => setTimeout(...a), clearTimeout: id => clearTimeout(id) } } = {}) {
   const logs = []
   const timers = new Set()
   const servers = new Map()
@@ -70,7 +74,7 @@ export function startProgram(files, { env = {}, db, modules = {} } = {}) {
     return t
   }
   const time = {
-    setTimeout: timer(setTimeout, clearTimeout, true), setInterval: timer(setInterval, clearInterval, false),
+    setTimeout: timer(clock.setTimeout, clock.clearTimeout, true), setInterval: timer(setInterval, clearInterval, false),
     clearTimeout: t => t?.stop?.(), clearInterval: t => t?.stop?.(), setImmediate: (fn, ...a) => time.setTimeout(fn, 0, ...a), clearImmediate: t => t?.stop?.(),
   }
   const crash = e => { if (!(e instanceof Exit)) write('error')(e) }

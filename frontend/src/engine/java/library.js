@@ -419,6 +419,7 @@ export function createLibrary(rt) {
   }
 
   // ---- Counters and locks. `rt.turns` watches them when several callers are played through. ----
+  const guarded = c => Object.assign(c, { guarded: true })
   const held = l => { if (!l.holds) raise('IllegalMonitorStateException', null, 'This lock isn’t held right now, so it can’t be unlocked.') }
   const step = (get, set) => (a, ...rest) => { const old = a.value; const next = get(old, ...rest); a.value = a.type === 'AtomicInteger' && typeof next === 'number' ? next | 0 : next; return set ? a.value : old }
   const cell = {
@@ -432,7 +433,7 @@ export function createLibrary(rt) {
   }
   const lock = {
     lock: l => { rt.turns?.enter(l); l.holds++ }, lockInterruptibly: l => lock.lock(l),
-    unlock: l => { held(l); if (--l.holds === 0) rt.turns?.leave(l) },
+    unlock: l => { held(l); l.holds--; rt.turns?.leave(l) },
     tryLock: l => { if (rt.turns && !rt.turns.tryEnter(l)) return false; l.holds++; return true },
     isLocked: l => l.holds > 0, isHeldByCurrentThread: l => l.holds > 0, getHoldCount: l => l.holds,
   }
@@ -578,10 +579,11 @@ export function createLibrary(rt) {
     IntStream: { range: (a, b) => new JStream(range(a, b), 'int'), rangeClosed: (a, b) => new JStream(range(a, b + 1), 'int') },
     Collections: {
       emptyList: () => new JList([], true), emptyMap: () => fixedMap([]), emptySet: () => locked(makeSet([])), unmodifiableList: l => locked(l, 'List'), unmodifiableSet: s => locked(s), unmodifiableMap: m => locked(m, 'Map'), unmodifiableCollection: c => locked(c, 'Collection'), singletonList: v => new JList([v], true), singleton: v => locked(makeSet([v])),
-      synchronizedList: l => l, synchronizedMap: m => m, synchronizedSet: s => s, sort: (l, c) => listTable.sort(l, c), max: (l, c) => { const items = itemsOf(l); return items.length ? best(items, byComparator(c), 1) : none() }, min: (l, c) => { const items = itemsOf(l); return items.length ? best(items, byComparator(c), -1) : none() }, reverse: l => { change(l, items => { items.reverse() }) }, reverseOrder: c => comparator((a, b) => byComparator(c)(b, a)),
+      synchronizedList: guarded, synchronizedMap: guarded, synchronizedSet: s => { guarded(s.map); return s }, sort: (l, c) => listTable.sort(l, c), max: (l, c) => { const items = itemsOf(l); return items.length ? best(items, byComparator(c), 1) : none() }, min: (l, c) => { const items = itemsOf(l); return items.length ? best(items, byComparator(c), -1) : none() }, reverse: l => { change(l, items => { items.reverse() }) }, reverseOrder: c => comparator((a, b) => byComparator(c)(b, a)),
       swap: (l, i, j) => { change(l, items => { [items[i], items[j]] = [items[j], items[i]] }) }, nCopies: (n, v) => new JList(Array(n).fill(v), true), frequency: (c, v) => itemsOf(c).filter(x => equals(v, x)).length, addAll: (c, ...a) => a.map(v => methods[kindOf(bare(c))].add(bare(c), v)).includes(true), disjoint: (a, b) => !itemsOf(a).some(v => has(bare(b), v)),
       shuffle: (l, r = construct.Random()) => { change(l, items => { for (let i = items.length; i > 1; i--) { const j = random.nextInt(r, i); [items[i - 1], items[j]] = [items[j], items[i - 1]] } }) },
     },
+    ConcurrentHashMap: { newKeySet: () => makeSet([], newMap('hash', 'ConcurrentHashMap'), 'KeySetView') },
     EnumSet: { of: (...a) => makeSet(a, newMap('sorted', 'EnumMap'), 'EnumSet'), noneOf: () => makeSet([], newMap('sorted', 'EnumMap'), 'EnumSet'), allOf: c => makeSet(rt.valuesOf(c), newMap('sorted', 'EnumMap'), 'EnumSet'), copyOf: c => makeSet(itemsOf(c), newMap('sorted', 'EnumMap'), 'EnumSet'), range: (a, b) => makeSet(rt.valuesOf(a).filter(v => v.ordinal >= a.ordinal && v.ordinal <= b.ordinal), newMap('sorted', 'EnumMap'), 'EnumSet') },
     Optional: { of: v => (v === null ? raise('NullPointerException', null, 'Optional.of needs a value. Use Optional.ofNullable.') : opt(v)), ofNullable: v => opt(v), empty: () => opt(null) },
     Collectors: C,
@@ -607,7 +609,7 @@ export function createLibrary(rt) {
     },
     LoggerFactory: { getLogger: () => new Native('Logger') },
     System: { currentTimeMillis: () => Date.now(), nanoTime: () => Date.now() * 1e6, lineSeparator: () => '\n', identityHashCode: v => rt.identity(v) },
-    Thread: { sleep: () => rt.turns?.pause(), currentThread: () => new Native('Thread') }, ThreadLocalRandom: { current: () => construct.Random() },
+    Thread: { sleep: ms => rt.turns?.pause(num(ms)), currentThread: () => new Native('Thread') }, ThreadLocalRandom: { current: () => construct.Random() },
   }
   statics.IntStream.of = (...a) => new JStream(a.length === 1 && a[0] instanceof JArray ? a[0].items : a, 'int')
   for (const name of ['iterate', 'generate']) statics.IntStream[name] = (...a) => Object.assign(statics.Stream[name](...a), { kind: 'int' })
@@ -636,7 +638,7 @@ export function createLibrary(rt) {
     HashSet: setFrom('hash', 'HashSet'), LinkedHashSet: setFrom('linked', 'LinkedHashSet'), TreeSet: setFrom('sorted', 'TreeSet'),
     HashMap: mapFrom('hash', 'HashMap'), LinkedHashMap: mapFrom('linked', 'LinkedHashMap'), ConcurrentHashMap: mapFrom('hash', 'ConcurrentHashMap'), TreeMap: mapFrom('sorted', 'TreeMap'), EnumMap: mapFrom('sorted', 'EnumMap'),
     AtomicLong: (v = 0) => new Native('AtomicLong', { value: v }), AtomicInteger: (v = 0) => new Native('AtomicInteger', { value: v }), AtomicBoolean: (v = false) => new Native('AtomicBoolean', { value: v }), AtomicReference: (v = null) => new Native('AtomicReference', { value: v }), LongAdder: () => new Native('LongAdder', { value: 0 }),
-    ReentrantLock: () => new Native('ReentrantLock', { holds: 0 }), ReentrantReadWriteLock: () => new Native('ReentrantReadWriteLock', { read: new Native('ReentrantLock', { holds: 0 }), write: new Native('ReentrantLock', { holds: 0 }) }),
+    ReentrantLock: () => new Native('ReentrantLock', { holds: 0 }), ReentrantReadWriteLock: () => { const pair = new Native('ReentrantReadWriteLock'); return Object.assign(pair, { read: new Native('ReentrantLock', { holds: 0, pair, reads: true }), write: new Native('ReentrantLock', { holds: 0, pair }) }) },
     StringBuilder: (v = '') => new Native('StringBuilder', { text: typeof v === 'number' ? '' : str(v) }), String: (v = '') => (v instanceof JArray ? v.items.map(str).join('') : str(v)), Object: () => new JObj({ name: 'Object', kind: 'class', supers: [], methods: [], fields: [], annotations: [], mods: new Set(), nested: [] }),
     Random: seed => new Native('Random', { seed: (BigInt(seed ?? Math.floor(Math.random() * 2 ** 48)) ^ 0x5DEECE66Dn) & MASK }), SimpleEntry: (k, v) => new JEntry(k, v),
   }

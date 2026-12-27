@@ -5,6 +5,7 @@ import { startApp } from './spring/app.js'
 import { javaObjects } from './spring/objects.js'
 import { assert } from './node/project.js'
 import { checkRules } from './compare.js'
+import { javaTurns } from './java/turns.js'
 import { Problem, tools } from './objects.js'
 import { createSources, extras, inOrder, look, MISFIT, planted } from './sources.js'
 
@@ -113,10 +114,16 @@ export async function grade({ level, code, files, beat = () => {} }) {
     const trace = []
     try {
       if (test.suite) { runSuite(test, sources); return { name, group, ok: true } }
-      app = startApp(all.list, { settings: test.settings }) // every check gets a fresh app and a fresh database
-      const { request } = client(app, all, trace)
-      const objects = tools(javaObjects(app.rt, e => explain(e, all).message), trace)
-      await test.run({ request, http: request, assert, logs: app.logs, ...objects })
+      const fresh = steps => { // every check gets a fresh app and a fresh database
+        const made = startApp(all.list, { settings: test.settings })
+        const { request } = client(made, all, steps)
+        const tell = e => explain(e, all).message
+        const driver = javaObjects(made.rt, tell)
+        return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, assert, logs: made.logs, ...tools(driver, steps) } }
+      }
+      const main = fresh(trace)
+      app = main.app
+      await test.run({ ...main.t, together: javaTurns({ fresh: () => fresh([]), where: all.place, trace }) })
       said ??= { ok: true, logs: app.logs }
       return { name, group, ok: true, trace }
     } catch (e) {

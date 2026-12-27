@@ -3,7 +3,7 @@
 import { normalise } from '../compare.js'
 import { inspect } from './inspect.js'
 import { notAMethod } from '../objects.js'
-import { NodeProblem, placeOf, readable } from './program.js'
+import { NodeProblem, placeOf, placesOf, readable } from './program.js'
 
 export const wait = ms => new Promise(r => setTimeout(r, ms))
 
@@ -34,6 +34,13 @@ const LESSON_FILE = 'app.js'
 export const projectOf = (level, code, files) => {
   const mine = files ?? { [level?.file ?? LESSON_FILE]: code }
   return { mine, main: level?.file ?? LESSON_FILE, alone: !files, all: { ...(level?.page && { 'public/index.html': level.page }), ...Object.fromEntries((level?.given ?? []).map(f => [f.name, f.code])), ...mine } }
+}
+
+/** Where the learner's code waits, if this error was made with its timer, for the middle of a sentence. A small function that only makes the timer isn't meant. */
+export function placeIn(e, { mine, alone }) {
+  const all = placesOf(e, mine)
+  const at = all.find(p => p.name !== all[0].name || p.line !== all[0].line) ?? all[0]
+  return at && `${alone ? '' : `${at.name}, `}line ${at.line}`
 }
 
 export function explain(e, { mine, all, alone, ours = [] }) {

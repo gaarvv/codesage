@@ -1028,8 +1028,11 @@ export function createRuntime(program) {
     if (typeof from === 'function') return rt.walk(asIterable(from))
     if (from instanceof JObj && isA(from.cls, 'Iterable')) return rt.walk(items)
     if (!(from instanceof JList || from instanceof JSet || from instanceof JView || from instanceof JArray)) throw new JavaError(`for can’t loop over ${typeName(items)}`, line, from instanceof JMap ? 'Loop over map.entrySet() or map.values().' : typeof items === 'string' ? 'Loop over text.toCharArray().' : null)
-    if (rt.turns) rt.turns.call(from, library.kindOf(from), 'iterator', [])
-    return rt.walk(items)
+    const w = rt.walk(items)
+    if (!rt.turns) return w
+    const look = name => rt.turns?.call(from, library.kindOf(from), name, [])
+    look('iterator')
+    return { more: () => { look('hasNext'); return w.more() }, next: () => w.next() }
   }
   const asIterable = f => asObject(f, { name: 'Iterable', kind: 'interface', methods: [], supers: [] })
   /** Mistakes in the code and stopped callers get past here. Only what Java throws can be caught. */

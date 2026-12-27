@@ -33,7 +33,7 @@ export const FACES = {
 
 export const ABOVE = {
   ArrayList: ['List'], CopyOnWriteArrayList: ['List'], Stack: ['List'], LinkedList: ['List', 'Deque'], List: ['Collection'], ArrayDeque: ['Deque'], Deque: ['Queue'], PriorityQueue: ['Queue'], Queue: ['Collection'],
-  HashSet: ['Set'], LinkedHashSet: ['HashSet'], TreeSet: ['SortedSet'], NavigableSet: ['SortedSet'], SortedSet: ['Set'], EnumSet: ['Set'], Set: ['Collection'], Collection: ['Iterable'], Iterable: [],
+  HashSet: ['Set'], LinkedHashSet: ['HashSet'], TreeSet: ['SortedSet'], NavigableSet: ['SortedSet'], SortedSet: ['Set'], EnumSet: ['Set'], KeySetView: ['Set'], Set: ['Collection'], Collection: ['Iterable'], Iterable: [],
   HashMap: ['Map'], LinkedHashMap: ['HashMap'], TreeMap: ['SortedMap'], NavigableMap: ['SortedMap'], SortedMap: ['Map'], ConcurrentHashMap: ['ConcurrentMap'], ConcurrentMap: ['Map'], EnumMap: ['Map'], Map: [],
   ReentrantLock: ['Lock'], Lock: [], ReentrantReadWriteLock: ['ReadWriteLock'], ReadWriteLock: [],
 }

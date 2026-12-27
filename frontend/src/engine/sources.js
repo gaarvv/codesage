@@ -5,6 +5,8 @@ export function createSources(files) {
   const list = files.map(f => { const from = line; line += f.code.split('\n').length; return { ...f, from, to: line - 1 } })
   return {
     list,
+    /** The same without its message, for a line in the middle of a sentence. */
+    place(at) { const file = list.find(f => at >= f.from && at <= f.to); return file ? `${file.alone ? '' : `${file.name}, `}line ${at - file.from + 1}` : 'the start' },
     /** Where a line is, in words, and which line of which file to mark. */
     find(at) {
       const file = at && list.find(f => at >= f.from && at <= f.to)
