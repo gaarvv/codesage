@@ -38,6 +38,7 @@ export function installTime(rt) {
   rt.extraStatics.Duration = { ofMillis: n => duration(n / 1000), ofSeconds: duration, ofMinutes: n => duration(n * 60), ofHours: n => duration(n * 3600), ofDays: n => duration(n * DAY), between: (a, b) => duration(b.rank - a.rank) }
   rt.extraStatics.Clock = { systemDefaultZone: () => clock('system', () => now()), systemUTC: () => clock('system', () => now()), fixed: at => clock('fixed', () => at.rank) }
   rt.extraStatics.ZoneId = { of: name => new Native('ZoneId', { text: name }), systemDefault: () => new Native('ZoneId', { text: 'UTC' }) }
+  rt.extraConstants.Duration = { ZERO: duration(0) }
   rt.extraConstants.ZoneOffset = { UTC: new Native('ZoneOffset', { text: 'Z' }) }
   const dayNames = Object.fromEntries(DAYS.map((d, i) => [d, new Native('DayOfWeek', { rank: i + 1, same: `day:${i}`, show: () => d, json: () => d })]))
   rt.extraConstants.DayOfWeek = dayNames

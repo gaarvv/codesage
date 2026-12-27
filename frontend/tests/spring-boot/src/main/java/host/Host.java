@@ -36,7 +36,9 @@ public class Host {
           continue;
         }
         List<String> settings = new ArrayList<>(List.of("--server.port=0", "--spring.jpa.hibernate.ddl-auto=create", "--spring.main.banner-mode=off",
-            "--spring.datasource.url=jdbc:h2:mem:" + words[0] + (count++), "--logging.level.root=OFF"));
+            "--spring.datasource.url=jdbc:h2:mem:" + words[0] + (count++), "--logging.level.root=OFF",
+            // Redis is only there for the programs that ask for it. Without this, @Cacheable would use it too.
+            "--spring.cache.type=simple", "--spring.data.redis.repositories.enabled=false", "--spring.data.redis.timeout=300ms"));
         settings.addAll(List.of(words).subList(1, words.length));
         app = SpringApplication.run(Class.forName(words[0] + ".App"), settings.toArray(String[]::new));
         System.out.println("HOST port " + app.getEnvironment().getProperty("local.server.port"));

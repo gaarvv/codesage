@@ -15,16 +15,19 @@ const wait = ms => new Promise(done => { setTimeout(done, ms) })
 /** Commands that clients send on their own when they connect. */
 const OWN = /^(hello|client|info|config|command|ping|select|auth|flushall)\b/
 
+const running = new Set()
+process.on('exit', () => running.forEach(s => s.kill('SIGKILL')))
+
 export async function startRedis() {
   const port = await freePort()
   let server = null
   const start = () => new Promise((done, fail) => {
     server = spawn('redis-server', ['--port', String(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no', '--loglevel', 'notice'])
+    running.add(server)
     server.stdout.on('data', d => { if (/Ready to accept/.test(d)) done() })
     server.on('error', fail)
   })
-  const stop = () => new Promise(done => { if (!server) return done(); server.once('exit', done); server.kill('SIGKILL'); server = null })
-  process.on('exit', () => server?.kill('SIGKILL'))
+  const stop = () => new Promise(done => { if (!server) return done(); running.delete(server); server.once('exit', done); server.kill('SIGKILL'); server = null })
   await start()
   const url = `redis://127.0.0.1:${port}`
   const look = await createClient({ url, socket: { reconnectStrategy: 5 } }).on('error', () => {}).connect()

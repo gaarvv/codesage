@@ -4,6 +4,7 @@
 //   npm run check:spring -- spring-m3       only one module
 //   npm run check:spring -- probes          only the programs in probes.mjs
 //   npm run check:spring -- java            only the ones in java-probes.mjs
+//   npm run check:spring -- redis           only the ones in redis-probes.mjs (needs redis-server)
 //
 // 1. The checks of every lesson, build and test task must pass on a real Spring Boot app.
 // 2. For the programs in probes.mjs and java-probes.mjs, both must give the same status and body.
@@ -18,10 +19,13 @@ import { joinCourse } from '../../src/content/course.js'
 import { spring } from '../../src/content/courses/spring/index.js'
 import { assert } from '../../src/engine/node/project.js'
 import { readSettings, startApp } from '../../src/engine/spring/app.js'
+import { createRedis } from '../../src/engine/redis/server.js'
 import { planted } from '../../src/engine/sources.js'
+import { startRedis } from '../redis/real.mjs'
 import { compile, host, isJava, NO_SECURITY, realRequest, startFresh, write } from './host.mjs'
 import { JAVA, REFUSED } from './java-probes.mjs'
 import { PROBES } from './probes.mjs'
+import { REDIS } from './redis-probes.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const only = process.argv.slice(2)
@@ -36,9 +40,10 @@ for (const item of joinCourse('spring', spring).values()) {
   programs.push({ name: inPackage(item.id), title: item.id, checks: (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly), files: all })
   if (item.example && !item.exampleOnly) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
 }
-const addProbes = (word, list) => { if (!only.length || only.includes(word)) list.forEach((p, i) => programs.push({ name: `${word}${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }], requests: p.requests, fails: p.fails, settings: p.settings })) }
+const addProbes = (word, list) => { if (!only.length || only.includes(word)) list.forEach((p, i) => programs.push({ name: `${word}${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, away: p.away })) }
 addProbes('probes', PROBES)
 addProbes('java', JAVA)
+addProbes('redis', REDIS)
 
 startFresh()
 for (const p of programs) {
@@ -80,9 +85,12 @@ async function checkProgram(p, jvm) {
     }
     return
   }
-  const real = await boot()
+  const redis = p.redis ? [await startRedis(), createRedis()] : []
+  const real = await boot(p.redis && { 'spring.data.redis.port': redis[0].port })
+  const leave = () => Promise.all(redis.map(r => r.stop()))
+  if (p.away === 'before') await leave()
   let mine
-  try { mine = startApp(p.files, { settings }) } catch (e) { mine = { failed: e.obj?.message ?? e.message } }
+  try { mine = startApp(p.files, { settings, redis: redis[1] }) } catch (e) { mine = { failed: e.obj?.message ?? e.message } }
   if (p.fails || real.failed || mine.failed) { report('both should refuse to start', Boolean(real.failed) && Boolean(mine.failed) && Boolean(p.fails), `real: ${real.failed ?? 'started'}\n    ours: ${mine.failed ?? 'started'}`); return }
   report('both start', true)
   for (const [method, url, options] of p.requests) {
@@ -92,7 +100,9 @@ async function checkProgram(p, jvm) {
     if (JAVA.some(j => j.name === p.title)) answers[p.title] = a.body
     const same = a.status === b.status && whole(calm(a.body)) === whole(calm(b.body)) && (a.headers.location ?? null) === (b.headers.location ?? null)
     report(`${method} ${url} ${options ? show(options) : ''}`, same, differing(a, b) || `real: ${a.status} ${show(a.body)}\n    ours: ${b.status} ${show(b.body)}`)
+    if (p.away === 'after') await leave()
   }
+  await redis[0]?.end()
 }
 
 // Java's own compiler must refuse these, and so must ours, with a reason that helps.

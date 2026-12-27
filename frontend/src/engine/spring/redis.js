@@ -16,7 +16,8 @@ export function installRedis(rt, server = createRedis()) {
   // ---- From Java to Redis ----
   const wrong = (v, type, hint = null) => { throw new JavaError(`${typeName(v)} can’t be used where ${type} is needed`, rt.line, hint) }
   const text = what => v => (v === null ? raise('IllegalArgumentException', `non null ${what} required`) : typeof v === 'string' ? v : wrong(v, 'String', isNumber(v) ? 'Redis keeps texts. Write String.valueOf( … ).' : null))
-  const [key, value, field] = ['key', 'value', 'hash key'].map(text)
+  const [key, field] = ['key', 'hash key'].map(text)
+  const value = v => (v === null ? '' : text('value')(v)) // Spring stores null as an empty text.
   const whole = v => (typeof v === 'number' ? String(v) : wrong(v, 'long'))
   const double = v => { const n = isNumber(v) ? num(v) : wrong(v, 'double'); return n === Infinity ? '+inf' : n === -Infinity ? '-inf' : String(n) }
   const ms = d => (d === null ? raise('IllegalArgumentException', 'Timeout must not be null') : d.type === 'Duration' ? Math.round(d.rank * 1000) : wrong(d, 'Duration'))
@@ -31,7 +32,8 @@ export function installRedis(rt, server = createRedis()) {
   const list = items => new JList(items, false, 'ArrayList')
   const tuple = (member, score) => new Native('TypedTuple', { member, score, same: `tuple:${rt.key(member)}:${score}`, show: () => `DefaultTypedTuple [score=${score === null ? null : rt.str(new Dbl(score))}, value=${member}]`, json: () => ({ value: member, score }) })
   const tuples = pairs => set(pairs.map(([m, s]) => tuple(m, s)))
-  const pairsOf = v => (isMany(v) ? itemsOf(v) : wrong(v, 'Set<TypedTuple<String>>')).flatMap(t => (t?.type === 'TypedTuple' ? [double(new Dbl(t.score ?? 0)), value(t.member)] : wrong(t, 'TypedTuple<String>')))
+  const some = list => (list.length ? list : raise('RedisSystemException', 'Unknown redis exception', 'There is nothing to add. Look whether the set is empty first.'))
+  const pairsOf = v => some(isMany(v) ? itemsOf(v) : wrong(v, 'Set<TypedTuple<String>>')).flatMap(t => (t?.type === 'TypedTuple' ? [double(new Dbl(t.score ?? 0)), value(t.member)] : wrong(t, 'TypedTuple<String>')))
   const names = pairs => set(pairs)
   const limit = rest => (rest.length ? ['LIMIT', whole(rest[0]), whole(rest[1])] : [])
 
