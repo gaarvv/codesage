@@ -1,0 +1,55 @@
+// Real Java for the comparisons: writes programs, compiles them all at once with
+// Maven, and runs them in a Java process that does what it's told (host/Host.java).
+import { execFile, spawn } from 'node:child_process'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+import { IMPORTS, MORE_IMPORTS } from '../../src/engine/spring/names.js'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+const generated = `${here}target/generated`
+
+export const isJava = f => !f.name.endsWith('.properties')
+/** Writes one program, in a package of its own. */
+export const write = (name, files, folder = generated) => {
+  const code = files.filter(isJava).map(f => f.code).join('\n')
+  const imports = [...IMPORTS, ...MORE_IMPORTS.filter(([test]) => test.test(code)).flatMap(([, list]) => list)]
+  mkdirSync(`${folder}/${name}`, { recursive: true })
+  // One file holds them all, so only App may be public.
+  writeFileSync(`${folder}/${name}/App.java`, `package ${name};\n${imports.map(i => `import ${i};`).join('\n')}\n@org.springframework.boot.autoconfigure.SpringBootApplication\npublic class App {}\n${code.replace(/^import .*;$/gm, '').replace(/^public (?=(?:final |abstract )?(?:class|interface|record|enum) )/gm, '')}`)
+}
+
+/** Takes away what the last comparison wrote. */
+export function startFresh() {
+  rmSync(generated, { recursive: true, force: true })
+  rmSync(`${here}target/classes`, { recursive: true, force: true })
+}
+
+/** Compiles everything that was written. Gives back the classpath. */
+export async function compile() {
+  const [failed, out, errors] = await new Promise(done => execFile('mvn', ['-q', '-B', 'compile', 'dependency:build-classpath', '-Dmdep.outputFile=target/classpath'], { cwd: here, maxBuffer: 1e8 }, (...said) => done(said)))
+  if (failed) { console.log(out.replaceAll(generated, '').slice(0, 6000), errors.slice(0, 2000)); process.exit(1) }
+  return `${here}target/classes:${readFileSync(`${here}target/classpath`, 'utf8').trim()}`
+}
+
+/** Starts a Java process. The first `next()` resolves once it's ready, and `start(…words)` gives back its answer. */
+export function host(classpath) {
+  const java = spawn('java', ['-XX:TieredStopAtLevel=1', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstdin.encoding=UTF-8', '-cp', classpath, 'host.Host'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  process.on('exit', () => java.kill()) // The apps in it would keep it running for ever.
+  const waiting = []
+  const lines = []
+  createInterface(java.stdout).on('line', l => { if (l.startsWith('HOST ')) (waiting.shift() ?? (x => lines.push(x)))(l.slice(5)) })
+  const next = () => (lines.length ? Promise.resolve(lines.shift()) : new Promise(done => waiting.push(done)))
+  return { next, start: (...words) => { java.stdin.write(`${words.join('\t')}\n`); return next() }, stop: () => java.stdin.end() }
+}
+
+export const realRequest = (port, name) => async (method, url, { body, rawBody, headers = {} } = {}) => {
+  const sent = rawBody ?? (body === undefined ? undefined : JSON.stringify(body))
+  const r = await fetch(`http://localhost:${port}${url}`, { method, body: sent, headers: { ...(sent === undefined ? {} : { 'content-type': 'application/json' }), ...headers } })
+  const text = (await r.text()).replaceAll(`${name}.`, '') // The learner's own code stands in no package.
+  let value = text === '' ? undefined : text
+  if (/json/.test(r.headers.get('content-type') ?? '')) value = JSON.parse(text)
+  return { status: r.status, body: value, headers: Object.fromEntries(r.headers) }
+}
+// Security closes every door by itself as soon as it's there, so it's left out where a program doesn't use it.
+export const NO_SECURITY = `--spring.autoconfigure.exclude=${['web.servlet.ServletWebSecurityAutoConfiguration', 'web.servlet.SecurityFilterAutoConfiguration', 'UserDetailsServiceAutoConfiguration'].map(c => `org.springframework.boot.security.autoconfigure.${c}`).join(',')}`

@@ -1,4 +1,4 @@
-// Runs one item, or one probe, with real Node.js, Express and pg. Started by compare.mjs.
+// Runs one item, or one probe, with real Node.js, Express and pg. Started by compare.mjs, and by the one in tests/design.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
@@ -7,13 +7,18 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { format } from 'node:util'
 import { joinCourse } from '../../src/content/course.js'
+import { design } from '../../src/content/courses/design/index.js'
 import { node } from '../../src/content/courses/node/index.js'
+import { inLanguage } from '../../src/content/language.js'
+import { jsObjects } from '../../src/engine/node/objects.js'
 import { assert } from '../../src/engine/node/project.js'
-import { planted } from '../../src/engine/sources.js'
+import { tools } from '../../src/engine/objects.js'
+import { extras, planted } from '../../src/engine/sources.js'
+import { outcome, verdict } from '../../src/engine/turns.js'
 import { PROBES, probe } from './probes.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
-const folder = join(here, 'run', String(process.pid))
+const folder = join(here, 'run', String(process.pid), 'app') // Errors know their place by /app.
 const require = createRequire(join(here, 'package.json'))
 const wait = ms => new Promise(r => setTimeout(r, ms))
 const env = { ...process.env, NODE_ENV: 'development', API_KEY: 'signal-box-7' }
@@ -62,8 +67,23 @@ function send(port, method, url, { body, rawBody, headers = {}, ip } = {}) {
   })
 }
 
+/** Two callers at the same moment, with real timers: 200 times, and one of them always comes a little later. */
+const togetherIn = fresh => async ({ start, callers, judge }) => {
+  const play = async () => {
+    const { t, driver } = fresh()
+    const thing = await start(t)
+    const [late, by] = [Math.random() < 0.5 ? 0 : 1, Math.random() < 0.3 ? 0 : Math.random() * 25]
+    const calls = callers.map(async ([, call], i) => { if (i === late && by) await wait(by); return call(thing) })
+    const results = await Promise.race([Promise.all(calls.map((work, i) => outcome(work, callers[i][0], driver.refused, driver.tell))), wait(4000)])
+    if (!results) throw new Error('Nobody can move any more.')
+    const complaint = await verdict({ results, thing, judge: (r, x) => judge(r, x, t), story: `One came ${by.toFixed(1)} ms after the other.` })
+    if (complaint) throw new Error(complaint)
+  }
+  for (let batch = 0; batch < 4; batch++) await Promise.all(Array.from({ length: 50 }, play))
+}
+
 /** The same helpers as in nodeEngine.js, but with the real thing behind them. */
-function helpers(level, main) {
+function helpers(level, main, files = {}) {
   const load = name => require(join(folder, name))
   for (const key of Object.keys(require.cache)) if (key.startsWith(folder)) delete require.cache[key]
   const request = async (app, ...args) => send(await portOf(app), ...args)
@@ -75,6 +95,8 @@ function helpers(level, main) {
     sql: async (text, params) => (await database.query(text, params)).rows,
     serve: async other => `http://localhost:${await portOf(other)}`,
   }
+  const objects = () => { const driver = jsObjects({ load }, files, e => e.message); return { driver, t: { assert, wait, ...tools(driver) } } }
+  if (level.language) Object.assign(t, tools(objects().driver), { together: togetherIn(objects) })
   return t
 }
 
@@ -90,7 +112,8 @@ function suite(level, files, test) {
   if (test.suite === 'fails' && go(planted(test.swap, list)).ok) throw new Error('No test noticed the mistake')
 }
 
-process.on('message', async ({ id, probe: index }) => {
+/** `code` takes the place of our answer, `only` names the checks to run, and `example` runs that instead. */
+process.on('message', async ({ id, probe: index, code: other, only, example }) => {
   Object.assign(process.env, { NODE_ENV: env.NODE_ENV, API_KEY: env.API_KEY })
   const clean = { ...process.env }
   const start = extra => {
@@ -109,19 +132,28 @@ process.on('message', async ({ id, probe: index }) => {
     process.send({ result })
     return process.send({ done: true })
   }
-  const level = joinCourse('node', node).get(id)
+  const level = joinCourse('node', node).get(id) ?? inLanguage(joinCourse('design', design).get(id), 'js')
   const main = level.file ?? 'app.js'
-  const files = { ...Object.fromEntries((level.given ?? []).map(f => [f.name, f.code])), ...(typeof level.solution === 'string' ? { [main]: level.solution } : level.solution) }
+  if (example) {
+    write({ [main]: level.example })
+    start()
+    try { require(join(folder, main)); await wait(400) } catch (e) { said.push({ text: e.message }) }
+    process.send({ printed: said.map(s => s.text).join('\n') })
+    return process.send({ done: true })
+  }
+  const answer = other ?? level.solution
+  const files = { ...Object.fromEntries((level.given ?? []).map(f => [f.name, f.code])), ...(typeof answer === 'string' ? { [main]: answer } : answer) }
   const setup = typeof level.database === 'function' ? level.database(files) : level.database
-  for (const test of (level.checks ?? level.tests).filter(c => !c.look && !c.hereOnly)) {
+  for (const test of (level.checks ?? level.tests).filter(c => !c.look && !c.hereOnly && (!only || only.includes(c.name)))) {
     let result = { name: test.name, ok: true }
     try {
       await reset(setup)
       if (test.suite) suite(level, files, test)
       else {
-        write(files)
+        const all = { ...files, ...Object.fromEntries((level.language ? extras(level, test) : []).map(f => [f.name, f.code])) }
+        write(all)
         start({ ...level.env, ...test.env })
-        await Promise.race([test.run(helpers(level, main)), wait(20_000).then(() => { throw new Error('Took longer than 20 seconds') })])
+        await Promise.race([test.run(helpers(level, main, all)), wait(20_000).then(() => { throw new Error('Took longer than 20 seconds') })])
       }
     } catch (e) { result = { name: test.name, ok: false, message: String(e?.message ?? e).slice(0, 1500) } }
     process.send(result)

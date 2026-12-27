@@ -10,7 +10,7 @@ import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
-/** Starts one of the generated apps, or runs its JUnit tests, when compare.mjs asks. */
+/** Starts one of the generated apps, runs its JUnit tests, or works with its objects, when a comparison asks. */
 public class Host {
   public static void main(String[] args) throws Exception {
     ConfigurableApplicationContext app = null;
@@ -18,7 +18,12 @@ public class Host {
     Scanner in = new Scanner(System.in);
     System.out.println("HOST ready");
     while (in.hasNextLine()) {
-      String[] words = in.nextLine().trim().split("\t");
+      String line = in.nextLine().trim();
+      if (line.startsWith("{")) {
+        System.out.println("HOST " + Objects.answer(line));
+        continue;
+      }
+      String[] words = line.split("\t");
       if (app != null) app.close();
       app = null;
       try {
