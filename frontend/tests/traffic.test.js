@@ -99,6 +99,12 @@ describe('what the parts do', () => {
     expect(minutes[40].parts['server-1']).toMatchObject({ broken: true, asked: 0 })
     near(minutes[40].parts['server-2'].asked, (minutes[34].parts['server-2'].asked * 4) / 3, 0.15)
   })
+  it('a copy only helps the database that it copies', () => {
+    const both = plan(...FOUR, 'database', 'copy', 'copy')
+    const works = drawing => rushHour(drawing, LINKS, { broken: 'database' }).total.works
+    expect(works(change(both, 'copy-2', 'of', 'database-1'))).toBeLessThan(works(both) - 0.02)
+  })
+  it('breaks the database that has the fewest copies', () => expect(hour([...FOUR, 'database', 'copy'], { broken: 'database' }).broken).toBe('database-2'))
   it('without a balancer, one broken server is the end', () => expect(hour(['server', 'database'], { broken: 'server' }, { ...LINKS, people: 500 }).total.works).toBeLessThan(0.65))
   it('a copy takes over from a dead database, and without one, nothing can be written', () => {
     const [without, with_] = [[], ['copy']].map(more => hour([...FOUR, 'cache', ...more], { broken: 'database' }).total.works)

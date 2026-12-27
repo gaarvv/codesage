@@ -51,6 +51,15 @@ export function placesOf(error, files) {
 /** Where an error came from in the learner's own files. */
 export const placeOf = (error, files) => placesOf(error, files)[0] ?? null
 
+/** Runs something as soon as everything that waits had its turn. Browsers let a short timer wait 4 ms, and with 2,000 of them that’s long. */
+function soon(fn, ...args) {
+  const { port1, port2 } = new MessageChannel()
+  const stop = () => port1.close()
+  port1.onmessage = () => { stop(); fn(...args) }
+  port2.postMessage(null)
+  return stop
+}
+
 /**
  * @param files  { name: code }
  * @param env    what process.env holds
@@ -77,9 +86,10 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
     timers.add(t)
     return t
   }
+  const immediate = timer(other ? (fn, _, ...a) => other.setTimeout(fn, 0, ...a) : (fn, _, ...a) => soon(fn, ...a), other ? other.clearTimeout : stop => stop(), true)
   const time = {
     setTimeout: timer(clock.setTimeout, clock.clearTimeout, true), setInterval: timer(setInterval, clearInterval, false),
-    clearTimeout: t => t?.stop?.(), clearInterval: t => t?.stop?.(), setImmediate: (fn, ...a) => time.setTimeout(fn, 0, ...a), clearImmediate: t => t?.stop?.(),
+    clearTimeout: t => t?.stop?.(), clearInterval: t => t?.stop?.(), setImmediate: (fn, ...a) => immediate(fn, undefined, ...a), clearImmediate: t => t?.stop?.(),
   }
   const crash = e => { if (!(e instanceof Exit)) write('error')(e) }
   const redisModule = redisPackage(redis, {

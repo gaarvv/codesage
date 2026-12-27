@@ -212,6 +212,10 @@ export function rushHour(drawing, scene, { broken, seed = 1, flat = false, slice
   }
 
   // ---- The way of a request ----
+  /** Things break where it hurts: the database with the fewest copies, or simply the first one. */
+  const copiesOf = part => [...parts.values()].filter(p => p.of === part.id).length
+  const weakest = kind => [...parts.values()].filter(p => p.kind === kind).sort((a, b) => copiesOf(a) - copiesOf(b))[0]
+
   /** Turns to one of several parts, and to another one if that's broken. */
   const taking = (from, list) => {
     for (let i = 0; i < list.length; i++) { const p = list[from.turn++ % list.length]; if (!p.isBroken) return p }
@@ -370,7 +374,7 @@ export function rushHour(drawing, scene, { broken, seed = 1, flat = false, slice
 
   let victim = null
   if (broken) {
-    victim = parts.get(broken) ?? [...parts.values()].find(p => p.kind === broken) ?? null
+    victim = parts.get(broken) ?? weakest(broken) ?? null
     if (victim) agenda.add(breaksAt, () => {
       victim.breakDown()
       // A copy takes over what its database did.

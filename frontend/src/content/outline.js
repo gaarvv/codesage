@@ -200,11 +200,15 @@ export const OUTLINE = [
         project: { name: 'The spotters’ league', repo: 'spotters-league', about: 'A leaderboard with a place for everybody. Redis keeps the order, the database keeps the truth, and it goes on when Redis is away.' },
         stops: [['design-cache', 'Look there first', 'Forty steps down to the cellar', 45], ['design-ttl', 'How old may it be?', 'Three days of the old price', 50], ['design-stampede', 'Everybody misses at once', 'Eight o’clock sharp', 50], ['design-sorted-set', 'First of a million', 'Which place am I?', 50], ['design-cache-size', 'How big, how long?', 'The platform that was wrong', 50]],
       },
+      {
+        name: 'Data on many machines', about: 'Copies, shards, and what happens when a machine dies.', build: ['The news feed', 'Posts on four machines, and everybody gets what they follow, without waiting.'],
+        project: { name: 'The news feed', repo: 'news-feed', about: 'A feed like in a social network. The data is spread over four machines, posts are handed out while they’re written, and somebody with two thousand fans doesn’t slow anybody down.' },
+        stops: [['design-lag', 'Copies that lag behind', 'I’ve just changed that!', 50], ['design-ring', 'Which machine has it?', 'A fifth cellar', 55], ['design-together', 'Keep it together, or apart', 'Eleven questions for ten posts', 45], ['design-push', 'Write it often, or read it often', 'Forty looks for one post', 50], ['design-quorum', 'Two of three', 'Which one do you believe?', 60], ['design-pieces', 'Cut it in pieces', 'Three copies, and no help', 55]],
+      },
     ],
     soon: [
       {
         name: 'Big systems', modules: [
-          ['Data on many machines', 'Copies, shards, and what happens when a machine dies.', 'A news feed'],
           ['Queues and failures', 'Do it later, do it again, and never do it twice.', 'Order e-mails'],
         ],
       },

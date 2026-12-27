@@ -61,6 +61,13 @@ function tokenize(code, line = 1) {
       continue
     }
     if (/[0-9]/.test(c)) {
+      const other = /^0([xX][\da-fA-F_]+|[bB][01_]+)([lL]?)/.exec(code.slice(i)) // 0xff and 0b101. They fill all bits, so big ones are negative.
+      if (other) {
+        const v = BigInt(`0${other[1].replaceAll('_', '')}`)
+        out.push({ k: 'int', v: Number(BigInt.asIntN(other[2] ? 64 : 32, v)), long: !!other[2], line })
+        i += other[0].length
+        continue
+      }
       const m = /^(\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)([lLdDfF]?)/.exec(code.slice(i))
       const v = Number(m[1].replaceAll('_', ''))
       out.push({ k: /[.eE]/.test(m[1]) || /[dDfF]/.test(m[2]) ? 'double' : 'int', v, long: /[lL]/.test(m[2]), line })

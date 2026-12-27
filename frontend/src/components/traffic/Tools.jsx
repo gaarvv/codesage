@@ -1,4 +1,4 @@
-import { isJoined, nameOf, partOf } from '../../traffic/drawing.js'
+import { isJoined, nameOf, ofKind, partOf } from '../../traffic/drawing.js'
 import { number } from '../../traffic/goals.js'
 import { can, mayJoin, PARTS, price } from '../../traffic/parts.js'
 import { Check } from '../Icons.jsx'
@@ -31,16 +31,18 @@ export function Inspector({ id, drawing, scene, onChange, onJoin, onRemove, onBr
   const { about, settings = {}, one } = PARTS[part.kind]
   const name = nameOf(drawing, id, scene)
   const others = drawing.parts.filter(p => mayJoin(part.kind, p.kind))
+  const sources = part.of ? ofKind(drawing, 'database').map(d => [d.id, nameOf(drawing, d.id)]) : []
   const cost = price(part, drawing.parts)
   const limit = can(part, drawing.parts, scene)
   return (
     <div className="inspector" role="group" aria-label={name}>
       <div className="inspector-head">
         <h3>{name}</h3>
-        <p>{about}{Number.isFinite(limit) && `. It can do ${number(limit)} a second${part.kind === 'outside' ? '' : `, for $${number(cost)} a month`}`}{part.of && `. It copies ${nameOf(drawing, part.of)}`}.</p>
+        <p>{about}{Number.isFinite(limit) && `. It can do ${number(limit)} a second${part.kind === 'outside' ? '' : `, for $${number(cost)} a month`}`}{sources.length === 1 && `. It copies ${sources[0][1]}`}.</p>
         <button className="btn btn-quiet" onClick={onClose}>Done</button>
       </div>
       {Object.entries(settings).map(([key, s]) => <Setting key={key} part={part} id={key} setting={s} onChange={(k, v) => onChange(id, k, v)} />)}
+      {sources.length > 1 && <Setting part={part} id="of" setting={{ name: 'Which one does it copy?', choices: sources }} onChange={(k, v) => onChange(id, k, v)} />}
       {others.length > 0 && (
         <fieldset className="sys-setting">
           <legend>{part.kind === 'people' ? 'People know one address. Which one?' : one ? 'Where does it pass on what it doesn’t have?' : 'What does it turn to?'}</legend>
