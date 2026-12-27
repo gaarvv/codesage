@@ -158,6 +158,12 @@ class Areas {
   boolean tryTake(long c) { if (!lock.tryLock()) return false; try { if (c > cents) return false; cents -= c; return true; } finally { lock.unlock(); } } long balance() { synchronized (this) { return cents; } } boolean locked() { return ((ReentrantLock) lock).isLocked(); } }
 class Early { private static final Object KEY = new Object(); static String leave(int n) { synchronized (KEY) { if (n == 1) return "early"; } return "late"; } static synchronized int count() { return 1; } }`),
 
+  java('both ends of a linked map and set', `
+    LinkedHashMap<String, Integer> m = new LinkedHashMap<>(); say(m.firstEntry(), m.pollFirstEntry(), m.pollLastEntry()); m.put("a", 1); m.put("b", 2); m.put("c", 3); m.put("d", 4);
+    say(m.firstEntry(), m.lastEntry().getKey(), m.pollFirstEntry().getValue(), m.pollLastEntry(), m); say(m.putFirst("z", 9), m.putFirst("c", 30), m.putLast("z", 90), m); m.put("z", 5); say(m, m.size());
+    LinkedHashMap<String, Integer> recent = new LinkedHashMap<>(16, 0.75f, true); recent.put("a", 1); recent.put("b", 2); recent.put("c", 3); recent.get("a"); say(recent, recent.pollFirstEntry(), recent); recent.getOrDefault("c", 0); recent.putIfAbsent("a", 7); say(recent);
+    LinkedHashSet<Integer> s = new LinkedHashSet<>(List.of(3, 1, 2)); say(s.getFirst(), s.getLast(), s.removeFirst(), s.removeLast(), s); s.addFirst(7); s.addLast(1); s.addFirst(9); s.addFirst(7); say(s); fails(() -> new LinkedHashSet<String>().getFirst()); fails(() -> new LinkedHashSet<String>().removeLast());`),
+
   java('changed while being read', `
     fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2, 3, 4)); for (int x : l) if (x == 1) l.remove(Integer.valueOf(x)); }); fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2, 3, 4)); for (int x : l) if (x == 3) l.remove(Integer.valueOf(x)); say(l); }); fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2, 3, 4)); for (int x : l) if (x == 4) l.remove(Integer.valueOf(x)); });
     fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2)); for (int x : l) if (x == 1) l.add(9); }); fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2)); for (int x : l) l.set(0, x * 10); say(l); }); fails(() -> { List<Integer> l = new ArrayList<>(List.of(1, 2)); l.forEach(x -> l.add(x)); });

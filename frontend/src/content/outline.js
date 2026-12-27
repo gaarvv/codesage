@@ -180,13 +180,13 @@ export const OUTLINE = [
         project: { name: 'Delay alerts', repo: 'delay-alerts', about: 'Passengers sign up for their train, and hear about delays by e-mail or text message, except during their quiet hours.' },
         stops: [['design-observer', 'Tell everyone who asked', 'Train 12 is late', 45], ['design-decorator', 'Wrap it', 'Try that again', 50], ['design-adapter', 'A plug that fits', 'Their code, your words', 45], ['design-state', 'What may happen next', 'The life of a ticket', 50], ['design-undo', 'Do it, and undo it', 'Who deleted platform 4?', 55], ['design-simple', 'When to leave it out', 'Eleven classes for one sum', 45]],
       },
+      {
+        name: 'Many people at once', about: 'What goes right in every test, and wrong on the first busy evening.', build: ['Cinema seats', 'A hundred people want the same seats, and nobody gets one twice.'],
+        project: { name: 'Cinema seats', repo: 'cinema-seats', about: 'Pick seats, hold them for ten minutes, and pay, while everybody else does the same.' },
+        stops: [['design-race', 'Two buyers, one seat', 'Both of them got A1', 50], ['design-locks', 'Locks, always in order', 'Nobody can move', 55], ['design-hold', 'Hold it for ten minutes', 'Still thinking about it', 50], ['design-lru', 'Keep what’s used', 'The drawer with three maps', 50], ['design-limiter', 'Not so fast', 'A hundred clicks a second', 55]],
+      },
     ],
     soon: [
-      {
-        name: 'Code design', modules: [
-          ['Many people at once', 'Two people click at the same moment, and nobody loses.', 'A cinema that never sells a seat twice'],
-        ],
-      },
       {
         name: 'Big systems', modules: [
           ['APIs and data', 'Plan the requests and the tables before the code.', 'Short links'],

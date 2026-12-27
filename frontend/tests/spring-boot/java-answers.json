@@ -160,6 +160,18 @@
   "early late",
   "[4] true false"
  ],
+ "both ends of a linked map and set": [
+  "null null null",
+  "a=1 d 1 d=4 {b=2, c=3}",
+  "null 3 9 {c=30, b=2, z=90}",
+  "{c=30, b=2, z=5} 3",
+  "{c=3, a=1} b=2 {c=3, a=1}",
+  "{c=3, a=1}",
+  "3 2 3 2 [1]",
+  "[7, 9, 1]",
+  "NoSuchElementException: null",
+  "NoSuchElementException: null"
+ ],
  "changed while being read": [
   "ConcurrentModificationException: null",
   "[1, 2, 4]",

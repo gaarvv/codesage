@@ -34,6 +34,7 @@ export const together = {
   inTurn: (a, b) => `${a} came first, then ${b}.`,
   between: (a, b, line) => `${a} was at ${line} when ${b} came, and was done. Then ${a} went on.`,
   stuck: (a, b, lineA, lineB) => `Nobody can move any more. ${a} has one lock and waits for a second one (${lineA}). ${b} has that one, and waits for ${a}’s (${lineB}). Always take the locks in the same order, whoever asks.`,
+  crossed: (a, b, lineA, lineB) => `${a} and ${b} can get stuck for good. Both need the same two locks, but each of them begins with the other one (${lineA === lineB ? lineA : `${lineA} and ${lineB}`}). Always take the locks in the same order, whoever asks.`,
   kept: (who, fix) => `${who} is done, but never gave the lock back, so nobody gets in any more. ${fix}`,
   shutOut: (a, b, line) => `${b} can’t get in, because ${a} keeps the lock while waiting for something slow (${line}). Give the lock back before that, and take it again afterwards.`,
   HOW,

@@ -27,6 +27,7 @@ function follow(rt, stop, guest) {
   const locks = new Map() // the lock -> who has it, and how: { by: [times, times], shared: [times, times] }
   const uses = new Map() // the object -> what in it -> [{ who, write, line, held }]
   const sets = new Map() // the map inside a set -> what the set is called
+  const nested = [] // who took a lock while having others: { who, to, line, held }
   const tries = [0, 0]
   let done = 0 // steps of the second caller
   const seen = { line: null, stuck: null, dead: null }
@@ -75,8 +76,17 @@ function follow(rt, stop, guest) {
     all.get(key).push({ who, write, line: rt.line, held: held() })
   }
 
+  const entries = new Map() // a ConcurrentHashMap -> key -> its lock
+
   return {
     seen,
+    /** The lock that a ConcurrentHashMap has for each of its keys. */
+    entry(map, key) {
+      if (!entries.has(map)) entries.set(map, new Map())
+      const all = entries.get(map)
+      if (!all.has(key)) all.set(key, { entry: true })
+      return all.get(key)
+    },
     at(object, key, write, decl) { step(); use(object, key, write, !decl?.mods?.has('volatile')) },
     call(target, kind, name, args) {
       const object = whole(target)
@@ -87,9 +97,12 @@ function follow(rt, stop, guest) {
       if (target instanceof JSet && !target.view) sets.set(object, target.type)
       use(object, null, CHANGES.test(name) || (object.byUse && name.startsWith('get')), isPlain(object))
     },
+    /** Whether this caller has the lock already. */
+    has: lock => stateOf(lock).by[who] > 0,
     enter(lock) {
-      step()
+      if (!lock.entry) step()
       if (isTaken(lock)) wait(lock)
+      if (!lock.reads && !stateOf(lock).by[who]) nested.push({ who, to: lockOf(lock), line: rt.line, held: [...held()].filter(([, alone]) => alone).map(([l]) => l) })
       take(lock)
     },
     tryEnter(lock) { step(); if (isTaken(lock)) { if (++tries[who] > TRIES) wait(lock); return false } take(lock); return true },
@@ -104,6 +117,13 @@ function follow(rt, stop, guest) {
     get steps() { return steps },
     get came() { return came },
     second() { who = 1 },
+    /** Two locks that both take, but each begins with the other one. Sooner or later, both wait for ever. */
+    crossed() {
+      for (const a of nested) for (const b of nested) {
+        if (a.who < b.who && a.held.includes(b.to) && b.held.includes(a.to) && !a.held.some(l => b.held.includes(l))) return [a.line, b.line]
+      }
+      return null
+    },
     /** Something that both use, one of them changes, and no lock they both take. */
     unguarded() {
       const share = (a, b) => [...a.held].some(([l, alone]) => b.held.has(l) && (alone || b.held.get(l)))
@@ -125,6 +145,7 @@ export const javaTurns = ({ fresh, where, trace }) => async ({ start, callers, j
   const until = performance.now() + PATIENCE
   let orders = 0
   let loose = null
+  let crossed = null
 
   /** Plays one order, and gives back whether that step was there. `stop` is -1 for: one after the other. */
   async function play(first, stop) {
@@ -153,6 +174,8 @@ export const javaTurns = ({ fresh, where, trace }) => async ({ start, callers, j
     const results = await Promise.all([0, 1].map(i => outcome(calls[i], names[i], driver.refused, tell)))
     const complaint = await verdict({ results, thing, judge: (r, x) => judge(r, x, t), story })
     if (complaint) fail(complaint)
+    const lines = crossed ? null : turns.crossed()
+    if (lines) crossed = say.crossed(a, b, ...lines.map(where))
     const found = loose ? null : turns.unguarded()
     if (found) loose = { ...found, names: [a, b] }
     return true
@@ -163,6 +186,7 @@ export const javaTurns = ({ fresh, where, trace }) => async ({ start, callers, j
   for (let stop = 0; open.length && performance.now() < until; stop++) {
     for (const first of [...open]) if (!await play(first, stop)) open.splice(open.indexOf(first), 1)
   }
+  if (crossed) throw new Error(crossed)
   if (loose) {
     const { object, key, a, b, set, names: [x, y] } = loose
     const type = set ?? object.type

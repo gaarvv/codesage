@@ -76,6 +76,37 @@ describe('Java', () => {
   it('knows that looking first stays wrong on a ConcurrentHashMap', async () => {
     expect((await java(seats(LOOK_FIRST, 'private final Map<String, String> sold = new ConcurrentHashMap<>();'), javaSeat)).message).toMatch(/^Ann and Ben both got seat A1/)
   })
+  it('knows that a ConcurrentHashMap works on one key at a time', async () => {
+    const body = work => seats(`  void book(String seat, String name) {\n    ${work}\n  }`, 'private final Map<String, String> sold = new ConcurrentHashMap<>();\n  private final AtomicInteger count = new AtomicInteger();')
+    const compute = 'sold.compute(seat, (s, was) -> {\n      count.incrementAndGet();\n      if (was != null) throw new IllegalStateException("Taken");\n      return name;\n    });'
+    expect(await java(body(compute), javaSeat)).toMatchObject({ ok: true })
+    // Looking doesn't wait, so this is two steps again.
+    expect((await java(body('if (sold.get(seat) != null) throw new IllegalStateException("Taken");\n    sold.compute(seat, (s, was) -> name);'), javaSeat)).message).toMatch(/^Ann and Ben both got seat A1/)
+    // The other key is free, even while somebody is busy with the first.
+    const two = t => t.together({ start: t2 => t2.make('Seats'), callers: [['Ann', s => s.book('A1', 'Ann')], ['Ben', s => s.book('A2', 'Ben')]], judge: async (r, s) => (r.some(x => x.error) || await s.who('A2') !== 'Ben' ? 'Not both.' : null) })
+    expect(await java(body(compute), two)).toMatchObject({ ok: true })
+    expect((await java(body(compute.replace('count.incrementAndGet();', 'try { Thread.sleep(200); } catch (InterruptedException e) { }')), javaSeat)).message).toMatch(/^Ben can’t get in, because Ann keeps the lock while waiting/)
+  })
+  it('knows that updateAndGet begins again if somebody was faster', async () => {
+    const code = 'class Counter {\n  private final AtomicInteger n = new AtomicInteger();\n  private final AtomicInteger tries = new AtomicInteger();\n  void add() { n.updateAndGet(x -> { tries.incrementAndGet(); return x + 1; }); }\n  int read() { return n.get(); }\n}'
+    const both = t => t.together({ start: t2 => t2.make('Counter'), callers: [['Ann', c => c.add()], ['Ben', c => c.add()]], judge: async (_, c) => ((await c.read()) === 2 ? null : 'One was lost.') })
+    expect(await java(code, both)).toMatchObject({ ok: true })
+  })
+  it('gives every call to a synchronizedMap the same lock, also around a class of one’s own', async () => {
+    const map = inside => `class Seats {\n  private final Map<String, String> sold = Collections.synchronizedMap(${inside});\n  void book(String seat, String name) {\n    if (sold.putIfAbsent(seat, name) != null) throw new IllegalStateException("Taken");\n  }\n  String who(String seat) { return sold.get(seat); }\n}`
+    const own = 'new LinkedHashMap<>(16, 0.75f, true) {\n    @Override protected boolean removeEldestEntry(Map.Entry<String, String> e) { return size() > 3; }\n  }'
+    for (const inside of ['new HashMap<>()', own]) expect(await java(map(inside), javaSeat)).toMatchObject({ ok: true })
+    const looksFirst = map(own).replace('sold.putIfAbsent(seat, name) != null) throw new IllegalStateException("Taken");', 'sold.containsKey(seat)) throw new IllegalStateException("Taken");\n    sold.put(seat, name);')
+    expect((await java(looksFirst, javaSeat)).message).toMatch(/^Ann and Ben both got seat A1/)
+    expect(await java(looksFirst.replace('    if (sold', '    synchronized (sold) { if (sold').replace('sold.put(seat, name);', 'sold.put(seat, name); }'), javaSeat)).toMatchObject({ ok: true })
+  })
+  it('sees locks that are taken the other way round, even if nobody got stuck yet', async () => {
+    const pair = order => `class Pair {\n  private final Object a = new Object();\n  private final Object b = new Object();\n  private final Object gate = new Object();\n  private int turn = 0;\n  private synchronized int turn() { return turn++; }\n  void both() {\n    boolean even = turn() % 2 == 0;\n    Object first = ${order};\n    Object second = first == a ? b : a;\n    synchronized (first) { synchronized (second) { } }\n  }\n}`
+    const both = t => t.together({ start: t2 => t2.make('Pair'), callers: [['Ann', p => p.both()], ['Ben', p => p.both()]], judge: () => null })
+    expect((await java(pair('even ? a : b'), both)).message).toMatch(/^Ann and Ben can get stuck for good\. Both need the same two locks, but each of them begins with the other one \(line 11\)|^Nobody can move any more/)
+    expect(await java(pair('a'), both)).toMatchObject({ ok: true })
+    expect(await java(pair('even ? a : b').replace('    synchronized (first)', '    synchronized (gate) { synchronized (first)').replace('{ } }', '{ } } }'), both)).toMatchObject({ ok: true })
+  })
   it('tells when looking is outside the lock', async () => {
     const code = seats(LOOK_FIRST.replace('    sold.put(seat, name);', '    synchronized (this) {\n      sold.put(seat, name);\n    }'))
     expect((await java(code, javaSeat)).message).toMatch(/^Ann and Ben both got seat A1/)

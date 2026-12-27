@@ -53,6 +53,7 @@ const GIVES = Object.fromEntries(Object.entries({
   Deque: '0 pop peekFirst peekLast pollFirst pollLast getFirst getLast removeFirst removeLast; boolean offerFirst offerLast; Iterator<0> descendingIterator',
   Stack: '0 push pop peek; boolean empty; int search',
   Map: '1 get getOrDefault put putIfAbsent computeIfAbsent computeIfPresent compute merge; int size; boolean isEmpty containsKey containsValue; Set<0> keySet; Collection<1> values; Set<Entry<0,1>> entrySet',
+  LinkedHashMap: 'Entry<0,1> firstEntry lastEntry pollFirstEntry pollLastEntry; 1 putFirst putLast', LinkedHashSet: '0 getFirst getLast removeFirst removeLast',
   SortedMap: '0 firstKey lastKey floorKey ceilingKey lowerKey higherKey; Entry<0,1> firstEntry lastEntry floorEntry ceilingEntry lowerEntry higherEntry pollFirstEntry pollLastEntry',
   Entry: '0 getKey; 1 getValue', Iterator: 'boolean hasNext; 0 next',
   Optional: '0 get orElse orElseGet orElseThrow; boolean isPresent isEmpty; Optional<0> filter or', OptionalInt: 'int getAsInt orElse orElseThrow; boolean isPresent isEmpty', OptionalLong: 'long getAsLong orElse orElseThrow; boolean isPresent isEmpty', OptionalDouble: 'double getAsDouble orElse orElseThrow; boolean isPresent isEmpty',

@@ -472,12 +472,17 @@ export function createRuntime(program) {
   function checkAccess(member, owner, env, name, line) {
     if (member.mods?.has('private') && top(owner) !== top(env?.cls)) throw new JavaError(`${name} is private to ${called(owner)}`, line, 'Call one of its public methods instead.')
   }
+  /** While one caller changes an entry of a ConcurrentHashMap, everybody else who wants to change it has to wait. */
+  const BY_KEY = new Set(['put', 'putIfAbsent', 'compute', 'computeIfAbsent', 'computeIfPresent', 'merge', 'replace', 'remove'])
   /** Runs a method of the library. */
   function callLibrary(target, name, args, node) {
     const kind = library.kindOf(target)
+    const lock = rt.turns && (target.map ?? target).guarded
+    if (lock && !rt.turns.has(lock)) return alone(lock, () => callLibrary(target, name, args, node))
     if (rt.turns) rt.turns.call(target, kind, name, args)
     const extra = name === 'remove' && args.length === 1 && node?.byValue !== undefined && ['List', 'LinkedList', 'Stack'].includes(kind) ? [node.byValue] : []
-    return tableOf(kind)[name](target, ...args, ...extra)
+    const run = () => tableOf(kind)[name](target, ...args, ...extra)
+    return rt.turns && target.type === 'ConcurrentHashMap' && BY_KEY.has(name) ? alone(rt.turns.entry(target, library.slot(target, args[0])), run) : run()
   }
   /** Methods an object has without anybody writing them. */
   function builtIn(target, name, args, node) {

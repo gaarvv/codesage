@@ -303,7 +303,7 @@ export function createLibrary(rt) {
     return v
   }
   /** Runs a function that must not change the map itself. */
-  const undisturbed = (m, action) => { const mod = m.mod; const v = action(); if (m.mod !== mod) changed(); return v }
+  const undisturbed = (m, action) => { const mod = m.mod; const v = action(); if (m.mod !== mod && !(rt.turns && m.type === 'ConcurrentHashMap')) changed(); return v }
   const mapTable = {
     size: m => m.data.size, isEmpty: m => m.data.size === 0,
     get: (m, k) => used(m, find(m, k))?.value ?? null,
@@ -324,11 +324,26 @@ export function createLibrary(rt) {
   }
   const keyOf = e => (e ? e.key : null)
   const copyOf = e => (e ? new JEntry(e.key, e.value) : null)
+  const ends = { firstEntry: m => copyOf(mapEntries(m)[0]), lastEntry: m => copyOf(mapEntries(m).at(-1)), pollFirstEntry: m => { const [e] = mapEntries(m); if (e) drop(m, e); return e ?? null }, pollLastEntry: m => { const e = mapEntries(m).at(-1); if (e) drop(m, e); return e ?? null } }
+  /** Puts an entry in front of all others, or behind them, wherever it was before. */
+  const placed = (inFront, was) => (m, k, v) => {
+    const e = find(m, k)
+    const old = was(e)
+    if (e) { e.value = v; m.data.delete(e.at); m.data.set(e.at, e); m.mod++ } else add(m, k, v)
+    if (inFront) { const [last] = [...m.data.values()].slice(-1); const others = [...m.data].slice(0, -1); m.data.clear(); m.data.set(last.at, last); for (const [at, o] of others) m.data.set(at, o) }
+    return old
+  }
+  const linkedMap = { ...mapTable, ...ends, putFirst: placed(true, e => e?.value ?? null), putLast: placed(false, e => e?.value ?? null) }
+  const linkedSet = {
+    ...setTable,
+    getFirst: s => first(itemsOf(s)[0]), getLast: s => first(itemsOf(s).at(-1)),
+    removeFirst: s => first(ends.pollFirstEntry(s.map)?.key), removeLast: s => first(ends.pollLastEntry(s.map)?.key),
+    addFirst: (s, v) => { placed(true, () => undefined)(s.map, v, true) }, addLast: (s, v) => { placed(false, () => undefined)(s.map, v, true) },
+  }
   const sortedMap = {
-    ...mapTable,
-    firstKey: m => first(mapEntries(m)[0]?.key), lastKey: m => first(mapEntries(m).at(-1)?.key), firstEntry: m => copyOf(mapEntries(m)[0]), lastEntry: m => copyOf(mapEntries(m).at(-1)),
+    ...mapTable, ...ends,
+    firstKey: m => first(mapEntries(m)[0]?.key), lastKey: m => first(mapEntries(m).at(-1)?.key),
     ...Object.fromEntries(Object.entries(NEAR).flatMap(([name, how]) => [[`${name}Key`, (m, k) => keyOf(near(m, k, ...how))], [`${name}Entry`, (m, k) => copyOf(near(m, k, ...how))]])),
-    pollFirstEntry: m => { const [e] = mapEntries(m); if (e) drop(m, e); return e ?? null }, pollLastEntry: m => { const e = mapEntries(m).at(-1); if (e) drop(m, e); return e ?? null },
     headMap: upTo, tailMap: from, subMap: (m, a, b) => upTo(from(m, a), b), descendingMap: backwards, descendingKeySet: m => new JSet(backwards(m), 'Set', true), navigableKeySet: m => new JSet(m, 'TreeSet', true),
   }
 
@@ -419,9 +434,11 @@ export function createLibrary(rt) {
   }
 
   // ---- Counters and locks. `rt.turns` watches them when several callers are played through. ----
-  const guarded = c => Object.assign(c, { guarded: true })
+  /** Every call takes the lock of what came out, so `synchronized (map)` means the same one. */
+  const guarded = c => { const under = bare(c); Object.assign(under instanceof JSet ? under.map : under, { guarded: c }); return c }
   const held = l => { if (!l.holds) raise('IllegalMonitorStateException', null, 'This lock isn’t held right now, so it can’t be unlocked.') }
-  const step = (get, set) => (a, ...rest) => { const old = a.value; const next = get(old, ...rest); a.value = a.type === 'AtomicInteger' && typeof next === 'number' ? next | 0 : next; return set ? a.value : old }
+  /** If somebody else changed the value in the meantime, the step begins again, as it does in Java. */
+  const step = (get, set) => (a, ...rest) => { let old, next; do { old = a.value; next = get(old, ...rest) } while (a.value !== old); a.value = a.type === 'AtomicInteger' && typeof next === 'number' ? next | 0 : next; return set ? a.value : old }
   const cell = {
     get: a => a.value, set: (a, v) => { a.value = v }, getAndSet: step((_, v) => v, false), compareAndSet: (a, was, v) => { const same = a.type === 'AtomicReference' ? a.value === was || (typeof was !== 'object' && equals(a.value, was)) : a.value === was; if (same) a.value = v; return same },
   }
@@ -473,7 +490,7 @@ export function createLibrary(rt) {
     List: listTable, Queue: queue, Deque: deque, PriorityQueue: priority, LinkedList: { ...deque, ...listTable, remove: (l, ...a) => (a.length ? listTable.remove(l, ...a) : deque.removeFirst(l)) },
     Stack: { ...listTable, push: (l, v) => { change(l, items => items.push(v)); return v }, pop: l => { emptyStack(l); return change(l, items => items.pop()) }, peek: l => { emptyStack(l); return l.items.at(-1) }, empty: l => !l.items.length, search: (l, v) => { const at = l.items.findLastIndex(x => equals(v, x)); return at < 0 ? -1 : l.items.length - at } },
     Collection: { ...collection, remove: (c, v) => { const e = mapEntries(c.map).find(x => equals(v, c.part === 'values' ? x.value : x)); if (e) drop(c.map, e); return Boolean(e) } },
-    Set: setTable, SortedSet: sortedSet, Map: mapTable, SortedMap: sortedMap,
+    Set: setTable, LinkedSet: linkedSet, SortedSet: sortedSet, Map: mapTable, LinkedMap: linkedMap, SortedMap: sortedMap,
     Iterator: { hasNext: i => i.walk.more(), next: i => i.walk.next(), remove: i => i.walk.remove(), forEachRemaining: (i, f) => { while (i.walk.more()) fn(f)(i.walk.next()) } },
     Entry: { getKey: e => e.key, getValue: e => e.value, setValue: (e, v) => { const was = e.value; e.value = v; return was } },
     Optional: {
@@ -579,7 +596,7 @@ export function createLibrary(rt) {
     IntStream: { range: (a, b) => new JStream(range(a, b), 'int'), rangeClosed: (a, b) => new JStream(range(a, b + 1), 'int') },
     Collections: {
       emptyList: () => new JList([], true), emptyMap: () => fixedMap([]), emptySet: () => locked(makeSet([])), unmodifiableList: l => locked(l, 'List'), unmodifiableSet: s => locked(s), unmodifiableMap: m => locked(m, 'Map'), unmodifiableCollection: c => locked(c, 'Collection'), singletonList: v => new JList([v], true), singleton: v => locked(makeSet([v])),
-      synchronizedList: guarded, synchronizedMap: guarded, synchronizedSet: s => { guarded(s.map); return s }, sort: (l, c) => listTable.sort(l, c), max: (l, c) => { const items = itemsOf(l); return items.length ? best(items, byComparator(c), 1) : none() }, min: (l, c) => { const items = itemsOf(l); return items.length ? best(items, byComparator(c), -1) : none() }, reverse: l => { change(l, items => { items.reverse() }) }, reverseOrder: c => comparator((a, b) => byComparator(c)(b, a)),
+      synchronizedList: guarded, synchronizedMap: guarded, synchronizedSet: guarded, sort: (l, c) => listTable.sort(l, c), max: (l, c) => { const items = itemsOf(l); return items.length ? best(items, byComparator(c), 1) : none() }, min: (l, c) => { const items = itemsOf(l); return items.length ? best(items, byComparator(c), -1) : none() }, reverse: l => { change(l, items => { items.reverse() }) }, reverseOrder: c => comparator((a, b) => byComparator(c)(b, a)),
       swap: (l, i, j) => { change(l, items => { [items[i], items[j]] = [items[j], items[i]] }) }, nCopies: (n, v) => new JList(Array(n).fill(v), true), frequency: (c, v) => itemsOf(c).filter(x => equals(v, x)).length, addAll: (c, ...a) => a.map(v => methods[kindOf(bare(c))].add(bare(c), v)).includes(true), disjoint: (a, b) => !itemsOf(a).some(v => has(bare(b), v)),
       shuffle: (l, r = construct.Random()) => { change(l, items => { for (let i = items.length; i > 1; i--) { const j = random.nextInt(r, i); [items[i - 1], items[j]] = [items[j], items[i - 1]] } }) },
     },
@@ -655,8 +672,8 @@ export function createLibrary(rt) {
     if (typeof v === 'boolean') return 'Boolean'
     if (v instanceof Native) return v.type === 'ReentrantReadWriteLock' ? 'ReadWriteLock' : v.type
     if (v instanceof JList) return KINDS[v.type] ?? 'List'
-    if (v instanceof JMap) return v.order === 'sorted' && v.type !== 'EnumMap' ? 'SortedMap' : 'Map'
-    if (v instanceof JSet) return v.type === 'TreeSet' ? 'SortedSet' : 'Set'
+    if (v instanceof JMap) return v.order === 'sorted' && v.type !== 'EnumMap' ? 'SortedMap' : v.type === 'LinkedHashMap' ? 'LinkedMap' : 'Map'
+    if (v instanceof JSet) return v.type === 'TreeSet' ? 'SortedSet' : v.type === 'LinkedHashSet' ? 'LinkedSet' : 'Set'
     if (v instanceof JView) return 'Collection'
     if (v instanceof JStream) return v.kind ? 'NumberStream' : 'Stream'
     if (v instanceof JOptional) return v.kind ? 'OptionalNumber' : 'Optional'
@@ -668,16 +685,16 @@ export function createLibrary(rt) {
     'Stream.sum': 'Turn it into plain numbers first: .mapToInt(n -> n).sum()', 'Stream.average': 'Turn it into plain numbers first: .mapToInt(n -> n).average()', 'NumberStream.collect': 'Add .boxed() before it.', 'NumberStream.toList': 'Add .boxed() before it.',
     'Collection.get': 'values() has no order you can count in. Loop over it, or make a list: new ArrayList<>(map.values()).', 'Set.get': 'A set has no places to count. Use contains(), or loop over it.', 'OptionalNumber.get': 'This one holds a plain number: use getAsInt(), or orElse( … ).',
   }
-  const hint = (kind, name) => HINTS[`${kind}.${name}`] ?? null
+  const hint = (kind, name) => HINTS[`${kind.replace('Linked', '')}.${name}`] ?? null
   if (rt.raise) Object.assign(rt, { hash, walk })
-  return { methods, statics, constants, construct, lambdaMethods, kindOf, itemsOf, mapEntries, makeMap: entries => makeMap(entries), bare, hint, iterator, ClassRef, JavaError }
+  return { methods, statics, constants, construct, lambdaMethods, kindOf, itemsOf, mapEntries, makeMap: entries => makeMap(entries), bare, hint, iterator, slot, ClassRef, JavaError }
 }
 const IDENTITY = new Set(['ArrayDeque', 'PriorityQueue']) // these two are only equal to themselves
 
 /** Which table a declared type may use. A List made of a LinkedList still only does what a List does. */
 export const TABLES = {
   String: 'String', List: 'List', ArrayList: 'List', CopyOnWriteArrayList: 'List', LinkedList: 'LinkedList', Stack: 'Stack', Queue: 'Queue', PriorityQueue: 'PriorityQueue', Deque: 'Deque', ArrayDeque: 'Deque', Collection: 'Collection',
-  Set: 'Set', HashSet: 'Set', LinkedHashSet: 'Set', EnumSet: 'Set', TreeSet: 'SortedSet', SortedSet: 'SortedSet', NavigableSet: 'SortedSet', Map: 'Map', HashMap: 'Map', LinkedHashMap: 'Map', ConcurrentHashMap: 'Map', ConcurrentMap: 'Map', EnumMap: 'Map', TreeMap: 'SortedMap', SortedMap: 'SortedMap', NavigableMap: 'SortedMap',
+  Set: 'Set', HashSet: 'Set', LinkedHashSet: 'LinkedSet', EnumSet: 'Set', TreeSet: 'SortedSet', SortedSet: 'SortedSet', NavigableSet: 'SortedSet', Map: 'Map', HashMap: 'Map', LinkedHashMap: 'LinkedMap', ConcurrentHashMap: 'Map', ConcurrentMap: 'Map', EnumMap: 'Map', TreeMap: 'SortedMap', SortedMap: 'SortedMap', NavigableMap: 'SortedMap',
   Iterator: 'Iterator', Entry: 'Entry', Optional: 'Optional', OptionalInt: 'OptionalNumber', OptionalLong: 'OptionalNumber', OptionalDouble: 'OptionalNumber', Stream: 'Stream', IntStream: 'NumberStream', LongStream: 'NumberStream', DoubleStream: 'NumberStream',
   AtomicInteger: 'AtomicInteger', AtomicLong: 'AtomicLong', AtomicBoolean: 'AtomicBoolean', AtomicReference: 'AtomicReference', LongAdder: 'LongAdder', Lock: 'ReentrantLock', ReentrantLock: 'ReentrantLock', ReadWriteLock: 'ReadWriteLock', ReentrantReadWriteLock: 'ReadWriteLock', StringBuilder: 'StringBuilder', Random: 'Random',
 }
