@@ -138,6 +138,20 @@
   "three",
   "four"
  ],
+ "numbers in other systems": [
+  "255 2147483647 -1 255 549755813887 10 3 240 1000000 17 -31",
+  "241 1 14 10 16",
+  "ff 1010 255 10 73 z -1295 63 ffffffff ffffffffffffffff 100 101",
+  "NumberFormatException: For input string: \"12\" under radix 2",
+  "NumberFormatException: For input string: \"80000000\" under radix 16",
+  "NumberFormatException: For input string: \"2147483648\"",
+  "NumberFormatException: For input string: \"99999999999\"",
+  "NumberFormatException: For input string: \"9x\"",
+  "NumberFormatException: For input string: \"\" under radix 16",
+  "NumberFormatException: For input string: \"-\" under radix 16",
+  "-2147483648 2147483647",
+  "6 [a5, b1] 8"
+ ],
  "locks and atomics": [
   "55 false true 50",
   "IllegalStateException: Only 50",
@@ -155,6 +169,12 @@
   "true false true true true [B2] 1",
   "NullPointerException: null",
   "[B2, C3]",
+  "true true false 0",
+  "3 false true 0",
+  "3 0 false",
+  "IllegalArgumentException: null",
+  "IllegalArgumentException: null",
+  "got it",
   "in",
   "both",
   "early late",

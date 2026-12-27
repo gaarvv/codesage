@@ -2,7 +2,7 @@
 // notes a few things on the tree that only types can tell, such as whether a sum is an int.
 import { JavaError } from './parser.js'
 import { createLibrary, ELSEWHERE, LIBRARY_TYPES, TABLES } from './library.js'
-import { constantOf, createTypes, elementOf, FACES, gives, givesStatic, isBox, isPrimitive, isText, NOTHING, plain, together, type } from './types.js'
+import { constantOf, createTypes, elementOf, FACES, gives, givesStatic, isBox, isPrimitive, isText, LIBRARY_THROWS, NOTHING, plain, together, type } from './types.js'
 import { called, didYouMean, EXCEPTIONS, showType } from './values.js'
 
 const PRIMITIVES = new Set(['int', 'long', 'double', 'float', 'boolean', 'char', 'byte', 'short', 'void', 'var'])
@@ -188,6 +188,7 @@ export function check(program, known) {
     const openEnded = homes.some(c => parentsOf(c).some(p => !classes.has(p.name)))
     const me = typeOf(cls)
     let allowed = throws // checked exceptions somebody deals with; null means anything goes
+    let raised = null // inside a try: what its body can throw, and '?' if we can't tell
     let lambdas = 0
 
     // ---- Names. A class inside a method sees the variables around it, but its own fields come first. ----
@@ -255,6 +256,7 @@ export function check(program, known) {
 
     // ---- Calls ----
     const announce = (list, what, line) => {
+      list?.forEach(t => raised?.add(t.name))
       for (const t of list ?? []) if (allowed && isChecked(t.name) && !allowed.some(a => isA(t.name, a) !== false)) fail(`${what} can throw ${show(t)}, and nobody deals with it here`, line, `Catch it with try and catch, or add throws ${show(t)} ${where ? `to ${where}` : 'to the method'}.`)
     }
     function ownCall(n, given) {
@@ -276,7 +278,7 @@ export function check(program, known) {
     function callOn(t, n, given) {
       const target = classes.get(t.name)
       if (t.isClass) {
-        if (!target) { n.long = given.some(g => plain(g) === 'long'); return givesStatic(t.name, n.name, given) }
+        if (!target) { announce(LIBRARY_THROWS[`${t.name}.${n.name}`], `${t.name}.${n.name}()`, n.line); n.long = given.some(g => plain(g) === 'long'); return givesStatic(t.name, n.name, given) }
         const options = methodsOf(typeOf(target), n.name).filter(o => o.mods.has('static'))
         if (!options.length) return n.name === 'values' ? type(t.name, [], 1) : n.name === 'valueOf' ? type(t.name) : null
         const hit = settle(n, options, given, `${called(target)}.${n.name}`)
@@ -294,6 +296,7 @@ export function check(program, known) {
           n.byValue = !given[0] || !isPrimitive(given[0])
           return isA(t.name, 'Map') ? t.args[1] ?? null : isA(t.name, 'List') && !n.byValue ? t.args[0] ?? null : type('boolean')
         }
+        announce(LIBRARY_THROWS[`${t.name}.${n.name}`], `${n.name}()`, n.line)
         return gives(t, n.name)
       }
       const options = methodsOf(t, n.name)
@@ -374,6 +377,7 @@ export function check(program, known) {
           const on = n.on && expr(n.on, env)
           const given = n.args.map(a => expr(a, env))
           if (!n.on) return ownCall(n, given)
+          if (!on) raised?.add('?')
           return on ? callOn(on, n, given) : n.name === 'remove' && given.length === 1 ? ((n.byValue = !isPrimitive(given[0])), null) : null
         }
         case 'new': return create(n, env)
@@ -386,12 +390,12 @@ export function check(program, known) {
         case 'lambda': {
           const inner = open(env, 'lambda')
           n.names.forEach(v => declare(inner, v, n.line, true))
-          const before = allowed
-          allowed = null
+          const before = [allowed, raised]
+          allowed = raised = null
           lambdas++
           if (n.body.t === 'block') stmt(n.body, inner); else expr(n.body, inner)
-          lambdas--
-          allowed = before
+          lambdas--;
+          [allowed, raised] = before
           return null
         }
         case 'methodRef': expr(n.on, env); return null
@@ -515,6 +519,7 @@ export function check(program, known) {
         case 'throw': {
           const t = expr(s.value, env)
           const again = s.value.t === 'name' && find(s.value.name, env)?.v.caught
+          raised?.add(t && !again ? t.name : '?')
           if (t && !again && allowed && isChecked(t.name) && !allowed.some(a => isA(t.name, a) !== false)) fail(`${show(t)} is a checked exception, but ${where ?? 'this method'} doesn’t mention it`, s.line, `Write throws ${show(t)} after the brackets, or let ${show(t)} extend RuntimeException.`)
           return
         }
@@ -527,10 +532,18 @@ export function check(program, known) {
           return stmt(s.body, env)
         }
         case 'try': {
-          const before = allowed
+          const before = [allowed, raised]
           if (allowed) allowed = [...allowed, ...s.catches.flatMap(c => c.types.map(t => t.name))]
+          raised = new Set()
           stmt(s.body, env)
-          allowed = before
+          const inside = [...raised];
+          [allowed, raised] = before
+          const names = s.catches.flatMap(c => c.types.map(t => t.name))
+          inside.filter(x => !names.some(c => isA(x, c) === true)).forEach(x => raised?.add(x))
+          for (const name of names) {
+            const isNever = isChecked(name) && !['Exception', 'Throwable'].includes(name) && !inside.some(x => x === '?' || isA(x, name) !== false || isA(name, x) !== false)
+            if (isNever) fail(`Nothing in this try can throw ${name}, so there is nothing to catch`, s.line, 'Take that catch away.')
+          }
           for (const c of s.catches) { c.types.forEach(t => checkType(t, generics)); const inner = open(env); declare(inner, c.name, s.line, true, c.types.length === 1 ? c.types[0] : null, { caught: true }); stmt(c.body, inner) }
           return stmt(s.last, env)
         }

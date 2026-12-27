@@ -383,7 +383,16 @@ export function createLibrary(rt) {
       }
     })
   }
-  const parseWhole = (s, big = false) => (/^[+-]?\d+$/.test(s ?? '') && (big || Math.abs(Number(s)) <= 2147483648) ? Number(s) : raise('NumberFormatException', s === null ? 'Cannot parse null string: null' : `For input string: "${s}"${/^[+-]?\d+$/.test(s ?? '') ? ' under radix 10' : ''}`))
+  const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyz'
+  /** With another base than ten, as in parseInt("ff", 16). */
+  const parseIn = (s, base, big) => {
+    const [, sign, digits] = /^([+-]?)(.+)$/.exec(s ?? '') ?? []
+    const all = [...(digits ?? '').toLowerCase()].map(d => DIGITS.indexOf(d))
+    const n = all.reduce((sum, d) => sum * base + d, 0) * (sign === '-' ? -1 : 1)
+    if (!all.length || all.some(d => d < 0 || d >= base) || (!big && (n > 2147483647 || n < -2147483648))) raise('NumberFormatException', s === null ? 'Cannot parse null string: null' : `For input string: "${s}" under radix ${base}`)
+    return n || 0
+  }
+  const parseWhole = (s, big = false) => (/^[+-]?\d+$/.test(s ?? '') && (big || (Number(s) <= 2147483647 && Number(s) >= -2147483648)) ? Number(s) : raise('NumberFormatException', s === null ? 'Cannot parse null string: null' : `For input string: "${s}"`))
   const text = i => raise('StringIndexOutOfBoundsException', i)
   /** Java writes $1 for a group, as JavaScript does, but a plain & means nothing there. */
   const pattern = (x, flags) => new RegExp(x, flags)
@@ -577,10 +586,10 @@ export function createLibrary(rt) {
   const unique = (items, what) => { const m = new JMap(); for (const v of items) { if (find(m, v)) raise('IllegalArgumentException', `duplicate ${what}: ${str(v)}`); add(m, v, true) } return m }
   const fixedMap = pairs => { const m = new JMap('linked', 'Map', false); unique(pairs.map(p => p[0]), 'key'); for (const [k, v] of pairs) add(m, k, v); m.fixed = true; return m }
   const wrap = big => ({
-    parseInt: s => parseWhole(s), parseLong: s => parseWhole(s, true), valueOf: v => (typeof v === 'string' ? parseWhole(v, big) : v instanceof Chr ? num(v) : v), compare, toString: (v, radix) => (radix ? v.toString(radix) : str(v)), max: (a, b) => Math.max(a, b), min: (a, b) => Math.min(a, b), sum: (a, b) => (big ? a + b : (a + b) | 0), signum: v => Math.sign(v),
-    toBinaryString: v => (v >>> 0).toString(2), toHexString: v => (v >>> 0).toString(16), hashCode: v => hash(v), bitCount: v => [...(v >>> 0).toString(2)].filter(b => b === '1').length,
+    parseInt: (s, base = 10) => (base === 10 ? parseWhole(s) : parseIn(s, base, false)), parseLong: (s, base = 10) => (base === 10 ? parseWhole(s, true) : parseIn(s, base, true)), valueOf: (v, base = 10) => (base !== 10 ? parseIn(v, base, big) : typeof v === 'string' ? parseWhole(v, big) : v instanceof Chr ? num(v) : v), compare, toString: (v, radix) => (radix ? v.toString(radix) : str(v)), max: (a, b) => Math.max(a, b), min: (a, b) => Math.min(a, b), sum: (a, b) => (big ? a + b : (a + b) | 0), signum: v => Math.sign(v),
+    ...Object.fromEntries(Object.entries({ toBinaryString: 2, toOctalString: 8, toHexString: 16 }).map(([name, base]) => [name, v => BigInt.asUintN(big ? 64 : 32, BigInt(v)).toString(base)])),
+    hashCode: v => hash(v), bitCount: v => [...(v >>> 0).toString(2)].filter(b => b === '1').length,
   })
-  /** Arithmetic that complains instead of running over. */
   /** Complains instead of running over. */
   const strictly = work => (a, b, isLong) => {
     const v = work(exact(a), exact(b ?? 0))

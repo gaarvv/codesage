@@ -143,6 +143,14 @@ class Areas {
   static String strict(Month m) { return switch (m) { case JAN -> "j"; default -> "d"; }; }
 }`),
 
+  java('numbers in other systems', `
+    say(0xFF, 0x7fff_ffff, 0xFFFFFFFF, 0xffL, 0x7FFFFFFFFFL, 0b1010, 0B11, 0b1111_0000, 1_000_000, 0x10 + 1, -0x1F); int mask = 0xF0; mask |= 0b1; say(mask, mask & 0xF, mask ^ 0xFF, 0xA5 >> 4, 1 << 0x4);
+    say(Integer.toHexString(255), Integer.toBinaryString(10), Integer.parseInt("ff", 16), Integer.parseInt("1010", 2), Long.toString(255, 36), Integer.toString(35, 36), Long.parseLong("-Zz", 36), Integer.valueOf("77", 8), Integer.toHexString(-1), Long.toHexString(-1L), Integer.toOctalString(64), Long.toBinaryString(5L));
+    fails(() -> Integer.parseInt("12", 2)); fails(() -> Integer.parseInt("80000000", 16)); fails(() -> Integer.parseInt("2147483648")); fails(() -> Integer.parseInt("99999999999")); fails(() -> Integer.parseInt("9x")); fails(() -> Integer.parseInt("", 16)); fails(() -> Integer.parseInt("-", 16)); say(Integer.parseInt("-2147483648"), Integer.parseInt("7fffffff", 16));
+    Shelf shelf = new Shelf(); shelf.put("a", 3); shelf.put("b", 1); shelf.put("a", 2); say(shelf.sum(), shelf.names(), new Shelf.Entry(4).twice());`,
+  `class Shelf { static class Entry { int n; Entry(int n) { this.n = n; } int twice() { return n * 2; } } private final Map<String, Entry> all = new TreeMap<>(); void put(String name, int n) { all.computeIfAbsent(name, k -> new Entry(0)).n += n; }
+  int sum() { int sum = 0; for (Entry e : all.values()) sum += e.n; return sum; } List<String> names() { List<String> names = new ArrayList<>(); for (Map.Entry<String, Entry> e : all.entrySet()) names.add(e.getKey() + e.getValue().n); return names; } }`),
+
   java('locks and atomics', `
     Account a = new Account(100); a.add(5); a.take(50); say(a.balance(), a.tryTake(500), a.tryTake(5), a.balance()); fails(() -> a.take(1000)); say(a.balance(), a.locked());
     AtomicBoolean open = new AtomicBoolean(true); say(open.compareAndSet(true, false), open.compareAndSet(true, false), open.get(), open.getAndSet(true), open);
@@ -268,5 +276,9 @@ export const REFUSED = [
   ['the wrong kind of value for a method', 'class A { void go(String s) { } void all() { go(5); } }', /go needs String for s, but was given int/],
   ['Entry without Map', 'class A { void go(Map<String, Integer> m) { for (Entry<String, Integer> e : m.entrySet()) e.getKey(); } }', /There is no class called Entry/],
   ['an own Lock takes the place of the library’s', 'class Lock { } class A { Lock lock = new ReentrantLock(); }', /ReentrantLock can’t be used where Lock is needed/],
+  ['nobody deals with an interruption', 'class A { void nap() { Thread.sleep(5); } }', /Thread.sleep\(\) can throw InterruptedException, and nobody deals with it here/],
+  ['nobody deals with an interrupted wait', 'class A { private final Semaphore s = new Semaphore(1); void go() { s.acquire(); } }', /acquire\(\) can throw InterruptedException/],
+  ['a catch for what never happens', 'class A { int go() { try { return 1; } catch (InterruptedException e) { return 2; } } }', /Nothing in this try can throw InterruptedException/],
+  ['a catch for what is caught inside already', 'class A { void go() { try { try { Thread.sleep(1); } catch (InterruptedException e) { } } catch (InterruptedException e) { } } }', /Nothing in this try can throw InterruptedException/],
   ['too few values for a method', 'class A { void go(String s, int n) { } void all() { go("a"); } }', /go needs \(String s, int n\)/],
 ]

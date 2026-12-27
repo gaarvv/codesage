@@ -356,6 +356,21 @@ class Duration { final int days; Duration(int days) { this.days = days; } Durati
 }`,
     requests: get('/lock', '/clock', '/queue', '/stack', '/records', '/more') },
 
+  { name: 'texts that are too long for their column', code: `
+@Entity class Note { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id; @Column(length = 5) String code; String text; protected Note() {} Note(String code, String text) { this.code = code; this.text = text; } void setCode(String code) { this.code = code; } }
+interface Notes extends JpaRepository<Note, Long> { List<Note> findByCode(String code); }
+@Service class Desk { private final Notes notes; Desk(Notes notes) { this.notes = notes; } @Transactional public void rename(String to) { notes.findAll().get(0).setCode(to); } }
+${controller(`  private final Notes notes; private final Desk desk; Probe(Notes notes, Desk desk) { this.notes = notes; this.desk = desk; }
+  private String tried(Runnable work) { try { work.run(); return "fine " + notes.count(); } catch (DataIntegrityViolationException e) { return "too long " + notes.count(); } }
+  @GetMapping("/five") String five() { return tried(() -> notes.save(new Note("abcde", "x"))); }
+  @GetMapping("/six") String six() { return tried(() -> notes.save(new Note("abcdef", "x"))); }
+  @GetMapping("/most") String most() { return tried(() -> notes.save(new Note("m", "x".repeat(255)))); }
+  @GetMapping("/more") String more() { return tried(() -> notes.save(new Note("n", "x".repeat(256)))); }
+  @GetMapping("/rename") String rename() { return tried(() -> desk.rename("toolong")) + tried(() -> desk.rename("short")) + notes.findByCode("short").size() + notes.findByCode("toolong").size(); }
+  @GetMapping("/none") String none() { return tried(() -> notes.save(new Note(null, null))); }
+  @GetMapping("/crash") String crash() { notes.save(new Note("abcdef", "x")); return "never"; }`)}`,
+    requests: get('/five', '/six', '/most', '/more', '/rename', '/none', '/crash') },
+
   { name: 'queries written by hand', code: `${ONLY_BOOK}
 interface Books extends JpaRepository<Book, Long> {
   @Query("SELECT b FROM Book b WHERE b.pages > :least AND b.read = false ORDER BY b.pages DESC, b.title")

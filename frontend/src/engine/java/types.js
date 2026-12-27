@@ -37,6 +37,11 @@ export const ABOVE = {
   HashMap: ['Map'], LinkedHashMap: ['HashMap'], TreeMap: ['SortedMap'], NavigableMap: ['SortedMap'], SortedMap: ['Map'], ConcurrentHashMap: ['ConcurrentMap'], ConcurrentMap: ['Map'], EnumMap: ['Map'], Map: [],
   ReentrantLock: ['Lock'], Lock: [], ReentrantReadWriteLock: ['ReadWriteLock'], ReadWriteLock: [], Semaphore: [],
 }
+/** What the library's own methods throw, if Java wants somebody to deal with it. */
+export const LIBRARY_THROWS = Object.fromEntries(Object.entries({
+  'Thread.sleep': 'InterruptedException', 'Semaphore.acquire': 'InterruptedException', 'Lock.lockInterruptibly': 'InterruptedException', 'ReentrantLock.lockInterruptibly': 'InterruptedException', 'Callable.call': 'Exception',
+}).map(([what, name]) => [what, [{ name, args: [], dims: 0 }]]))
+
 /** Is ArrayList a List? */
 export const under = (a, b) => a === b || (ABOVE[a] ?? []).some(x => under(x, b))
 
@@ -69,7 +74,7 @@ const GIVES = Object.fromEntries(Object.entries({
   Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter', Clock: 'Instant instant; long millis',
 }).map(([name, text]) => [name, read(text)]))
 const STATIC = Object.fromEntries(Object.entries({
-  Integer: 'int parseInt compare signum sum max min; Integer valueOf; String toString toBinaryString toHexString', Long: 'long parseLong sum max min; int compare signum; Long valueOf; String toString', Double: 'double parseDouble sum max min; int compare; Double valueOf; String toString',
+  Integer: 'int parseInt compare signum sum max min; Integer valueOf; String toString toBinaryString toOctalString toHexString', Long: 'long parseLong sum max min; int compare signum; Long valueOf; String toString toBinaryString toOctalString toHexString', Double: 'double parseDouble sum max min; int compare; Double valueOf; String toString',
   Boolean: 'boolean parseBoolean; Boolean valueOf; String toString', Character: 'boolean isDigit isLetter isLetterOrDigit isWhitespace isUpperCase isLowerCase; char toUpperCase toLowerCase; int getNumericValue compare; Character valueOf; String toString',
   String: 'String valueOf format join', System: 'long currentTimeMillis nanoTime; String lineSeparator', Objects: 'boolean equals isNull nonNull; int hash hashCode compare; String toString',
   Math: 'double sqrt pow floor ceil random log log10 exp hypot; int toIntExact', IntStream: 'IntStream range rangeClosed of iterate generate', Arrays: 'String toString; boolean equals', Collections: 'int frequency',
