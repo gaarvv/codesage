@@ -65,7 +65,7 @@ export async function open({ level, files }) {
   running = null
   const sources = sourcesOf(level, undefined, files)
   try {
-    running = { app: startApp(sources.list), sources }
+    running = { app: startApp(sources.list, { page: level?.page }), sources }
     return { ok: true }
   } catch (e) {
     return { ok: false, error: explain(e, sources) }
@@ -114,7 +114,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
     try {
       if (test.suite) { runSuite(test, sources); return { name, group, ok: true } }
       const fresh = steps => { // every check gets a fresh app and a fresh database
-        const made = startApp(all.list, { settings: test.settings })
+        const made = startApp(all.list, { settings: test.settings, page: level.page })
         const { request } = client(made, all, steps)
         const tell = e => explain(e, all).message
         const driver = javaObjects(made.rt, tell)

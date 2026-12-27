@@ -983,30 +983,36 @@ class SharedStore {
   }
 }
 `, `
+const moment = () => new Promise(done => { setTimeout(done, 5) })
+
 /**
- * One for all servers. A real shop would use Redis here.
- * Each method is a single step: nobody gets in between.
+ * One for all servers. A real shop would use Redis here. Every answer takes a moment.
+ * But each method is a single step: nobody gets in between.
  */
 class SharedStore {
   #lists = new Map()
 
   /** Adds something at the end of a list. */
   async add(key, value) {
+    await moment()
     this.#lists.set(key, [...(this.#lists.get(key) ?? []), value])
   }
 
   /** The list, or an empty one. */
   async read(key) {
+    await moment()
     return [...(this.#lists.get(key) ?? [])]
   }
 
   /** Puts a list in the place of the old one. */
   async write(key, values) {
+    await moment()
     this.#lists.set(key, [...values])
   }
 
   /** Gives back the list, and deletes it. */
   async take(key) {
+    await moment()
     const values = this.#lists.get(key) ?? []
     this.#lists.delete(key)
     return values

@@ -645,10 +645,11 @@ module.exports = { linkRoutes }
         const one = await listed(t, '?limit=2')
         await t.http('DELETE', `/links/${codes[4]}`) // the last one on page one
         await t.http('DELETE', `/links/${codes[2]}`)
-        await t.http('POST', '/links', { body: { url: 'https://trains.example/7' } })
+        for (const n of [7, 8, 9]) await t.http('POST', '/links', { body: { url: `https://trains.example/${n}` } })
         const two = await listed(t, `?limit=2&after=${encodeURIComponent(one.next)}`)
-        t.assert.equal([one.numbers, two.numbers], [[6, 5], [4, 2]], 'pages one and two, with a new link and two deleted ones in between,')
+        t.assert.equal([one.numbers, two.numbers], [[6, 5], [4, 2]], 'pages one and two, with three new links and two deleted ones in between,')
       }),
+      asks('The web page still gets through', ['GET /', { that: r => (/<title>Short links/.test(r.body) ? null : 'The web page should be at /, but something else answered. Does one of your paths catch index.html?') }]),
       check('The list never gets too long', async t => {
         await several(t, 21)
         const { numbers, next } = await listed(t, '')

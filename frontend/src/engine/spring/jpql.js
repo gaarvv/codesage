@@ -44,14 +44,14 @@ export function readQuery(text, method, line, { rt, entity, path, fieldsOf }) {
     const name = need('name', 'the name of an entity').text
     cls = entity(name) ?? wrong(`There’s no entity called ${name}`, 'A query speaks of classes, not of tables. Write the name of your @Entity class, with its capital letter.')
     took('as')
-    alias = took('name')?.text ?? wrong(`${name} needs a short name`, `Write ${name} ${name[0].toLowerCase()}, and then ${name[0].toLowerCase()}.${fieldsOf(cls)[0]}.`)
+    alias = took('name')?.text ?? null
   }
   const fieldAt = ({ text: said }) => {
     const [first, ...rest] = said.split('.')
-    if (first !== alias) wrong(`${said} is unknown`, `Fields start with the short name: ${alias}.${said}.`)
-    if (!rest.length) return { name: null, get: row => row }
-    const found = path(cls, rest.join('.')) ?? wrong(`${cls.name} has no ${rest.join('.')}`, `${didYouMean(rest[0], fieldsOf(cls)) ?? ''} It has: ${fieldsOf(cls).join(', ')}.`.trim())
-    return { name: rest.join('.'), get: found.get }
+    if (first === alias && !rest.length) return { name: null, get: row => row }
+    const name = first === alias ? rest.join('.') : said // The short name may be left out.
+    const found = path(cls, name) ?? wrong(`${cls.name} has no ${name}`, `${didYouMean(name.split('.')[0], fieldsOf(cls)) ?? ''} It has: ${fieldsOf(cls).join(', ')}.`.trim())
+    return { name, get: found.get }
   }
 
   // ---- Values: each becomes a function of a row and the arguments ----
@@ -143,14 +143,16 @@ export function readQuery(text, method, line, { rt, entity, path, fieldsOf }) {
     const test = where()
     return done({ kind: 'delete', rows: (all, args) => all.filter(r => test(r, args) === true) })
   }
-  if (!took('select')) wrong('A query starts with SELECT, UPDATE or DELETE')
-  const count = took('count')
+  const chosen = took('select') // FROM Book is short for SELECT b FROM Book b
+  if (!chosen && next() !== 'from') wrong('A query starts with SELECT, UPDATE or DELETE')
+  const count = chosen && took('count')
   if (count) need('(')
-  const what = need('name', 'the short name of the entity')
+  const what = chosen && need('name', 'the short name of the entity')
   if (count) need(')')
   need('from')
   from()
-  if (what.text !== alias) wrong(`CodeSage can only select whole objects here`, `Write SELECT ${count ? `COUNT(${alias})` : alias} FROM ${cls.name} ${alias}.`)
+  if (chosen && !alias) wrong(`${cls.name} needs a short name`, `Write FROM ${cls.name} ${what.text}.`)
+  if (chosen && what.text !== alias) wrong(`CodeSage can only select whole objects here`, `Write SELECT ${count ? `COUNT(${alias})` : alias} FROM ${cls.name} ${alias}.`)
   const test = where()
   const orders = []
   if (took('order')) { need('by'); do { const { get } = fieldAt(need('name', 'a field to sort by')); orders.push([get, took('desc') ? -1 : (took('asc'), 1)]) } while (took(',')) }

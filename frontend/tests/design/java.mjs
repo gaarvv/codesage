@@ -42,12 +42,12 @@ function driverFor(ask) {
 }
 
 /** Everything a check gets to work with. `home` is the package of the classes. */
-export function realJava(jvm, home, { rounds, patience }) {
+export function realJava(jvm, home, { rounds, patience, pages }) {
   const ask = async wish => JSON.parse(await jvm.start(JSON.stringify(wish)))
   let request = null
   const http = async (...args) => {
     if (!request) {
-      const said = await jvm.start(home, NO_SECURITY)
+      const said = await jvm.start(home, NO_SECURITY, ...(pages ? [`--spring.web.resources.static-locations=file:${pages}/`] : []))
       if (!said.startsWith('port')) throw new Error(said)
       request = realRequest(said.slice(5), home)
     }

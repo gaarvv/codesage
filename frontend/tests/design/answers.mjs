@@ -209,6 +209,11 @@ module.exports = { Cinema }
   ['design-m4-t2', 'java', 'counted keys', [['UUID.randomUUID().toString()', '"key-" + ++count'], ['  private final Clock clock;', '  private int count = 0;\n  private final Clock clock;']]],
   ['design-m4-t3', 'java', 'synchronized', [['new ConcurrentHashMap<>()', 'new HashMap<>()'], ['  String order(String id, String dish) {\n    return plates.computeIfAbsent(id, i -> kitchen.cook(dish));', '  synchronized String order(String id, String dish) {\n    String plate = plates.get(id);\n    if (plate == null) {\n      plate = kitchen.cook(dish);\n      plates.put(id, plate);\n    }\n    return plate;']]],
   ['design-m4-t4', 'java', 'two lists', [[/^[\s\S]*$/, 'class Course {\n  private final int places;\n  private final Set<String> in = new LinkedHashSet<>();\n  private final Deque<String> line = new ArrayDeque<>();\n  Course(int places) { this.places = places; }\n  synchronized boolean join(String who) {\n    if (in.contains(who) || line.contains(who)) throw new IllegalStateException("Already");\n    if (in.size() < places) { in.add(who); return true; }\n    line.add(who);\n    return false;\n  }\n  synchronized void leave(String who) {\n    if (in.remove(who) && !line.isEmpty()) in.add(line.poll());\n    else line.remove(who);\n  }\n  synchronized List<String> members() { return new ArrayList<>(in); }\n  synchronized List<String> waiting() { return new ArrayList<>(line); }\n}']]],
+  ['design-names', 'java', 'BigInteger-free powers', [['int length = 1;\n    for (long names = BASE; names < many; names *= BASE) length++;\n    return length;', 'long names = 1;\n    int length = 0;\n    do {\n      names *= BASE;\n      length++;\n    } while (names < many);\n    return length;']]],
+  ['design-names', 'js', 'only strings', [['  for (const sign of name) {', '  for (const sign of name.split(\'\')) {']]],
+  ['design-m5-build', 'java', 'counts under a lock', [['  @Query("UPDATE Link l SET l.visits = l.visits + 1 WHERE l.id = :id")\n  void countVisit(long id);', '  @Query("UPDATE Link SET visits = 1 + visits WHERE id = ?1")\n  int countVisit(long id);']]],
+  ['design-m5-build', 'js', 'catches the error of the database', [[' ON CONFLICT (code) DO NOTHING RETURNING *', ' RETURNING *'], ["    const { rows } = await this.#db.query(\n      'INSERT", "    const { rows } = await this.#answered(\n      'INSERT"], ['  async find(code) {', "  async #answered(...query) {\n    try {\n      return await this.#db.query(...query)\n    } catch (err) {\n      if (err.code === '23505') return { rows: [] }\n      throw err\n    }\n  }\n\n  async find(code) {"]]],
+  ['design-stateless', 'java', 'no empty take', [['    if (things.isEmpty()) throw', '    if (things.size() == 0) throw']]],
 ]
 
 export const WRONG = [
@@ -238,4 +243,8 @@ export const WRONG = [
   ['design-m4-t3', 'js', 'keeps the plate, not the promise', [['this.#plates.set(id, this.#kitchen.cook(dish))', 'this.#plates.set(id, await this.#kitchen.cook(dish))']]],
   ['design-m4-t4', 'java', 'answers before', [['    people.add(who);\n    return people.size() <= places;', '    boolean in = people.size() <= places;\n    people.add(who);\n    return in;']]],
   ['design-m4-t4', 'java', 'no lock', [['synchronized boolean join', 'boolean join']]],
+  ['design-stateless', 'java', 'reads and writes', [['store.add(keyOf(visitor), thing);', 'List<String> now = new ArrayList<>(store.read(keyOf(visitor)));\n    now.add(thing);\n    store.write(keyOf(visitor), now);']]],
+  ['design-stateless', 'java', 'reads and then takes', [['List<String> things = store.take(keyOf(visitor));', 'List<String> things = store.read(keyOf(visitor));\n    store.take(keyOf(visitor));']]],
+  ['design-stateless', 'js', 'reads and writes', [['await this.#store.add(keyOf(visitor), thing)', 'await this.#store.write(keyOf(visitor), [...await this.#store.read(keyOf(visitor)), thing])']]],
+  ['design-stateless', 'js', 'reads and then takes', [['const things = await this.#store.take(keyOf(visitor))', 'const things = await this.#store.read(keyOf(visitor))\n    await this.#store.take(keyOf(visitor))']]],
 ]

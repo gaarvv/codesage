@@ -396,6 +396,27 @@ ${controller(`
   @GetMapping("/joined") int joined() { return desk.joined(); }
   @GetMapping("/all") List<Book> all() { return books.findAll(Sort.by("id")); }`)}`,
     requests: get('/unread', '/some', '/outside', '/nobody', '/older', '/grow', '/all', '/stale', '/many', '/all', '/thin', '/bare', '/silent', '/joined', '/all') },
+  { name: 'queries without a short name', code: `${ONLY_BOOK}
+interface Books extends JpaRepository<Book, Long> {
+  @Transactional @Modifying @Query("UPDATE Book SET pages = pages + 1 WHERE id = :id") int grow(long id);
+  @Transactional @Modifying @Query("update Book set author = ?2 where title = ?1") int by(String title, String author);
+  @Transactional @Modifying @Query("DELETE Book WHERE pages < 100") int thin();
+  @Query("FROM Book WHERE pages > 100 ORDER BY title") List<Book> thick();
+  @Query("SELECT b FROM Book b WHERE author = 'Ann' AND b.pages > 0") List<Book> mixed();
+}
+@Component class Shelf implements CommandLineRunner {
+  private final Books books; Shelf(Books books) { this.books = books; }
+  public void run(String... args) { books.save(new Book("Rails", "Ann", 200, false)); books.save(new Book("Tides", "Ben", 320, false)); books.save(new Book("Fog", "Ann", 90, true)); }
+}
+${controller(`
+  private final Books books; Probe(Books books) { this.books = books; }
+  @GetMapping("/grow") int grow() { return books.grow(1); }
+  @GetMapping("/by") int by() { return books.by("Fog", "Cem"); }
+  @GetMapping("/thick") List<Book> thick() { return books.thick(); }
+  @GetMapping("/mixed") List<Book> mixed() { return books.mixed(); }
+  @GetMapping("/thin") int thin() { return books.thin(); }
+  @GetMapping("/all") List<Book> all() { return books.findAll(Sort.by("id")); }`)}`,
+    requests: get('/grow', '/by', '/thick', '/mixed', '/thin', '/all') },
   { name: 'a query about a class that is not there', fails: true, code: `${ONLY_BOOK}
 interface Books extends JpaRepository<Book, Long> { @Query("SELECT b FROM Books b") List<Book> all(); }` },
   { name: 'a query about a field that is not there', fails: true, code: `${ONLY_BOOK}

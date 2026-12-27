@@ -27,7 +27,7 @@ export const KNOWN = {
 
 /** What every file would import. The app says “imports are added for you”. */
 export const IMPORTS = [
-  'java.net.URI', 'java.time.*', 'java.util.*', 'java.util.concurrent.ConcurrentHashMap', 'java.util.concurrent.CopyOnWriteArrayList', 'java.util.concurrent.atomic.*', 'java.util.concurrent.locks.*', 'java.util.function.*', 'java.util.stream.*',
+  'java.net.URI', 'java.time.*', 'java.util.*', 'java.util.concurrent.ConcurrentHashMap', 'java.util.concurrent.CopyOnWriteArrayList', 'java.util.concurrent.ThreadLocalRandom', 'java.util.concurrent.atomic.*', 'java.util.concurrent.locks.*', 'java.util.function.*', 'java.util.stream.*',
   'jakarta.persistence.*', 'jakarta.validation.Valid', 'jakarta.validation.constraints.*',
   'org.slf4j.*', 'org.springframework.beans.factory.annotation.*', 'org.springframework.boot.CommandLineRunner', 'org.springframework.cache.annotation.CacheEvict', 'org.springframework.cache.annotation.CachePut', 'org.springframework.cache.annotation.Cacheable', 'org.springframework.cache.annotation.EnableCaching', 'org.springframework.context.annotation.*',
   'org.springframework.dao.*', 'org.springframework.data.domain.*', 'org.springframework.data.jpa.repository.*', 'org.springframework.data.jpa.repository.Query', 'org.springframework.data.repository.query.Param', 'org.springframework.transaction.UnexpectedRollbackException', 'org.springframework.http.*', 'org.springframework.stereotype.*',

@@ -226,6 +226,7 @@ module.exports = app
         asks('Leaving makes room, and twice is fine too',
           ['PUT /classes/boxing/people/ann', { status: 204 }], ['DELETE /classes/boxing/people/ann', { status: 204 }], ['DELETE /classes/boxing/people/ann', { status: 204 }],
           ['PUT /classes/boxing/people/ben', { status: 204 }], ['GET /classes/boxing', { body: { id: 'boxing', places: 1, people: ['ben'] } }]),
+        asks('Whoever isn’t in it can leave, and nobody else does', ['PUT /classes/yoga/people/ann', { status: 204 }], ['DELETE /classes/yoga/people/ben', { status: 204 }], ['GET /classes/yoga', { has: { people: ['ann'] } }]),
         asks('There’s no class in sleeping', ['GET /classes/sleeping', { status: 404 }], ['PUT /classes/sleeping/people/ann', { status: 404 }], ['DELETE /classes/sleeping/people/ann', { status: 404 }]),
       ],
     },

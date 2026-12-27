@@ -10,7 +10,8 @@
 // 3. Where our engine says that two people get in each other's way, they must for real, too.
 // 4. The examples print the same.
 import { fork, spawnSync } from 'node:child_process'
-import { existsSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { joinCourse } from '../../src/content/course.js'
@@ -19,11 +20,13 @@ import { inLanguage } from '../../src/content/language.js'
 import * as nodeEngine from '../../src/engine/nodeEngine.js'
 import * as springEngine from '../../src/engine/springEngine.js'
 import { extras } from '../../src/engine/sources.js'
+import { startPostgres } from '../postgres.mjs'
 import { compile, host, startFresh, write } from '../spring-boot/host.mjs'
 import { RIGHT, WRONG } from './answers.mjs'
 import { realJava, runMain } from './java.mjs'
 
 const engines = { java: springEngine, js: nodeEngine }
+process.setMaxListeners(0)
 const nodeTests = fileURLToPath(new URL('../node/', import.meta.url))
 const only = process.argv.slice(2)
 const isRace = check => String(check.run).includes('together')
@@ -45,7 +48,7 @@ function changed(solution, changes) {
 const jobs = [] // { title, item, language, code, checks, race }
 const examples = []
 for (const plain of joinCourse('design', design).values()) {
-  if (plain.questions || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
+  if (plain.questions || ['sql', 'traffic'].includes(plain.kind) || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
   for (const language of ['java', 'js']) {
     const item = inLanguage(plain, language)
     const checks = (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly)
@@ -81,6 +84,15 @@ for (const job of [...jobs]) {
 /** Real sleeping would take too long for thousands of rounds. */
 const quick = code => code.replace(/Thread\.sleep\(\d+\)/g, 'Thread.sleep(1)')
 const packages = new Map()
+const pages = mkdtempSync(join(tmpdir(), 'codesage-pages-'))
+/** The web page of a build, in a folder of its own. */
+function pageOf(item) {
+  if (!item.page) return null
+  const folder = join(pages, item.id)
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'index.html'), item.page)
+  return folder
+}
 function packageFor(files) {
   const key = files.map(f => f.code).join('\n')
   if (!packages.has(key)) { packages.set(key, `design${packages.size + 1}`); write(packages.get(key), files) }
@@ -93,7 +105,8 @@ for (const job of javaJobs) {
   const files = [...Object.entries(own).map(([name, code]) => ({ name, code })), ...(job.item.given ?? []).filter(f => !(f.name in own))]
   job.homes = job.checks.map(check => packageFor([...files, ...extras(job.item, check)].map(f => ({ ...f, code: quick(f.code) }))))
 }
-const javaExamples = examples.filter(e => e.language === 'java')
+// A program without main waits for requests, and that's what npm run check:spring is for. Here it only has to compile.
+const javaExamples = examples.filter(e => e.language === 'java' && (/\bstatic void main\(/.test(e.item.example) || !packageFor([{ name: 'App.java', code: e.item.example }])))
 for (const e of javaExamples) e.home = packageFor([{ name: 'App.java', code: e.item.example }])
 console.log(`Compiling ${packages.size} Java programs…`)
 const compiling = compile()
@@ -102,8 +115,9 @@ let rounds = 0
 let seen = 0
 let unseen = 0
 async function inJava(job, jvm) {
+  const pages = pageOf(job.item)
   for (const [i, check] of job.checks.entries()) {
-    const t = await realJava(jvm, job.homes[i], job.race ? { rounds: 20_000, patience: job.rare ? 3_000 : 15_000 } : { rounds: job.other ? 500 : 2_000, patience: 5_000 })
+    const t = await realJava(jvm, job.homes[i], job.race ? { pages, rounds: 20_000, patience: job.rare ? 3_000 : 15_000 } : { pages, rounds: job.other ? 500 : 2_000, patience: 5_000 })
     let problem = null
     const at = performance.now()
     try { await check.run(t) } catch (e) { problem = e.message }
@@ -128,9 +142,11 @@ async function allJava() {
 }
 
 // ---- Node.js ----
+const postgres = jobs.some(j => j.language === 'js' && j.item.database) ? startPostgres() : null
 /** One item in a process of its own, so that nothing is left over. */
-const inNode = message => new Promise(done => {
-  const child = fork(join(nodeTests, 'child.mjs'), [], { silent: true })
+const inNode = (message, lane) => new Promise(done => {
+  const child = fork(join(nodeTests, 'child.mjs'), [], { silent: true, env: { ...process.env, DATABASE_URL: postgres?.url(`check${lane}`) ?? '' } })
+  process.once('exit', () => child.kill())
   const answers = []
   let said = ''
   child.stderr.on('data', d => { said += d })
@@ -140,12 +156,13 @@ const inNode = message => new Promise(done => {
 })
 async function allNode() {
   const queue = [...jobs.filter(j => j.language === 'js'), ...examples.filter(e => e.language === 'js')]
-  await Promise.all([1, 2].map(async () => {
+  await Promise.all([1, 2].map(async lane => {
+    if (postgres) spawnSync('psql', [postgres.url('postgres'), '-c', `CREATE DATABASE check${lane}`])
     while (queue.length) {
       const job = queue.shift()
-      if (!job.checks) { await compareExample(job, async e => (await inNode({ id: e.item.id, example: true })).answers[0]?.printed); continue }
+      if (!job.checks) { await compareExample(job, async e => (await inNode({ id: e.item.id, example: true }, lane)).answers[0]?.printed); continue }
       if (!job.checks.length) continue
-      const { answers, said } = await inNode({ id: job.item.id, code: job.code, only: job.checks.map(c => c.name) })
+      const { answers, said } = await inNode({ id: job.item.id, code: job.code, only: job.checks.map(c => c.name) }, lane)
       for (const r of answers) report(`${job.title}: ${r.name}`, job.race ? !r.ok : r.ok, r.message ?? 'Our engine calls this a race, but it went well.')
       if (job.race) seen += answers.filter(r => !r.ok).length
       if (answers.length !== job.checks.length) report(job.title, false, `Only ${answers.length} of ${job.checks.length} checks came back. ${said.slice(-800)}`)
@@ -165,7 +182,9 @@ if (!existsSync(join(nodeTests, 'node_modules/express'))) spawnSync('npm', ['ins
 // One after the other, as Java's threads need the cores for themselves.
 await allNode()
 await allJava()
+postgres?.stop()
 rmSync(join(nodeTests, 'run'), { recursive: true, force: true })
+rmSync(pages, { recursive: true, force: true })
 console.log(`${seen} races seen for real, and ${warnings} warnings that only our engine gives.${unseen ? ` ${unseen} too rare to happen this time.` : ''} Two Java threads met ${rounds.toLocaleString('en')} times.`)
 console.log(bad ? `${bad} of ${total} checks differ.` : `All ${total} checks agree with real Java and Node.js.`)
 process.exit(bad ? 1 : 0)

@@ -96,7 +96,7 @@ export const readSettings = text => Object.fromEntries(text.split('\n').map(l =>
  * `code` is text, or a list of { name, code } files. A .properties file holds settings,
  * and `settings` overrules it, like the settings of the machine it runs on.
  */
-export function startApp(code, { settings = {} } = {}) {
+export function startApp(code, { settings = {}, page } = {}) {
   const files = typeof code === 'string' ? [{ name: 'App.java', code }] : code
   const java = []
   let line = 1
@@ -339,12 +339,15 @@ export function startApp(code, { settings = {} } = {}) {
     const shown = reply => { if (!guard || !reply.errorPage) return reply; const again = guard.allows('GET', '/error', door.me); return again === true ? reply : refused(again) }
     if (door.status) return door.status === 401 ? refused(401) : shown({ status: door.status, body: errorBody(door.status, path), headers: {}, errorPage: true, ...(door.why && rt.log('hint', door.why)) })
     const req = { me: door.me, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower }
+    // "/" shows index.html, unless a method answers it. And a method for /{name} catches index.html as well.
+    if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return request(verb, '/index.html', { body, rawBody, headers })
     const here = routes.filter(r => r.pattern.test(path))
     const [route, rival] = here.filter(r => r.verb === verb || r.verb === 'ANY')
     try {
       const puzzled = route?.bad ? ['IllegalArgumentException', `No capture groups allowed in the constraint regex: ${route.bad}`, 'Write (?: … ) instead of ( … ).']
         : rival && rival.verb === route.verb && rival.names.length === route.names.length && rival.length === route.length ? ['IllegalStateException', `Ambiguous handler methods mapped for '${path}': {${route.method.name}(), ${rival.method.name}()}`, 'Two paths fit this address equally well. Change one of them.'] : null
       if (puzzled) try { rt.raise(...puzzled) } catch (e) { return shown(handleError(e, route, path, req)) }
+      if (!here.length && page && verb === 'GET' && path === '/index.html') return { status: 200, body: page, headers: { 'content-type': 'text/html' } }
       if (!route) return shown({ status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true })
       if (!route.body) throw new JavaError(`${route.cls.name} is a @Controller, so Spring looks for a web page named after what it returns`, route.cls.line, 'Use @RestController to send the value itself.')
       const params = Object.fromEntries(route.pattern.exec(path).slice(1).map((v, i) => [route.names[i], decodeURIComponent(v)]))

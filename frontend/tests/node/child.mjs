@@ -142,7 +142,7 @@ process.on('message', async ({ id, probe: index, code: other, only, example }) =
     return process.send({ done: true })
   }
   const answer = other ?? level.solution
-  const files = { ...Object.fromEntries((level.given ?? []).map(f => [f.name, f.code])), ...(typeof answer === 'string' ? { [main]: answer } : answer) }
+  const files = { ...(level.page && { 'public/index.html': level.page }), ...Object.fromEntries((level.given ?? []).map(f => [f.name, f.code])), ...(typeof answer === 'string' ? { [main]: answer } : answer) }
   const setup = typeof level.database === 'function' ? level.database(files) : level.database
   for (const test of (level.checks ?? level.tests).filter(c => !c.look && !c.hereOnly && (!only || only.includes(c.name)))) {
     let result = { name: test.name, ok: true }
