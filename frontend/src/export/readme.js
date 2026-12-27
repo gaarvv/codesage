@@ -2,10 +2,12 @@
 export const code = (text, language = 'bash') => `\`\`\`${language}\n${text}\n\`\`\``
 export const address = (verb, path) => ({ verb, path: `/${path}`.replace(/\/+/g, '/').replace(/(?<=.)\/$/, '') })
 
-export function readme({ project, stage, site, run, settings = [], test, api = [], more = [] }) {
+/** @param first what comes before everything about running it. */
+export function readme({ project, stage, site, first = [], run, settings = [], test, api = [], more = [] }) {
   return `${[
     `# ${project.name}`,
     project.about,
+    ...first,
     '## Run it', ...run,
     ...(settings.length ? ['These settings come from environment variables:', `| Name | If it isn’t set |\n| --- | --- |\n${settings.map(([name, otherwise]) => `| \`${name}\` | ${otherwise?.text ?? (otherwise ? `\`${otherwise}\`` : 'the app doesn’t start')} |`).join('\n')}`] : []),
     '## Test it', code(test),

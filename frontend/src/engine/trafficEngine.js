@@ -1,6 +1,7 @@
 // Marks a drawing of the traffic game by sending an hour of traffic through it.
 import { player } from '../traffic/goals.js'
 import { FILE } from '../traffic/drawing.js'
+import { study as examine } from '../traffic/study.js'
 import { inOrder } from './sources.js'
 
 const UNREADABLE = { ok: false, error: { message: 'This drawing can’t be read any more. “Start again” gives you a new one.', hint: null }, logs: [] }
@@ -26,3 +27,6 @@ export async function grade({ level, code, files, beat = () => {} }) {
   const worst = ORDER.map(group => tests.find(x => !x.ok && !x.waiting && (x.group ?? 'works') === group)).find(Boolean)
   return { ok: !worst, missed: worst?.group ?? (worst && 'works'), message: worst?.message ?? null, tests, usual: t.rush(), play: t.rush(worst?.options), logs: [] }
 }
+
+/** The numbers for the design document of a build: see src/traffic/study.js. */
+export const study = async ({ level, files }) => examine(files[FILE], level.scene, level.checks)

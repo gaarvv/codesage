@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import { describe, expect, it } from 'vitest'
 import { cleanProgress } from '../server/progress.js'
 import { inLanguage, LANGUAGES } from '../src/content/language.js'
@@ -10,6 +11,7 @@ import { LINES } from '../src/content/lines.js'
 import { loadCourse } from '../src/content/load.js'
 import { readRepo } from '../src/export/github.js'
 import { projectFor, takeHome } from '../src/export/index.js'
+import { homeOf } from './exports/traffic.mjs'
 import { zip } from '../src/export/zip.js'
 import { merge } from '../src/game/merge.js'
 import { openBuild } from '../src/game/project.js'
@@ -128,7 +130,7 @@ describe('the project', () => {
   })
   it('survives being saved in an account', () => {
     for (const { line, build, m } of builds) {
-      const repo = { repo: 'ada/ticket-office', sent: Object.keys(takeHome({ line, build, files: build.solution, site: 'https://x.example' })) }
+      const repo = { repo: 'ada/ticket-office', sent: Object.keys(takeHome({ line, build, files: build.solution, site: 'https://x.example', traffic: homeOf(build, build.solution) })) }
       const s = { ...played(line, m.number), projects: { [projectKey(build)]: { files: build.solution, ...repo, at: m.number, shown: [build.id] } } }
       expect(cleanProgress(s), build.id).toEqual(s)
     }
@@ -156,13 +158,13 @@ describe('the project', () => {
 })
 
 describe('taking it home', () => {
-  const home = ({ line, build }) => takeHome({ line, build, files: build.solution, site: 'https://codesage.example' })
+  const home = ({ line, build }) => takeHome({ line, build, files: build.solution, site: 'https://codesage.example', traffic: homeOf(build, build.solution) })
   it('has the learner’s files, a README, tests and nothing of ours on top', () => {
     for (const b of builds) {
       const files = home(b)
       const named = Object.keys(files)
       const own = Object.entries(b.build.solution)
-      for (const [name, text] of own) expect(named.some(path => path.endsWith(name.split('/').at(-1)) && files[path].includes(text.trim().split('\n').at(-1))), `${b.build.id} ${name}`).toBe(true)
+      for (const [name, text] of own) expect(named.some(path => path.endsWith(name.split('/').at(-1)) && (b.build.kind === 'traffic' ? isDeepStrictEqual(JSON.parse(files[path]), JSON.parse(text)) : files[path].includes(text.trim().split('\n').at(-1)))), `${b.build.id} ${name}`).toBe(true)
       expect(files['README.md']).toContain(`# ${projectFor(b.build).name}`)
       expect(files['README.md']).toContain('https://codesage.example')
       expect(files['README.md'], b.build.id).not.toMatch(/undefined|\[object|null/)

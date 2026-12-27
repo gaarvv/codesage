@@ -1,6 +1,6 @@
 // How to test the projects of each course, and how to read what the tool says.
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { startMongo } from '../mongodb.mjs'
 import { startPostgres } from '../postgres.mjs'
@@ -96,6 +96,17 @@ async function startNode(folder, id, port) {
   return `started, answered and ended with ${await ended}`
 }
 
+/** Plays the evening of a drawing in all the ways its README names. */
+async function playEvening(folder) {
+  const all = await run('node rush-hour.js', folder)
+  must(all.ok && /^19:40 .* 100% /m.test(all.said) && all.said.includes('  yes  ') && !all.said.includes('  no   '), `node rush-hour.js: ${all.said}`)
+  const ways = [...readFileSync(join(folder, 'README.md'), 'utf8').matchAll(/^node rush-hour\.js (--.+)$/gm)].map(m => m[1])
+  for (const way of ways) { const one = await run(`node rush-hour.js ${way}`, folder); must(one.ok && /^19:55 /m.test(one.said), `node rush-hour.js ${way}: ${one.said}`) }
+  const wrong = await run('node rush-hour.js --without queue', folder)
+  must(!wrong.ok && wrong.said.includes('There’s no part called queue.'), wrong.said)
+  return `plays its evening in ${ways.length + 1} ways`
+}
+
 /** Starts a project of system design as its README says, opens its page, and asks what the build asks (`live`). */
 const startDesign = (command, setting) => async (folder, id, port, { live }) => {
   const env = { [setting]: String(port) }
@@ -134,6 +145,7 @@ export const TOOLS = {
   spring: { ...MAVEN, test: 'mvn -B -ntp test' },
   'design-java': { ...MAVEN, live: startDesign('java -jar target/*.jar', 'SERVER_PORT') },
   'design-js': { ...NPM, live: startDesign('node server.js', 'PORT') },
+  traffic: { ...NPM, live: playEvening },
   node: { ...NPM, live: startNode },
   sql: { ...NPM, live: runReports },
   postgres: { ...NPM, live: runOffice },

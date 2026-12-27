@@ -8,6 +8,7 @@ import { nodeProject } from './node.js'
 import { code } from './readme.js'
 import { springProject } from './spring.js'
 import { postgresProject, sqlProject } from './sql.js'
+import { trafficProject } from './traffic.js'
 
 const MAKERS = { node: nodeProject, spring: springProject, sql: sqlProject, postgres: postgresProject, mongo: mongoProject }
 
@@ -29,12 +30,16 @@ function designProject({ build, files, project, ...rest }) {
  * @param line    the course
  * @param build   the build the files belong to
  * @param files   the learner's files, by name
+ * @param traffic only for a drawing: its numbers (`facts`, see src/traffic/study.js) and the files of the simulation (`simulator`)
  * @returns `{ path: text }`
  */
-export function takeHome({ line, build, files, site }) {
+export function takeHome({ line, build, files, site, traffic }) {
   const total = line.modules.length
   const project = projectFor(build)
-  if (line.languages) return designProject({ files, build, project, site, stage: `It’s the project of the module “${moduleById(build.module).name}”, in the ${line.name} course.` })
+  if (line.languages) {
+    const own = { files, build, project, site, stage: `It’s the project of the module “${moduleById(build.module).name}”, in the ${line.name} course.` }
+    return build.kind === 'traffic' ? trafficProject({ ...own, ...traffic }) : designProject(own)
+  }
   const stage = build.number === total ? `It’s finished: all ${total} modules are in here.` : `So far it holds module 1${build.number > 1 ? ` to ${build.number}` : ''} of ${total}.`
   return MAKERS[line.id]({ files, given: partsOf(build), build, project, stage, site })
 }

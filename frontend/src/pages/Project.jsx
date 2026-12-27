@@ -185,7 +185,7 @@ function Workbench({ line, own, course }) {
           </div>
         ) : <Empty line={line} m={m} own={own} language={language} next={next} />}
         <aside className="proj-side">
-          {started && !drawn && <Publish key={key} line={line} page={own?.id ?? line.id} build={build} project={project} done={done} answer={answer} />}
+          {started && <Publish key={key} line={line} page={own?.id ?? line.id} build={build} project={project} done={done} answer={answer} />}
           <Scores line={line} modules={own && [own]} progress={progress} note={drawn ? 'Your best try counts.' : own ? 'Your best try counts, whichever language it was in.' : `${courseScore(line, progress)} of 100 for the whole course. Your best try counts.`} />
           {started && <StartOver key={key} project={key} language={language} drawn={drawn} />}
         </aside>

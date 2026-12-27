@@ -9,8 +9,10 @@ import { listen } from '../src/engine/listen.js'
 import * as node from '../src/engine/nodeEngine.js'
 import * as spring from '../src/engine/springEngine.js'
 import { projectFor, takeHome } from '../src/export/index.js'
+import { homeOf } from './exports/traffic.mjs'
 import { merge } from '../src/game/merge.js'
 import { STAMPS } from '../src/game/rules.js'
+import { EMPTY, writeDrawing } from '../src/traffic/drawing.js'
 import { courseFinished, nextStep, partFinished } from '../src/game/scores.js'
 
 const DESIGN = lineOf('design')
@@ -175,7 +177,7 @@ describe('progress from before this course', () => {
 
 describe('taking a module home', () => {
   const home = build => takeHome({ line: DESIGN, build, files: build.solution, site: 'https://codesage.example' })
-  it.each(builds.map(b => [b.module, b.language, b]))('%s in %s has its page, our class, tests and a drawing', (_, language, build) => {
+  it.each(builds.filter(b => b.kind !== 'traffic').map(b => [b.module, b.language, b]))('%s in %s has its page, our class, tests and a drawing', (_, language, build) => {
     const files = home(build)
     const named = Object.keys(files)
     const inside = name => named.find(path => path.split('/').at(-1) === name)
@@ -188,6 +190,28 @@ describe('taking a module home', () => {
     expect(readme).toContain('```mermaid\nclassDiagram')
     expect(readme).toMatch(/It’s the project of the module “[^”]+”, in the System design course\./)
     expect(readme).toMatch(/\| (GET|POST) \| `\/[a-z]/)
+  })
+  it('makes a design document from a drawing, with everything that the evening showed', () => {
+    const build = builds.find(b => b.id === 'design-m6-build')
+    const files = takeHome({ line: DESIGN, build, files: build.solution, site: 'https://codesage.example', traffic: homeOf(build, build.solution) })
+    const readme = files['README.md']
+    expect(JSON.parse(files['system.json'])).toEqual(JSON.parse(build.solution['system.json']))
+    expect(readme).toContain('```mermaid\nflowchart LR\n  people(["People"])')
+    expect(readme).toContain('| Server 1 to 5 | Machine: normal | 2,500 |')
+    expect(readme).toMatch(/\| \*\*Together\*\* \|.*\*\*\$475\*\* \|/)
+    expect(readme).toMatch(/\| Survives a broken server \| yes \| \d+ of 1,000 \|/)
+    expect(readme).toMatch(/\| the cache \| \$45 \| .*The jam is at the database/)
+    expect(files['evening.js']).toContain('  breaking(\'server\'),\n')
+    expect(files['evening.js']).toContain('/** A newspaper prints one of the links. */')
+    expect(files['package.json']).not.toContain('dependencies')
+  })
+  it('says in that document what isn’t reached yet', () => {
+    const build = builds.find(b => b.id === 'design-m6-build')
+    const readme = takeHome({ line: DESIGN, build, files: build.adds, site: 'https://codesage.example', traffic: homeOf(build, build.adds) })['README.md']
+    expect(readme).toMatch(/\| 999 of 1,000 requests work \| \*\*not yet\*\* \| Only \d+ of 1,000 worked\. .*The jam is at the database/)
+    const alone = takeHome({ line: DESIGN, build, files: { 'system.json': writeDrawing(EMPTY) }, site: 'https://codesage.example', traffic: homeOf(build, { 'system.json': writeDrawing(EMPTY) }) })
+    expect(alone['README.md']).toContain('No track leads from People to a server')
+    expect(alone['README.md']).not.toMatch(/undefined|NaN|Infinity|What each part is good for|--without/)
   })
   it('works with half-finished code too', () => {
     const build = java('design-m1-build')

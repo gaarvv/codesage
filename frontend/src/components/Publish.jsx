@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { canUpload, connectLink, disconnect, readRepo, upload, whoAmI } from '../export/github.js'
 import { languageById, LANGUAGES } from '../content/language.js'
+import { study } from '../engine/client.js'
 import { projectFor, takeHome } from '../export/index.js'
 import { zip } from '../export/zip.js'
 import { play } from '../game/sound.js'
@@ -69,8 +70,9 @@ function Uploader({ page, build, project, repo: firstName, answer, pack }) {
     if (busy) return
     setBusy(true)
     setNews(null)
-    const files = pack()
+    let files
     try {
+      files = await pack()
       const { repo: at, same } = await upload({ name: name.trim(), repo, isPrivate, about: projectFor(build).about, message: build.language ? `${build.name}, in ${languageById(build.language).name}` : `Module ${build.number}: ${build.name}`, files, gone: repo ? project.sent : [] })
       published(key, at, Object.keys(files))
       setFresh(false)
@@ -118,19 +120,34 @@ function Uploader({ page, build, project, repo: firstName, answer, pack }) {
 /** Take the project home, as a ZIP file or into a repository. `page` is the end of this page's address, to come back to from GitHub. */
 export default function Publish({ line, page, build, project, done, answer }) {
   const repo = nameFor(build)
-  const pack = () => takeHome({ line, build, files: project.files, site: location.origin })
-  const download = () => save(zip(pack(), repo), `${repo}.zip`)
+  const drawn = build.kind === 'traffic'
+  const [packing, setPacking] = useState(false)
+  const [trouble, setTrouble] = useState(null)
+  /** A drawing takes a few seconds: its evening is played again, also without each of its parts. */
+  const pack = async () => {
+    const traffic = drawn && await Promise.all([study(build.id, project.files), import('../export/simulator.js')]).then(([facts, simulator]) => ({ facts, simulator: simulator.default }))
+    if (traffic && !traffic.facts) throw new Error('This drawing can’t be read any more. Start your project again, and you get a new one.')
+    return takeHome({ line, build, files: project.files, site: location.origin, traffic })
+  }
+  const download = async () => {
+    if (packing) return
+    setPacking(true)
+    setTrouble(null)
+    try { save(zip(await pack(), repo), `${repo}.zip`) } catch (error) { setTrouble(error.message) }
+    setPacking(false)
+  }
   return (
     <section className="card publish">
       <div className="card-head">
         <h2>{project.repo ? 'It’s on GitHub' : 'Take it with you'}</h2>
         {project.repo
           ? <p><a href={link(project.repo)} target="_blank" rel="noreferrer">{project.repo}</a></p>
-          : <p className="quiet">You get your code, a README, tests and everything needed to run it on your own computer.</p>}
+          : <p className="quiet">{drawn ? 'You get a design document with your drawing, all its numbers and what each part is good for. The simulation comes with it, so it runs on your own computer.' : 'You get your code, a README, tests and everything needed to run it on your own computer.'}</p>}
       </div>
-      {!done && <p className="note">{build.language ? 'The build' : `Build ${build.number}`} isn’t finished, so the project may not run yet.</p>}
+      {!done && <p className="note">{build.language || drawn ? 'The build' : `Build ${build.number}`} isn’t finished, so {drawn ? 'your drawing may not reach everything yet' : 'the project may not run yet'}.</p>}
       {canUpload && <Uploader page={page} build={build} project={project} repo={repo} answer={answer} pack={pack} />}
-      <button className={canUpload ? 'btn btn-quiet' : 'btn btn-line'} onClick={download}>Download as ZIP</button>
+      <button className={canUpload ? 'btn btn-quiet' : 'btn btn-line'} onClick={download} aria-disabled={packing}>{packing && drawn ? 'Playing your evening…' : 'Download as ZIP'}</button>
+      {trouble && <p role="alert" className="publish-news">{trouble}</p>}
       {!canUpload && <ByHand build={build} project={project} repo={repo} />}
     </section>
   )

@@ -93,6 +93,12 @@ export async function tryOut(kind, id, code, { broken, example } = {}) {
   return send(kind, { action: 'run', levelId: id, code, broken, example }, RUN_LIMIT[kind], late(kind))
 }
 
+/** What a design document says about the drawing of a build: see src/traffic/study.js. */
+export async function study(id, files) {
+  await prepare('traffic', id)
+  return send('traffic', { action: 'study', levelId: id, files }, RUN_LIMIT.traffic, TOO_SLOW)
+}
+
 // ---- The window beside the editor ----
 /** Starts the app of a build, which then keeps running. Resolves to { ok } or { ok: false, error }. */
 export async function openApp(kind, id, files) {

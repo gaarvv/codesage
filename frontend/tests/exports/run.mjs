@@ -14,6 +14,7 @@ import { inLanguage, LANGUAGES } from '../../src/content/language.js'
 import { LINES } from '../../src/content/lines.js'
 import { loadCourse } from '../../src/content/load.js'
 import { takeHome } from '../../src/export/index.js'
+import { homeOf } from './traffic.mjs'
 import { run, stopTools, TOOLS } from './tools.mjs'
 
 const only = process.argv.slice(2)
@@ -23,15 +24,16 @@ for (const line of LINES) {
   const course = await loadCourse(line.id)
   for (const m of line.modules) {
     if (!course.has(m.build.id) || (only.length && !only.includes(line.id) && !only.includes(m.id))) continue
-    for (const language of line.languages ? LANGUAGES.map(l => l.id) : [null]) {
+    const drawn = m.build.kind === 'traffic'
+    for (const language of line.languages && !drawn ? LANGUAGES.map(l => l.id) : [null]) {
       const build = inLanguage(course.get(m.build.id), language)
       const id = language ? `${m.id}-${language}` : m.id
       const folder = join(root, id)
-      for (const [path, text] of Object.entries(takeHome({ line, build, files: build.solution, site: 'https://codesage.example' }))) {
+      for (const [path, text] of Object.entries(takeHome({ line, build, files: build.solution, site: 'https://codesage.example', traffic: drawn && homeOf(build, build.solution) }))) {
         mkdirSync(dirname(join(folder, path)), { recursive: true })
         writeFileSync(join(folder, path), text)
       }
-      jobs.push({ id, folder, build, tools: TOOLS[language ? `design-${language}` : line.id] })
+      jobs.push({ id, folder, build, tools: TOOLS[drawn ? 'traffic' : language ? `design-${language}` : line.id] })
     }
   }
 }
