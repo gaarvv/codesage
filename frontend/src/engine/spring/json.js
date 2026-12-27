@@ -53,6 +53,8 @@ export function fromJson(rt, json, type) {
   const bad = () => { throw new Error(json === undefined ? `a value for ${showType(type)} is missing` : `cannot turn ${JSON.stringify(json)} into ${showType(type)}`) }
   const t = type.name
   if (json === null || json === undefined) return PRIMITIVE.has(t) && !type.dims ? bad() : null
+  // Checks may hand over an object that Java has made before.
+  if (json instanceof JObj || json instanceof Native) { if (!rt.fits(json, type)) throw new Error(`that isn’t ${showType(type)}`); return json }
   const all = of => (Array.isArray(json) ? json.map(x => fromJson(rt, x, of ?? ANY)) : bad())
   if (type.dims) { const of = { ...type, dims: type.dims - 1 }; return Object.assign(new JArray(all(of)), { of }) }
   if (WHOLE.has(t)) {

@@ -2,6 +2,7 @@
 // an error is told in plain words.
 import { normalise } from '../compare.js'
 import { inspect } from './inspect.js'
+import { notAMethod } from '../objects.js'
 import { NodeProblem, placeOf } from './program.js'
 
 export const wait = ms => new Promise(r => setTimeout(r, ms))
@@ -35,12 +36,16 @@ export const projectOf = (level, code, files) => {
   return { mine, main: level?.file ?? LESSON_FILE, alone: !files, all: { ...Object.fromEntries((level?.given ?? []).map(f => [f.name, f.code])), ...mine } }
 }
 
-export function explain(e, { mine, all, alone }) {
+export function explain(e, { mine, all, alone, ours = [] }) {
   const at = e instanceof NodeProblem ? (e.cause?.line ? { name: e.file, line: e.cause.line } : placeOf(e, all)) : placeOf(e, all)
   const own = at && at.name in mine
-  const where = !at ? '' : !own ? `In ${at.name}, which you were given: ` : alone ? `Line ${at.line}: ` : `${at.name}, line ${at.line}: `
+  const where = !at ? '' : !own ? `In ${at.name}, ${ours.includes(at.name) ? 'a file of ours' : 'which you were given'}: ` : alone ? `Line ${at.line}: ` : `${at.name}, line ${at.line}: `
   const what = e instanceof NodeProblem ? e.message : `${e?.name ?? 'Error'}: ${e?.message ?? e}`
   return { message: `${where}${what}`, hint: null, ...(own && { line: at.line, file: at.name }) }
 }
 /** Messages of the checks stand on their own. Errors out of the learner's code also say where. */
-export const complaint = (e, project) => (e && !(e instanceof NodeProblem) && !placeOf(e, project.all) ? e.message ?? String(e) : explain(e, project).message)
+export function complaint(e, project) {
+  if (!e || e instanceof NodeProblem || placeOf(e, project.all)) return explain(e, project).message
+  const name = notAMethod(e)
+  return name ? `${name} is a value, but it should be a method: ${name}() { … }` : e.message ?? String(e)
+}

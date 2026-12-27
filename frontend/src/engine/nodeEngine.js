@@ -3,9 +3,11 @@ import { seedSql } from '../content/railway.js'
 import { checkRules } from './compare.js'
 import { dispatch } from './node/express.js'
 import { openDatabase, resetDatabase } from './node/pg.js'
-import { startProgram, syntaxError } from './node/program.js'
+import { jsObjects } from './node/objects.js'
+import { NodeProblem, startProgram, syntaxError } from './node/program.js'
 import { assert, complaint, explain, projectOf, wait, withLimit } from './node/project.js'
-import { look, planted } from './sources.js'
+import { Problem, tools } from './objects.js'
+import { extras, inOrder, look, MISFIT, planted } from './sources.js'
 
 const ENV = { NODE_ENV: 'development', API_KEY: 'signal-box-7', DATABASE_URL: 'postgres://localhost/railway' }
 
@@ -23,7 +25,7 @@ async function send(app, method, url, { body, rawBody, headers = {}, ip } = {}) 
 
 /** What a check gets to work with. */
 function helpers(program, level, project, db) {
-  const trace = [] // what was sent and what came back, to show next to a failed check
+  const trace = [] // what was done and what came back, to show next to a failed check
   const request = async (app, method, url, options) => {
     const errors = program.unhandled.length
     const res = await send(app, method, url, options)
@@ -32,8 +34,9 @@ function helpers(program, level, project, db) {
     return { ...res, unhandled: Boolean(thrown) }
   }
   let app
+  const { make, statics, read, refusal, meddle } = tools(jsObjects(program, project.all, e => complaint(e, project)), trace)
   const t = {
-    assert, wait, request, logs: program.logs, load: program.load, fetch: program.fetch, signal: program.signal, env: program.env, exits: program.exits, express: program.express,
+    assert, wait, make, statics, read, refusal, meddle, request, logs: program.logs, load: program.load, fetch: program.fetch, signal: program.signal, env: program.env, exits: program.exits, express: program.express,
     get exports() { return program.load(project.main) },
     /** One app for the whole check, opened with the first request. */
     http: async (...args) => request(await (app ??= level.open ? level.open(t) : t.exports), ...args),
@@ -115,30 +118,31 @@ export async function grade({ level, code, files, beat = () => {} }) {
   } finally { first.stop() }
 
   const checks = level.checks ?? level.tests
-  const tests = []
   let said = null
   let slow = 0
-  for (const test of checks.filter(c => !c.look)) {
+  const tests = await inOrder(checks.filter(c => !c.look), async test => {
     const { name, group } = test
     beat()
-    if (slow >= 4) { tests.push({ name, group, ok: false, message: 'Not checked yet, as too many checks before this one got no answer.' }); continue }
+    if (slow >= 4) return { name, group, ok: false, message: 'Not checked yet, as too many checks before this one got no answer.' }
     if (test.suite) {
-      try { await withLimit(() => runSuite(test, level, project, start), 9000); tests.push({ name, group, ok: true }) } catch (e) { tests.push({ name, group, ok: false, message: e.message }) }
-      continue
+      try { await withLimit(() => runSuite(test, level, project, start), 9000); return { name, group, ok: true } } catch (e) { return { name, group, ok: false, message: e.message } }
     }
-    const { program } = await start(project.all, test) // every check starts clean, so order never matters
-    const { t, trace } = helpers(program, level, project, db)
+    const more = Object.fromEntries(extras(level, test).map(f => [f.name, f.code]))
+    const scene = { ...project, all: { ...project.all, ...more }, ours: Object.keys(more) }
+    const { program } = await start(scene.all, test) // every check starts clean, so order never matters
+    const { t, trace } = helpers(program, level, scene, db)
     try {
       await withLimit(async () => test.run(t), db ? 8000 : 4000)
-      tests.push({ name, group, ok: true, trace })
       said ??= { ok: true, logs: program.logs }
+      return { name, group, ok: true, trace }
     } catch (e) {
-      const message = complaint(e, project)
+      const message = trace.at(-1)?.thrown ?? complaint(e, scene)
       if (TOO_SLOW.test(message)) slow++
-      tests.push({ name, group, ok: false, message: trace.at(-1)?.thrown ?? message, trace })
       if (said?.ok !== false) said = { ok: false, logs: program.logs }
+      const misfit = group === 'rule' && (e instanceof NodeProblem || e instanceof Problem || e instanceof TypeError || e instanceof ReferenceError)
+      return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace }
     } finally { program.stop() }
-  }
+  })
   tests.push(...look(checks, Object.entries(project.mine).map(([name, text]) => ({ name, code: text }))))
   const failed = tests.filter(t => !t.ok)
   const rule = checkRules(Object.values(project.mine).join('\n'), level.rules)

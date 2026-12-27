@@ -2,15 +2,17 @@
 import { JavaError } from './java/parser.js'
 import { Thrown } from './java/values.js'
 import { startApp } from './spring/app.js'
+import { javaObjects } from './spring/objects.js'
 import { assert } from './node/project.js'
 import { checkRules } from './compare.js'
-import { createSources, look, planted } from './sources.js'
+import { Problem, tools } from './objects.js'
+import { createSources, extras, inOrder, look, MISFIT, planted } from './sources.js'
 
-/** The learner's code comes first, so its line numbers are the ones in the editor. */
-const sourcesOf = (level, code, files) => createSources([
-  ...(files ? Object.entries(files).map(([name, text]) => ({ name, code: text, mine: true })) : [{ name: level?.file ?? 'App.java', code, mine: true, alone: true }]),
-  ...(level?.given ?? []),
-])
+/** The learner's code comes first, so its line numbers are the ones in the editor. A file of theirs takes the place of a given one. */
+function sourcesOf(level, code, files, more = []) {
+  const mine = files ? Object.entries(files).map(([name, text]) => ({ name, code: text, mine: true })) : [{ name: level?.file ?? 'App.java', code, mine: true, alone: true }]
+  return createSources([...mine, ...(level?.given ?? []).filter(f => !(f.name in (files ?? {}))), ...more.map(f => ({ ...f, ours: true }))])
+}
 
 function explain(e, sources) {
   const at = sources.find(e?.line)
@@ -21,8 +23,7 @@ function explain(e, sources) {
 }
 
 /** Records each request, so the learner sees what was sent and what came back. */
-function client(app, sources) {
-  const trace = []
+function client(app, sources, trace = []) {
   const request = (method, url, options) => {
     try {
       const res = app.request(method, url, options)
@@ -76,27 +77,30 @@ export async function grade({ level, code, files, beat = () => {} }) {
     return { ok: false, error: explain(e, sources), logs: [] }
   }
   const checks = level.checks ?? level.tests
-  const tests = []
   let said = null // what the first failing check printed, or else the first one
-  for (const test of checks.filter(c => !c.look)) {
+  const tests = await inOrder(checks.filter(c => !c.look), async test => {
     beat()
     const { name, group } = test
-    let trace, app
+    const more = extras(level, test)
+    const all = more.length ? sourcesOf(level, code, files, more) : sources
+    let app
+    const trace = []
     try {
-      if (test.suite) { runSuite(test, sources); tests.push({ name, group, ok: true }); continue }
-      app = startApp(sources.list, { settings: test.settings }) // every check gets a fresh app and a fresh database
-      const visitor = client(app, sources)
-      trace = visitor.trace
-      await test.run({ request: visitor.request, http: visitor.request, assert, logs: app.logs })
-      tests.push({ name, group, ok: true, trace })
+      if (test.suite) { runSuite(test, sources); return { name, group, ok: true } }
+      app = startApp(all.list, { settings: test.settings }) // every check gets a fresh app and a fresh database
+      const { request } = client(app, all, trace)
+      const { make, statics, read, refusal, meddle } = tools(javaObjects(app.rt, e => explain(e, all).message), trace)
+      await test.run({ request, http: request, assert, logs: app.logs, make, statics, read, refusal, meddle })
       said ??= { ok: true, logs: app.logs }
+      return { name, group, ok: true, trace }
     } catch (e) {
-      const thrown = trace?.at(-1)?.thrown
-      const message = e instanceof JavaError || e instanceof Thrown ? explain(e, sources).message : (e?.message ?? String(e)).replace(/but got undefined$/, 'but nothing came back')
-      tests.push({ name, group, ok: false, message: thrown ?? message, trace })
       if (app && said?.ok !== false) said = { ok: false, logs: app.logs }
+      const thrown = trace.at(-1)?.thrown
+      const message = thrown ?? (e instanceof JavaError || e instanceof Thrown ? explain(e, all).message : (e?.message ?? String(e)).replace(/but got undefined$/, 'but nothing came back'))
+      const misfit = group === 'rule' && (e instanceof JavaError || e instanceof Problem)
+      return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace }
     }
-  }
+  })
   tests.push(...look(checks, sources.list.filter(f => f.mine)))
   const failed = tests.filter(t => !t.ok)
   const rule = checkRules(sources.list.filter(f => f.mine).map(f => f.code).join('\n'), level.rules)

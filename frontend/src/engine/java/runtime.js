@@ -65,7 +65,8 @@ export function createRuntime(program) {
     return Object.assign(obj, { message, cause: null }, more)
   }
   const throwObject = (obj, line) => { throw new Thrown(obj ?? makeException('NullPointerException'), line ?? rt.line) }
-  const raise = (name, message = null, hint = null) => throwObject(makeException(name, message, { hint }))
+  /** Something went wrong by itself, unlike with throwObject, where somebody wrote `throw`. */
+  const raise = (name, message = null, hint = null) => throwObject(makeException(name, message, { hint, raised: true }))
   const messageOf = e => { const own = findMethods(e.cls, 'getMessage').find(m => !m.params.length); return own ? invokeMethod(e, own, []) : e.message ?? null }
 
   // ---- Java equality, order, printing ----
@@ -177,7 +178,7 @@ export function createRuntime(program) {
   const valuesOf = v => { const cls = v instanceof ClassRef ? v.cls : classes.get(v.cls.name); ready(cls); return cls.constants.map(c => cls.statics[c.name]) }
   const blankLike = a => (a.of ? blank(a.of) : typeof a.items[0] === 'number' ? 0 : a.items[0] instanceof Dbl ? new Dbl(0) : typeof a.items[0] === 'boolean' ? false : a.items[0] instanceof Chr ? new Chr('\0') : null)
 
-  Object.assign(rt, { raise, throwObject, makeException, equals, key, compare, str, fn, isA, chain, interfacesOf, identity, long, valuesOf, blankLike, findMethods, log: (level, text) => { if (logs.length < 200) logs.push({ level, text }) } })
+  Object.assign(rt, { raise, throwObject, makeException, messageOf, equals, key, compare, str, fn, isA, chain, interfacesOf, identity, long, valuesOf, blankLike, findMethods, log: (level, text) => { if (logs.length < 200) logs.push({ level, text }) } })
   Object.assign(rt, { invoke, invokeMethod })
   const library = (rt.library = createLibrary(rt))
   rt.time = installTime(rt)

@@ -47,10 +47,12 @@ export const gives = (name, line, body, more) => asks(name, [line, { body, ...mo
 /** One request that must be answered with this status. */
 export const status = (name, line, code, more) => asks(name, [line, { status: code, ...more }])
 
-// The three groups a build is judged on.
+// The groups a build is judged on.
 const group = id => (...checks) => checks.map(c => ({ ...c, group: id }))
 export const works = group('works')
 export const careful = group('careful')
+/** These bring a class that the learner has never seen, and only run once the rest works. */
+export const survives = group('rule')
 /** [name, what to look for in the code, what to do about it]. The test gets all code without comments, and each file. */
 export const tidy = (...rules) => rules.map(([name, look, tip]) => ({ name, look, tip, group: 'tidy' }))
 

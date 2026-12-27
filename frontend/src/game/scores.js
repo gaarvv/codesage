@@ -7,10 +7,11 @@ export const TASKS = 2
 const QUESTION_POINTS = 8
 const TASK_POINTS = 30
 
-/** What a build is judged on, and what each part is worth. */
+/** What a build is judged on, and what each part is worth. A build has either `careful` or `rule`. */
 export const GROUPS = {
   works: { name: 'It works', points: 60 },
   careful: { name: 'It handles bad input', points: 25 },
+  rule: { name: 'It survives a new rule', points: 25 },
   tidy: { name: 'It’s well organised', points: 15 },
 }
 

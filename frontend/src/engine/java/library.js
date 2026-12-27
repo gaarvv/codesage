@@ -589,7 +589,7 @@ export function createLibrary(rt) {
     Function: { identity: () => v => v }, UnaryOperator: { identity: () => v => v }, Predicate: { not: f => (...v) => !fn(f)(...v), isEqual: x => v => equals(x, v) }, BinaryOperator: { minBy: c => (a, b) => (num(fn(c)(a, b)) <= 0 ? a : b), maxBy: c => (a, b) => (num(fn(c)(a, b)) >= 0 ? a : b) },
     Objects: {
       equals: (a, b) => equals(a, b), toString: (v, other) => (v === null && other !== undefined ? other : str(v)), isNull: v => v === null, nonNull: v => v !== null, hash: (...a) => combine(a, 1), hashCode: v => hash(v),
-      requireNonNull: (v, message = null) => v ?? raise('NullPointerException', typeof message === 'function' ? message() : message), requireNonNullElse: (v, d) => v ?? d, compare: (a, b, c) => num(fn(c)(a, b)), checkIndex: (i, n) => (i < 0 || i >= n ? raise('IndexOutOfBoundsException', `Index ${i} out of bounds for length ${n}`) : i),
+      requireNonNull: (v, message = null) => v ?? rt.throwObject(rt.makeException('NullPointerException', typeof message === 'function' ? message() : message)), requireNonNullElse: (v, d) => v ?? d, compare: (a, b, c) => num(fn(c)(a, b)), checkIndex: (i, n) => (i < 0 || i >= n ? raise('IndexOutOfBoundsException', `Index ${i} out of bounds for length ${n}`) : i),
     },
     Math: {
       ...Object.fromEntries(['max', 'min'].map(n => [n, (a, b) => same([a, b], Math[n](num(a), num(b)))])), abs: a => same([a], Math.abs(num(a))), clamp: (v, low, high) => same([low, high], Math.min(num(high), Math.max(num(low), num(v)))),
