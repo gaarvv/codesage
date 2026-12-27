@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { add, change, describe as inWords, EMPTY, isJoined, join, MOST, nameOf, ofKind, plan, readDrawing, remove, writeDrawing } from '../src/traffic/drawing.js'
 import { atMost, breaking, fast, fresh, needed, player, roomy, soon, working } from '../src/traffic/goals.js'
-import { can, price, priceOf } from '../src/traffic/parts.js'
+import { bestMinute, lanesOf, layout, pathOf, trains } from '../src/traffic/look.js'
+import { can, PARTS, price, priceOf } from '../src/traffic/parts.js'
 import { rushHour } from '../src/traffic/simulate.js'
 import { grade, run } from '../src/engine/trafficEngine.js'
 
@@ -212,7 +213,7 @@ describe('goals', () => {
     expect(before.ok).toBe(false)
     const first = await mark(['balancer', 'server', 'server', 'server', 'database'], SKETCH)
     expect(first.tests.map(t => t.ok)).toEqual([false, false, true, false])
-    expect(first.tests[0].message).toMatch(/The jam is at Database: it can do 1,500 a second/)
+    expect(first.tests[0].message).toMatch(/The jam is at the database: it can do 1,500 a second/)
     const three = await mark(['balancer', 'server', 'server', 'server', 'database', 'cache'], SKETCH)
     expect(three.tests.map(t => t.ok)).toEqual([true, true, true, false])
     expect(three.play.broken).toBe('server-1') // This is the hour worth looking at.
@@ -244,5 +245,77 @@ describe('goals', () => {
     const { play } = await run({ level: { scene: LINKS }, code: writeDrawing(plan(...FOUR, 'cache')), broken: 'server-3' })
     expect(play.broken).toBe('server-3')
     expect(play.minutes).toHaveLength(60)
+  })
+})
+
+describe('the picture', () => {
+  const [big] = [plan('balancer', ...Array(8).fill('server'), 'database', 'copy', 'copy', 'cache', 'queue', 'worker', 'worker', 'cdn')]
+  const ALL = { ...LINKS, asks: [...LINKS.asks, { id: 'mail', name: 'Send a mail', share: 0.1, later: true }] }
+
+  it.each([[false], [true]])('has a place for every part, and no two at the same one (on a phone: %s)', upright => {
+    for (const d of [EMPTY, plan('server'), plan(...FOUR, 'cache'), big]) {
+      const at = layout(d, upright)
+      const spots = d.parts.map(p => at.places[p.id])
+      for (const { x, y } of spots) {
+        expect(Math.min(x, y)).toBeGreaterThan(0)
+        expect(x + at.w).toBeLessThan(at.width)
+        expect(y + at.h).toBeLessThan(at.height)
+      }
+      for (const [i, a] of spots.entries()) for (const b of spots.slice(i + 1)) expect(Math.abs(a.x - b.x) >= at.w || Math.abs(a.y - b.y) >= at.h).toBe(true)
+      for (const [a, b] of d.tracks) expect(pathOf(at, a, b, 1, 2)).toMatch(/^M[\d.-]+ [\d.-]+C([\d.-]+ ){5}[\d.-]+$/)
+    }
+  })
+  it('fits on a phone', () => expect(layout(big, true).width).toBeLessThan(400))
+  it('reads from the people to the data', () => {
+    const at = layout(big)
+    const row = ['people', 'cdn-1', 'balancer-1', 'server-1', 'cache-1', 'worker-1'].map(id => at.places[id].x)
+    expect(row).toEqual([...row].sort((a, b) => a - b))
+  })
+  it('only has rails for what really runs there', () => {
+    const lanes = (a, b) => lanesOf(big, ALL, [a, b])
+    expect(lanes('people', 'cdn-1')).toEqual([0, 1, 2])
+    expect(lanes('server-1', 'cache-1')).toEqual([0])
+    expect(lanes('server-1', 'database-1')).toEqual([0, 1])
+    expect(lanes('server-1', 'queue-1')).toEqual([2])
+  })
+  it('shows more trains where more is going on, and none where nothing is', () => {
+    expect([0, 1, 100, 1000, 5000].map(n => trains(n, 5000))).toEqual([0, 1, 1, 2, 4])
+  })
+  it('stops at the minute with the longest line, or in the middle of rush hour', () => {
+    const jam = rushHour(plan(...FOUR), LINKS)
+    const minute = bestMinute(jam)
+    const line = m => jam.minutes[m].parts['database-1'].waiting
+    expect(line(minute)).toBeGreaterThan(Math.max(...jam.minutes.map((_, m) => line(m))) * 0.96)
+    expect(minute).toBeGreaterThan(30)
+    expect(bestMinute(rushHour(plan(...FOUR, 'cache'), LINKS))).toBe(40)
+  })
+  it('has a price and a word for every part', () => {
+    for (const [kind, p] of Object.entries(PARTS)) if (!['people', 'outside'].includes(kind)) expect(p, kind).toMatchObject({ name: expect.any(String), about: expect.any(String), price: expect.any(Number) })
+  })
+})
+
+describe('what they see after an evening', () => {
+  const level = { scene: LINKS, checks: [{ ...fast(95, 200), group: 'works' }, { ...breaking('server'), group: 'works' }, { ...roomy(20), group: 'tidy' }, { ...working(999, { hot: { from: 25, more: 1 } }), name: 'hot', group: 'rule' }] }
+  const marks = (...parts) => grade({ level, files: { 'system.json': writeDrawing(plan(...parts)) } })
+
+  it('is the evening that went wrong, and what they read is about the same one', async () => {
+    const jam = await marks(...FOUR)
+    expect(jam).toMatchObject({ ok: false, missed: 'works' })
+    expect(jam.play).toEqual(jam.usual)
+    expect(jam.tests.filter(t => t.waiting).map(t => t.name)).toEqual(['hot'])
+    const alone = await marks('balancer', 'server', 'server', 'server', 'database', 'cache')
+    expect(alone).toMatchObject({ missed: 'works', message: expect.stringMatching(/2,500 a second|worked/) })
+    expect(alone.play.broken).toMatch(/^server-/)
+    const printed = await marks(...FOUR, 'cache')
+    expect(printed).toMatchObject({ missed: 'rule' })
+    expect(printed.play.minutes[40].people).toBeGreaterThan(printed.usual.minutes[40].people * 1.8)
+    // Only once everything else is fine, it’s about the points for tidiness.
+    expect(await marks(...FOUR, 'server', 'server', ['cache', { keep: 3600 }])).toMatchObject({ ok: false, missed: 'tidy', play: { broken: null } })
+  })
+  it('may be about other people than the lesson’s own', async () => {
+    const lesson = { scene: { ...LINKS, people: 10 }, visual: { scene: { ...LINKS, people: 3000 } } }
+    const code = writeDrawing(plan('server'))
+    expect((await run({ level: lesson, code })).play.minutes[40].people).toBeLessThan(20)
+    expect((await run({ level: lesson, code, example: true })).play.minutes[40].people).toBeGreaterThan(2500)
   })
 })

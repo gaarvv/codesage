@@ -73,6 +73,9 @@ describe('code in two languages', () => {
     expect([a, b].map(x => game.projectKey(x))).toEqual(['design-m1-java', 'design-m1-js'])
     expect(game.projectKey(DESIGN.modules[0], 'js')).toBe('design-m1-js')
     expect(game.projectKey(lineOf('spring').modules[4].build)).toBe('spring')
+    // A drawing is the same in both.
+    expect([java, js].map(x => game.projectKey(x('design-m6-build')))).toEqual(['design-m6', 'design-m6'])
+    expect(game.workKey(js('design-jam'))).toBe('design-jam')
     game.saveFiles(game.projectKey(a), { 'Ticket.java': 'record Ticket() {}' }, 1)
     game.saveFiles(game.projectKey(b), { 'ticket.js': 'class Ticket {}' }, 1)
     game.markShown(b)
@@ -82,6 +85,11 @@ describe('code in two languages', () => {
     game.restartProject('design-m1-js')
     expect(game.projectOf('design-m1-js').files).toEqual({})
     expect(game.projectOf('design-m1-java').files).not.toEqual({})
+  })
+  it('can save every one of them in an account', () => {
+    const keys = [...new Set(builds.map(b => game.projectKey(b)))]
+    for (const key of keys) game.saveFiles(key, { x: '1' }, 1)
+    expect(Object.keys(cleanProgress(game.portable()).projects)).toEqual(keys)
   })
   it('remembers which languages a build works in, and pays for it once', () => {
     const [a, b] = [java('design-m1-build'), js('design-m1-build')]

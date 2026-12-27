@@ -16,8 +16,11 @@ const REASONS = {
   late: () => 'People waited for three seconds, and then gave up.',
   broken: (r, name) => (r.broken ? `${name(r.broken)} broke at ${clock(BREAKS_AT)}, and nothing else could do its work.` : 'Something was broken.'),
 }
+/** “the database”, or “Server 2” if there are several. */
+const called = (t, id) => { const name = nameOf(t.drawing, id, t.scene); return ofKind(t.drawing, partOf(t.drawing, id).kind).length > 1 ? name : `the ${name[0].toLowerCase()}${name.slice(1)}` }
+
 function why(result, t) {
-  const name = id => (ofKind(t.drawing, partOf(t.drawing, id).kind).length > 1 ? nameOf(t.drawing, id, t.scene) : `Your only ${nameOf(t.drawing, id, t.scene).toLowerCase()}`)
+  const name = id => called(t, id).replace(/^the /, 'Your only ')
   const [reason] = Object.entries(result.total.reasons).sort((a, b) => b[1] - a[1])[0] ?? []
   if (reason === 'nowhere' || reason === 'nodata') return REASONS[reason]()
   return [reason && reason !== 'late' && REASONS[reason](result, name), jamOf(result, t)].filter(Boolean).join(' ') || (reason ? REASONS[reason](result, name) : '')
@@ -26,7 +29,7 @@ function why(result, t) {
 export function jamOf({ jam }, t) {
   if (!jam) return ''
   const part = partOf(t.drawing, jam.id)
-  return `The jam is at ${nameOf(t.drawing, jam.id, t.scene)}: it can do ${number(can(part, t.drawing.parts, t.scene))} a second, and ${number(jam.waiting)} were waiting for it.`
+  return `The jam is at ${called(t, jam.id)}: it can do ${number(can(part, t.drawing.parts, t.scene))} a second, and ${number(jam.waiting)} were waiting for it.`
 }
 
 /** Nothing jams, and it’s still too slow. */

@@ -38,7 +38,8 @@ export function layout(drawing, upright = false) {
   const length = list.length * (long + along) - along
   const [width, height] = upright ? [tall, length] : [length, tall]
   for (const p of Object.values(places)) { p.x += EDGE.x; p.y += EDGE.top }
-  return { places, w, h, width: width + 2 * EDGE.x, height: height + EDGE.top + EDGE.bottom, upright }
+  const round = !upright && ofKind(drawing, 'copy').length ? 14 : 0 // for the way from a database to its copy
+  return { places, w, h, width: width + 2 * EDGE.x + round, height: height + EDGE.top + EDGE.bottom, upright }
 }
 
 const LANE = 11 // from the middle of one rail to the next
@@ -84,7 +85,8 @@ export const trains = (count, most) => (count <= 0 ? 0 : Math.max(1, Math.min(4,
 /** The minute that shows best what went on: the longest line, or else the busiest time. */
 export function bestMinute({ minutes, jam, broken }) {
   if (!jam) return broken ? 45 : 40
-  let best = 40
-  for (let m = 0; m < minutes.length; m++) if (minutes[m].parts[jam.id].waiting > minutes[best].parts[jam.id].waiting) best = m
-  return best
+  const line = m => minutes[m].parts[jam.id].waiting
+  const longest = Math.max(...minutes.map((_, m) => line(m)))
+  // A line often stays as long as it can be. Then it's the minute closest to the middle of rush hour.
+  return minutes.map((_, m) => m).filter(m => line(m) >= longest * 0.97).sort((a, b) => Math.abs(a - 40) - Math.abs(b - 40))[0]
 }
