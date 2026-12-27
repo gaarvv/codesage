@@ -7,12 +7,14 @@ import Scene from '../components/Scene.jsx'
 import { GAMES } from '../content/games.js'
 import { ALL_LEVELS, ALL_MODULES, lineOf, LINES } from '../content/lines.js'
 import { REGIONS } from '../content/regions.js'
-import { VISUALS } from '../content/visuals.js'
 import { suggest } from '../game/scores.js'
 import { useProgress } from '../game/store.js'
 
 // This brings the code colouring with it, so the page is drawn first.
-const Visual = lazy(() => import('../components/Visual.jsx'))
+const Sample = lazy(async () => {
+  const [{ default: Visual }, { VISUALS }] = await Promise.all([import('../components/Visual.jsx'), import('../content/visuals.js')])
+  return { default: () => <Visual visual={VISUALS['sql-2']} code={SAMPLE} kind="sql" /> }
+})
 const RuleDemo = lazy(() => import('../components/RuleDemo.jsx'))
 
 const SAMPLE = 'SELECT name, platforms\nFROM stations\nWHERE platforms > 4;' // the example of the stop sql-2
@@ -68,7 +70,7 @@ export default function Home() {
           </ol>
           <Owl size={120} mood="happy" />
         </div>
-        <Suspense fallback={<div className="visual visual-wait" />}><Visual visual={VISUALS['sql-2']} code={SAMPLE} kind="sql" /></Suspense>
+        <Suspense fallback={<div className="visual visual-wait" />}><Sample /></Suspense>
       </section>
 
       <section className="home-build" aria-labelledby="build" data-line="spring">

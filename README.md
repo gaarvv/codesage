@@ -10,7 +10,7 @@ Learn backend development by building it. You run a railway, and the trains only
 
 ## What's in it
 
-Six courses, 35 modules and 180 lessons:
+Six courses, 40 modules and 208 lessons:
 
 | Course | Modules | What you build |
 |---|---|---|
@@ -19,9 +19,9 @@ Six courses, 35 modules and 180 lessons:
 | MongoDB | 6 | The data layer of a passenger app |
 | Node.js | 8 | A ticket shop's API with Express and Postgres: accounts, bookings, tests |
 | Spring Boot | 8 | The same kind of API, in Java |
-| System design, part 1 | 4 | Four small web apps: a car park, a bill splitter, delay alerts and cinema seats |
+| System design | 9 so far | Nine projects: a car park, a bill splitter, delay alerts, cinema seats, short links, the same for millions of people, a leaderboard, a news feed, and a shop whose e-mails always arrive |
 
-System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Large systems and microservices come next, and the map shows them as closed.
+System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Part 2 is about big systems: APIs and tables, estimates, caches with Redis, data on many machines, queues and failures. Microservices come next, and the map shows them as closed.
 
 Every module has three parts:
 
@@ -39,10 +39,13 @@ There's also:
 - **A train of your own.** Stars and daily jobs earn coins for engines, paint and spare tickets, which save your streak if you miss a day.
 - **An arcade.** Switchyard (send each request down the right track), Signal Rush (a 60-second quiz), Loop Line (predict what Node prints) and Coupling Yard (put broken code back together).
 - **A new rule.** Each system design project ends with a class your code has never seen, such as a longer pass or a slow bank. Your design has to cope without a change.
+- **Rush hour.** You draw a system, with servers, databases, caches and queues, and then an evening's traffic runs through it. You see where it jams, what it costs, and what's left when a part breaks.
 - **A drawing of your classes** that changes while you type, and your web app running beside the editor.
 - **A sandbox** for every engine, and a **logbook** with scores, ranks, streaks and stamps.
 
 ![A build: the job on the left, the project's files and the checks on the right](docs/build.png)
+
+![Rush hour: a drawn system after its first evening, with a jam at the database](docs/rush-hour.png)
 
 ## How it works
 
@@ -54,7 +57,7 @@ Learner code runs in the browser, inside Web Workers, so an endless loop can be 
 | MongoDB | A small store with rules, unique indexes and query plans, on top of [mingo](https://github.com/kofrasa/mingo), which implements Mongo's query language. There are no transactions |
 | Node.js | A small CommonJS loader with compact versions of `express`, `pg` and the parts of Node's own library that the lessons teach. The database behind `pg` is PGlite. There are no files or network ports |
 | Spring Boot | A small Java interpreter and a stand-in for the parts of Spring the lessons teach. See below |
-| System design | The Java and Node.js engines above. Where two people come at the same moment, they play both calls in many orders, so a race is found every time and not only now and then |
+| System design | The Java and Node.js engines above. Where two people come at the same moment, they play both calls in many orders, so a race is found every time and not only now and then. Redis is a small server of our own, with commands that run one at a time. Rush hour is a simulation: every part has a number of places, a time per request and a line in front of it |
 
 To grade a lesson, the engine runs your code and the lesson's own solution on identical fresh data and compares the two, or runs a list of checks. Builds and tests always run checks.
 
@@ -69,13 +72,15 @@ Most of these engines are imitations, and an imitation that's wrong teaches some
 | `npm run check:node` | Runs every Node.js solution with real Node, Express and Postgres |
 | `npm run check:spring` | Starts real Spring Boot apps, sends the same requests to both, and compares every status and body |
 | `npm run check:design` | Runs every system design solution with real Java and real Node.js. Where two people come at the same moment, that's two real threads, up to 2,000 times. It also makes the usual mistakes on purpose, to see that they go wrong for real as well |
+| `npm run check:redis` | Sends thousands of random commands to a real Redis and to ours, and compares every answer |
+| `npm run check:traffic` | Starts real servers, sends them requests at random moments, and compares how long people wait with what the simulation says |
 | `npm run check:exports` | Takes every project home after each module, installs it and runs its tests, as a learner would |
 
-The Spring engine isn't a Java compiler, and three differences are worth knowing:
+Three differences between real Java and ours are worth knowing:
 
-- Wrong types and unhandled checked exceptions aren't reported up front. A wrong type shows up when that line runs.
-- `HashMap` and `HashSet` keep the order you added things in. Real Java doesn't promise any order.
-- Classes the lessons don't use are mostly missing. You get a message saying so, not a wrong answer.
+- It knows the classes that the lessons need, and many of their neighbours. For any other, you get a message saying so, not a wrong answer.
+- A `long` is exact up to 9,007,199,254,740,991. Beyond that you get an error, not a wrong number.
+- You can't start threads of your own. Where it matters, the checks call your code from two at once.
 
 ### Accounts
 
@@ -141,7 +146,7 @@ cd frontend && npm test
 cd backend && python -m unittest
 ```
 
-The comparisons with the real thing need the real thing: Postgres' own programs for `check:sql` and `check:node`, `mongod` for `check:mongo` (in your `PATH`, or its place in `MONGOD`), and Java 21 with Maven for `check:spring` and `check:design`, which share a folder, so run them one after the other. `check:exports` needs all of them. Each takes the name of a course or module, if you don't want to wait for everything:
+The comparisons with the real thing need the real thing: Postgres' own programs for `check:sql` and `check:node`, `mongod` for `check:mongo` (in your `PATH`, or its place in `MONGOD`), `redis-server` for `check:redis` and `check:design`, and Java 21 with Maven for `check:spring` and `check:design`, which share a folder, so run them one after the other. `check:exports` needs all of them. Each takes the name of a course or module, if you don't want to wait for everything:
 
 ```bash
 cd frontend && npm run check:exports -- mongo-m6
