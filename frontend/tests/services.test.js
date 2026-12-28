@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import * as node from '../src/engine/nodeEngine.js'
 import * as spring from '../src/engine/springEngine.js'
-import { java, js, level } from './services/example.js'
+import { CHECKS, java, js, level, order, wish } from './services/example.js'
 
 const ENGINES = { spring: [spring, java], node: [node, js] }
-const wish = { dish: 7, count: 2 }
 
 describe.each(['spring', 'node'])('several services with %s', kind => {
   const [engine, example] = ENGINES[kind]
@@ -15,77 +14,8 @@ describe.each(['spring', 'node'])('several services with %s', kind => {
     return out.tests[0]
   }
   const passes = async (run, more) => { const { ok, message } = await check(run, more); expect(message).toBeUndefined(); expect(ok).toBe(true) }
-  const order = (t, body = wish) => t.http('POST', '/api/orders/orders', { body })
 
-  it('ask each other', () => passes(async t => {
-    const { status, body } = await order(t)
-    t.assert.equal(status, 201)
-    t.assert.equal(body, { id: 1, dish: 'Soup', price: 900 })
-    t.assert.equal((await order(t, { dish: 9, count: 1 })).status, 404)
-    t.assert.equal(t.calls('menu').map(c => `${c.from} ${c.path} ${c.status}`), ['orders /dishes/7 200', 'orders /dishes/9 404'])
-  }))
-
-  it('live without each other', () => passes(async t => {
-    await t.stop('menu')
-    const off = await order(t)
-    t.assert.equal([off.status, off.body], [503, { error: 'The menu doesn\'t answer' }])
-    await t.start('menu')
-    t.slow('menu', 5000)
-    const late = await order(t)
-    t.assert.equal(late.status, 503)
-    t.assert.ok(late.ms > 1000 && late.ms < 1100, `It took ${late.ms} ms`)
-    t.slow('menu', 0)
-    t.lose('menu')
-    t.assert.equal((await order(t)).status, 503)
-    t.assert.equal((await order(t)).status, 201)
-    await t.stop('orders')
-    t.assert.equal((await order(t)).body, { error: 'Nobody answers' })
-  }))
-
-  it('hear events, also those from when they were off', () => passes(async t => {
-    await order(t)
-    await t.settle()
-    t.assert.equal((await t.at('kitchen').http('GET', '/tickets')).body, ['1 Soup'])
-    await t.stop('kitchen')
-    await order(t)
-    await t.settle()
-    await t.start('kitchen')
-    await t.settle()
-    t.assert.equal((await t.http('GET', '/api/kitchen/tickets')).body, ['2 Soup']) // Its list was only in its memory.
-    await t.again('kitchen', 'orders')
-    t.assert.equal((await t.http('GET', '/api/kitchen/tickets')).body.length, 3)
-    t.assert.equal(t.events('orders').map(e => [e.key, e.value.price, e.from]), [['1', 900, 'orders'], ['2', 900, 'orders']])
-  }))
-
-  it('keep their database when they start again', () => passes(async t => {
-    await order(t)
-    await t.restart('orders')
-    await order(t)
-    t.assert.equal((await t.at('orders').http('GET', '/orders')).body.map(o => o.id), [1, 2])
-  }))
-
-  it('can die in the middle of something', () => passes(async t => {
-    t.dies('orders', { telling: 'orders' })
-    t.assert.equal((await order(t)).status, 503)
-    t.assert.equal(t.events('orders'), [])
-    await t.start('orders')
-    t.assert.equal((await t.at('orders').http('GET', '/orders')).body.length, 1)
-    t.dies('orders', { asking: 'menu' })
-    t.assert.equal((await order(t)).status, 503)
-    t.assert.equal(t.calls('menu').length, 2)
-    await t.start('orders')
-    t.dies('orders', { asking: 'menu', before: true })
-    await order(t)
-    t.assert.equal(t.talk.at(-3).kind, 'dies')
-  }))
-
-  it('get a stand-in from a check', () => passes(async t => {
-    const menu = await t.service('menu', { 'GET /dishes/:id': ({ params }) => ({ id: Number(params.id), name: 'Stew', price: 100 }) })
-    t.assert.equal((await order(t, { dish: 3, count: 3 })).body.price, 300)
-    t.assert.equal(menu.calls.map(c => c.path), ['/dishes/3'])
-    await menu.stop()
-    t.assert.equal((await order(t)).status, 503)
-  }))
+  it.each(CHECKS)('$name', ({ run }) => passes(run))
 
   it('start with nothing for the next check', async () => {
     const run = async t => { t.assert.equal((await order(t)).body.id, 1) }

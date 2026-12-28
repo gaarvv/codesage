@@ -40,7 +40,7 @@ export function host(classpath) {
   const lines = []
   createInterface(java.stdout).on('line', l => { if (l.startsWith('HOST ')) (waiting.shift() ?? (x => lines.push(x)))(l.slice(5)) })
   const next = () => (lines.length ? Promise.resolve(lines.shift()) : new Promise(done => waiting.push(done)))
-  return { next, start: (...words) => { java.stdin.write(`${words.join('\t')}\n`); return next() }, stop: () => java.stdin.end() }
+  return { next, start: (...words) => { java.stdin.write(`${words.join('\t')}\n`); return next() }, stop: () => java.stdin.end(), kill: () => java.kill('SIGKILL') }
 }
 
 export const realRequest = (port, name) => async (method, url, { body, rawBody, headers = {} } = {}) => {

@@ -10,7 +10,7 @@ const isObject = v => v !== null && typeof v === 'object'
 const toJson = v => (v instanceof Held ? { $: v.id } : Array.isArray(v) ? v.map(toJson) : isObject(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toJson(x)])) : v ?? null)
 
 /** The same driver as in engine/spring/objects.js, but with the real thing behind it. */
-function driverFor(ask) {
+export function driverFor(ask) {
   const known = new Map()
   let race = null // Collects calls instead of making them.
   const hold = v => {

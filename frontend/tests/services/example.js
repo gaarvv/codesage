@@ -169,6 +169,11 @@ async function listen(groupId, topic, work) {
   await consumer.connect()
   await consumer.subscribe({ topics: [topic] })
   await consumer.run({ eachMessage: async ({ message }) => work(JSON.parse(message.value.toString()), message.key.toString()) })
+  // Without a goodbye, Kafka waits for this service to come back before it lets another one take over.
+  process.once('SIGTERM', async () => {
+    await consumer.disconnect()
+    process.exit(0)
+  })
 }
 
 module.exports = { publish, listen }`
@@ -252,3 +257,84 @@ ${start("\n  await listen('kitchen', 'orders', cook)")}`,
 export const services = ['door', 'orders', 'menu', 'kitchen']
 /** The example as a level, with checks that fit both languages. */
 export const level = (kind, checks, more = {}) => ({ kind, services, database: true, given: [], checks, ...more })
+
+export const wish = { dish: 7, count: 2 }
+export const order = (t, body = wish) => t.http('POST', '/api/orders/orders', { body })
+/** What must be the same in our world and in the real one, in both languages. */
+export const CHECKS = [
+  { name: 'ask each other', async run(t) {
+    const { status, body } = await order(t)
+    t.assert.equal(status, 201)
+    t.assert.equal(body, { id: 1, dish: 'Soup', price: 900 })
+    t.assert.equal((await order(t, { dish: 9, count: 1 })).status, 404)
+    t.assert.equal(t.calls('menu').map(c => `${c.from} ${c.path} ${c.status}`), ['orders /dishes/7 200', 'orders /dishes/9 404'])
+  } },
+  { name: 'live without each other', async run(t) {
+    await t.stop('menu')
+    const off = await order(t)
+    t.assert.equal([off.status, off.body], [503, { error: 'The menu doesn\'t answer' }])
+    await t.start('menu')
+    t.slow('menu', 5000)
+    const late = await order(t)
+    t.assert.equal(late.status, 503)
+    t.assert.ok(late.ms > 990 && late.ms < 1500, `It took ${late.ms} ms`)
+    t.slow('menu', 0)
+    t.lose('menu')
+    t.assert.equal((await order(t)).status, 503)
+    t.assert.equal((await order(t)).status, 201)
+    await t.stop('orders')
+    t.assert.equal((await order(t)).body, { error: 'Nobody answers' })
+  } },
+  { name: 'hear events, also those from when they were off', async run(t) {
+    await order(t)
+    await t.settle()
+    t.assert.equal((await t.at('kitchen').http('GET', '/tickets')).body, ['1 Soup'])
+    await t.stop('kitchen')
+    await order(t)
+    await t.settle()
+    await t.start('kitchen')
+    await t.settle()
+    t.assert.equal((await t.http('GET', '/api/kitchen/tickets')).body, ['2 Soup']) // Its list was only in its memory.
+    await t.again('kitchen', 'orders')
+    t.assert.ok((await t.http('GET', '/api/kitchen/tickets')).body.length > 1, 'It hears the last events again')
+    t.assert.equal((await t.events('orders')).map(e => [e.key, e.value.price]), [['1', 900], ['2', 900]])
+  } },
+  { name: 'keep their database when they start again', async run(t) {
+    await order(t)
+    await t.restart('orders')
+    await order(t)
+    t.assert.equal((await t.at('orders').http('GET', '/orders')).body.map(o => o.id), [1, 2])
+  } },
+  { name: 'die while they ask', async run(t) {
+    await order(t)
+    t.dies('orders', { asking: 'menu' })
+    t.assert.equal((await order(t)).status, 503)
+    t.assert.equal(t.calls('menu').length, 2)
+    await t.start('orders')
+    t.dies('orders', { asking: 'menu', before: true })
+    t.assert.equal((await order(t)).status, 503)
+    await t.start('orders')
+    t.assert.equal((await t.at('orders').http('GET', '/orders')).body.length, 1)
+  } },
+  { name: 'die before they tell', async run(t) {
+    t.dies('orders', { telling: 'orders' })
+    t.assert.equal((await order(t)).status, 503)
+    t.assert.equal(t.events('orders'), [])
+    await t.start('orders')
+    t.assert.equal((await t.at('orders').http('GET', '/orders')).body.length, 1)
+  } },
+  { name: 'get a stand-in from a check', async run(t) {
+    const menu = await t.service('menu', { 'GET /dishes/:id': ({ params }) => ({ id: Number(params.id), name: 'Stew', price: 100 }) })
+    t.assert.equal((await order(t, { dish: 3, count: 3 })).body.price, 300)
+    t.assert.equal(menu.calls.map(c => c.path), ['/dishes/3'])
+    await menu.stop()
+    t.assert.equal((await order(t)).status, 503)
+  } },
+  { name: 'hear what others tell them, by key', async run(t) {
+    for (const [key, dish] of [['8', 'Pie'], ['5', 'Rice'], ['8', 'Jam']]) await t.tell('orders', key, { id: Number(key), dish, price: 1 })
+    await t.settle()
+    const { body } = await t.at('kitchen').http('GET', '/tickets')
+    t.assert.equal([...body].sort(), ['5 Rice', '8 Jam', '8 Pie'])
+    t.assert.ok(body.indexOf('8 Pie') < body.indexOf('8 Jam'), 'One key keeps its order')
+  } },
+]
