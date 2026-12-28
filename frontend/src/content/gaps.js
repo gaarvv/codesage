@@ -192,3 +192,23 @@ export function layGaps({ parts, tiles, whole }, placed) {
   return { code, starts }
 }
 export const fillGaps = (gaps, placed) => layGaps(gaps, placed).code
+
+/** What's where after a tile was dropped. `from` is the gap it was in, if any. Dropped outside, `gap` is null and the tile is free again. */
+export function dropTile(placed, tile, from, gap) {
+  const now = { ...placed }
+  if (from !== undefined) delete now[from]
+  if (gap === null) return now
+  // Two tiles in the code change places.
+  if (from !== undefined && from !== gap && placed[gap] !== undefined) now[from] = placed[gap]
+  now[gap] = tile
+  return now
+}
+
+/** The same for tiles in a row: `spot` is the place in the row that it was dropped before. */
+export function dropInRow(picked, tile, spot) {
+  const rest = picked.filter(t => t !== tile)
+  if (spot === null) return rest
+  const at = picked.indexOf(tile)
+  rest.splice(spot - (at >= 0 && at < spot ? 1 : 0), 0, tile)
+  return rest
+}

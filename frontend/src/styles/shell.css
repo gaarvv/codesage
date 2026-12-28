@@ -31,8 +31,36 @@ a.hud:hover { background: var(--sign-soft); }
 .account-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; margin-left: 8px; padding: 2px 16px 0; border-radius: 12px; background: var(--line-sql); color: #10231f; font-weight: 800; white-space: nowrap; }
 .account-btn:hover { background: #ffc629; }
 .account-btn svg { margin-top: -3px; }
-.account-link { position: relative; display: grid; place-items: center; width: 38px; height: 38px; margin-left: 8px; padding-top: 2px; border-radius: 50%; background: var(--line-sql); color: #10231f; font-weight: 850; text-decoration: none; }
-.account-link[data-save='stuck']::after { content: ''; position: absolute; top: -2px; right: -2px; width: 13px; height: 13px; border-radius: 50%; background: var(--line-node); border: 2px solid var(--sign); }
+
+/* You: a round picture at the top right, and what it opens */
+.avatar { position: relative; display: grid; place-items: center; width: 38px; height: 38px; padding-top: 2px; border-radius: 50%; background: var(--line-sql); color: #10231f; font-weight: 850; text-decoration: none; }
+button.avatar:hover { background: #ffc629; }
+button.avatar::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; }
+.avatar svg { margin-top: -2px; }
+.avatar[data-save='stuck']::after { content: ''; position: absolute; top: -2px; right: -2px; width: 13px; height: 13px; border-radius: 50%; background: var(--line-node); border: 2px solid var(--sign); }
+.topbar .profile { margin-left: 10px; }
+.profile-panel {
+  position: fixed; inset: 64px 12px auto auto; margin: 0; width: min(330px, calc(100vw - 24px)); max-height: calc(100dvh - 76px); padding: 18px 12px 12px; border: 0; border-radius: 20px;
+  background: var(--sign); color: #fff; box-shadow: 0 18px 50px rgb(6 18 15 / 42%), 0 0 0 1.500px var(--sign-soft); overflow: auto;
+}
+.topbar .profile-panel { inset: 70px max(12px, calc(var(--pad) - 12px)) auto auto; }
+.profile-panel:popover-open { display: grid; gap: 14px; animation: profile 0.16s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes profile { from { transform: translateY(-8px); opacity: 0; } }
+.profile-panel :focus-visible { outline-color: var(--line-sql); outline-offset: -3px; border-radius: 12px; }
+.profile-who { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; padding: 0 8px; }
+.profile-who .avatar { width: 46px; height: 46px; font-size: 1.2rem; }
+.profile-who p { line-height: 1.3; }
+.profile-who b { display: block; font-size: 1.12rem; line-height: 1.25; overflow-wrap: anywhere; }
+.profile-who p span { color: var(--sign-muted); font-size: 0.95rem; }
+.profile-panel .btn { margin: 0 8px; }
+.profile-earned { display: grid; grid-template-columns: auto 1fr; padding: 8px 0; border-block: 1.500px solid var(--sign-soft); }
+.profile-earned .hud { justify-self: start; }
+.profile-earned .hud-rank { display: grid; grid-column: 1 / -1; justify-self: stretch; }
+.profile-earned .hud-rank > :nth-child(n) { display: block; }
+.profile-panel li :is(a, button) { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 4px 10px 1px; border-radius: 12px; text-align: left; text-decoration: none; font-weight: 700; }
+.profile-panel li :is(a, button):hover { background: var(--sign-soft); }
+.profile-panel li svg { flex: none; margin-top: -3px; color: var(--sign-muted); }
+.profile-panel li span { margin-left: auto; color: var(--sign-muted); }
 
 /* The sign-in dialog is a train ticket: the top shows what you've earned, the stub is where you sign in. */
 .pass { width: min(94vw, 460px); padding: 0; overflow: hidden auto; max-height: 94dvh; background: none; }
@@ -57,10 +85,7 @@ a.hud:hover { background: var(--sign-soft); }
 .prose ul { list-style: disc; padding-left: 1.3em; display: grid; gap: 6px; }
 
 /* The bar gives up words before it gives up buttons. */
-@media (max-width: 1390px) {
-  .account-btn { padding-inline: 0; }
-  .account-btn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-}
+@media (max-width: 1290px) { .account-btn { display: none; } } /* It's below the picture as well. */
 @media (max-width: 1240px) {
   .topbar { gap: 14px; }
   .tabbar a { padding-inline: 9px; }
@@ -84,7 +109,5 @@ a.hud:hover { background: var(--sign-soft); }
   #root { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 480px), (min-width: 901px) and (max-width: 980px) { .logo span { display: none; } }
-@media (max-width: 480px) { .account-btn, .account-link { margin-left: 4px; } }
-@media (max-width: 400px) { .topbar .icon-btn { width: 34px; } .topbar .hud { padding-inline: 4px; gap: 4px; } }
 /* The rank is in the logbook too, so it's the first thing to go. */
 @media (max-width: 420px), (min-width: 901px) and (max-width: 1020px) { .hud-rank { display: none; } }

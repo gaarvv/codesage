@@ -11,7 +11,7 @@ const KEY = 'codesage.progress'
 const EMPTY = {
   xp: 0, coins: 0, done: {}, days: [], covered: [], best: { rush: 0, loop: 0, yard: 0, switch: 0 }, daily: null, drafts: {}, stamps: [],
   tests: {}, builds: {}, projects: {}, language: null,
-  train: { engine: 'puffer', livery: 'moss' }, owned: [], spares: 0, today: { day: null, claimed: [], ...EMPTY_DAY }, fullShift: false, sound: true, theme: null, typing: null,
+  train: { engine: 'puffer', livery: 'moss' }, owned: [], spares: 0, today: { day: null, claimed: [], ...EMPTY_DAY }, fullShift: false, sound: true, theme: null, typing: null, split: {},
 }
 const countStars = done => Object.values(done ?? {}).reduce((n, r) => n + r.stars, 0)
 
@@ -245,10 +245,13 @@ export const setTheme = theme => set({ theme })
 /** Whether the learner writes code (true) or taps tiles (false). Until they choose, each lesson has its own way. */
 export const setTyping = typing => set({ typing })
 export const useTyping = () => useSyncExternalStore(subscribe, () => state.typing)
+/** How the learner divided the page: the share of the height that a part gets. Null leaves it to the page. */
+export const setSplit = (name, share) => set({ split: { ...state.split, [name]: share } })
+export const useSplit = name => useSyncExternalStore(subscribe, () => state.split?.[name] ?? null)
 export const resetProgress = () => replaceProgress({})
 
 // ---- For account.js ----
-// Sound, theme and tiles belong to the device (a phone has no keyboard), so they stay out of the saved copy.
-export const portable = ({ sound: _, theme: __, typing: ___, ...progress } = state) => progress
-export const replaceProgress = progress => set({ ...complete(progress), sound: state.sound, theme: state.theme, typing: state.typing })
+// These belong to the device (a phone has no keyboard, and another screen), so they stay out of the saved copy.
+export const portable = ({ sound: _, theme: __, typing: ___, split: ____, ...progress } = state) => progress
+export const replaceProgress = progress => set({ ...complete(progress), sound: state.sound, theme: state.theme, typing: state.typing, split: state.split })
 export const completed = progress => portable(complete(progress))

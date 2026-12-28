@@ -2,7 +2,7 @@
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
 import { stepOf, tab, untab } from '../src/components/Code.jsx'
-import { fillGaps, gapsFor, pretty, tokens } from '../src/content/gaps.js'
+import { dropInRow, dropTile, fillGaps, gapsFor, pretty, tokens } from '../src/content/gaps.js'
 import { load, portable } from '../src/game/store.js'
 
 const show = ({ parts, tiles }) => parts.map(p => (p.gap === undefined ? p.text : `⟦${tiles[p.gap]}⟧`)).join('')
@@ -76,5 +76,30 @@ describe('the choice between tiles and writing', () => {
     expect(load('{}').typing).toBeNull()
     expect(load('{"typing":true}').typing).toBe(true)
     expect(portable({ xp: 5, typing: true })).toEqual({ xp: 5 })
+  })
+})
+
+describe('dropping a tile', () => {
+  const placed = { 0: 4, 2: 7 }
+  it('puts it into a gap, and sends back what was there', () => {
+    expect(dropTile(placed, 5, undefined, 1)).toEqual({ 0: 4, 1: 5, 2: 7 })
+    expect(dropTile(placed, 5, undefined, 0)).toEqual({ 0: 5, 2: 7 })
+  })
+  it('moves one from gap to gap, or lets two change places', () => {
+    expect(dropTile(placed, 4, 0, 1)).toEqual({ 1: 4, 2: 7 })
+    expect(dropTile(placed, 4, 0, 2)).toEqual({ 0: 7, 2: 4 })
+    expect(dropTile(placed, 4, 0, 0)).toEqual(placed)
+  })
+  it('takes it out when it lands outside', () => {
+    expect(dropTile(placed, 4, 0, null)).toEqual({ 2: 7 })
+    expect(placed).toEqual({ 0: 4, 2: 7 })
+  })
+  it('keeps the order of a row', () => {
+    expect(dropInRow([], 3, 0)).toEqual([3])
+    expect(dropInRow([1, 2], 3, 1)).toEqual([1, 3, 2])
+    expect(dropInRow([1, 2, 3], 1, 3)).toEqual([2, 3, 1])
+    expect(dropInRow([1, 2, 3], 3, 0)).toEqual([3, 1, 2])
+    expect(dropInRow([1, 2, 3], 2, 2)).toEqual([1, 2, 3])
+    expect(dropInRow([1, 2, 3], 2, null)).toEqual([1, 3])
   })
 })

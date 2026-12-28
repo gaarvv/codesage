@@ -199,7 +199,7 @@ function Level({ level }) {
         <button className="btn tool-again" onClick={startAgain} title="Start again"><Again size={19} /><span>Start again</span></button>
         {!drawn && <Modes typing={typing} onChange={answerBy} />}
         {level.language && <LanguageSwitch language={level.language} />}
-        <span className="workbar-end"><Stars count={starsFor(effort)} size={19} /><span className="play-xp">{level.xp} XP{isDaily && ', plus today’s bonus'}</span></span>
+        <span className="workbar-end"><Stars count={starsFor(effort)} size={19} /><span className="play-xp">{level.xp} XP{isDaily && <span>, plus today’s bonus</span>}</span></span>
       </WorkBar>
 
       <article className="brief" ref={brief} tabIndex={-1} aria-label="Lesson">

@@ -28,8 +28,9 @@
 
 /* The build: drawing, app and checks above the editor */
 .build.is-design { grid-template-columns: minmax(390px, 0.55fr) minmax(0, 1fr); }
-.build.is-design .bench { grid-template-rows: minmax(150px, 1fr) auto auto minmax(230px, 1.06fr); }
-.build.is-design .bench[data-big] { grid-template-rows: minmax(150px, 1.55fr) auto auto minmax(200px, 1fr); }
+.build.is-design .bench { grid-template-rows: minmax(150px, 1fr) auto auto auto minmax(230px, 1.06fr); }
+.build.is-design .bench[data-big] { grid-template-rows: minmax(150px, 1.55fr) auto auto auto minmax(200px, 1fr); }
+.build.is-design .bench[data-split] { grid-template-rows: minmax(110px, var(--split)) auto auto auto minmax(150px, 1fr); }
 .build.is-design .bench[data-folded] { grid-template-rows: auto auto auto minmax(230px, 1fr); }
 .stage { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--drawing); }
 .stage[data-open='false'] { grid-template-rows: auto; }

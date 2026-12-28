@@ -325,11 +325,11 @@ describe('keeping devices in step', () => {
   it('erases on every device', async () => {
     const [a, b] = [await browser(), await browser()]
     await a.signIn(); a.finish('sql-1'); a.game.finishGame('rush', 1000); await a.sync.save(); await b.signIn()
-    b.game.toggleSound() // Only a device setting, so nothing to save.
+    b.game.toggleSound(); b.game.setSplit('result', 0.5) // Only device settings, so nothing to save.
     await a.sync.erase()
     await b.sync.check()
     for (const x of [a, b]) expect(x.game.portable()).toEqual(x.game.completed({}))
-    expect(b.me().sound).toBe(false)
+    expect(b.me()).toMatchObject({ sound: false, split: { result: 0.5 } })
   })
 
   it('leaves nothing behind after signing out, but never signs out with unsaved progress', async () => {

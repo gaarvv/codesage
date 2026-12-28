@@ -7,6 +7,7 @@ import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
 import FileTabs from '../components/FileTabs.jsx'
 import { Check, Cross, Go } from '../components/Icons.jsx'
+import Grip from '../components/Grip.jsx'
 import Interview from '../components/Interview.jsx'
 import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import NewRule from '../components/NewRule.jsx'
@@ -316,6 +317,7 @@ function Workshop({ build, m, tab, setTab }) {
                 {details || <p className="stage-empty">{busy ? 'One moment…' : 'Press “Check my build”, and you see here what works already.'}</p>}
               </Stage>
             </Suspense>
+            {stage.open && <Grip name="stage" label="your program" above />}
             <div role="status">{(result || busy) && <p className="verdict" data-tone={busy ? undefined : passed && copes !== 'no' ? 'good' : 'bad'}>{!busy && (passed && copes !== 'no' ? <Check size={26} /> : <Cross size={26} />)}{busy ? waiting(status, build.kind) : says.text}</p>}</div>
           </>
         )}

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { lineOf } from '../content/lines.js'
-import { useAccount } from '../game/account.js'
 import { Bullet } from './Bits.jsx'
 import { Bars, Book, Bulb, Chat, Check, Cross, Files, Key, Table } from './Icons.jsx'
+import Grip from './Grip.jsx'
 import { Strip } from './Lesson.jsx'
 import Owl from './Owl.jsx'
-import You, { JobDot, PAGES } from './You.jsx'
+import { JobDot, PAGES, Profile } from './You.jsx'
 
 const ICONS = { learn: Book, job: Check, data: Table, files: Files, help: Bulb, interview: Chat, answer: Key }
 
@@ -32,29 +32,28 @@ function Menu({ title, parts, part, onPart, onClose }) {
         <h2>Go to</h2>
         {PAGES.map(([to, name, Icon]) => <NavLink key={to} to={to}><Icon size={20} />{name}{to === '/map' && <JobDot />}</NavLink>)}
       </nav>
-      <You onLeave={close} />
     </dialog>
   )
 }
 
 /**
  * The one bar of a lesson or a build. On the left the menu, the name and how far you are in the
- * module. On the right, above the code, whatever is inside: Run and its neighbours.
+ * module. On the right, above the code, whatever is inside: Run and its neighbours, and last of all you.
  * `parts` are [id, name] of what the left half of the page can show. `onRun` is for the keys.
  */
 export default function WorkBar({ item, title, arrived, parts, part, onPart, onRun, children }) {
   const [menu, setMenu] = useState(false)
   useRunKeys(onRun)
-  const { save } = useAccount()
   return (
     <div className="workbar">
       <div className="workbar-where">
-        <button className="workbar-menu" onClick={() => setMenu(true)} aria-haspopup="dialog" aria-label="Menu" data-save={save}><Bars size={24} /></button>
+        <button className="workbar-menu" onClick={() => setMenu(true)} aria-haspopup="dialog" aria-label="Menu"><Bars size={24} /></button>
         <Link to={`/map/${item.line}`} className="play-line" aria-label={`${lineOf(item.line).name} line map`}><Bullet line={item.line} /></Link>
         <h1>{title}</h1>
         <Strip item={item} arrived={arrived} />
       </div>
       <div className="workbar-tools" role="group" aria-label="Tools">{children}</div>
+      <Profile />
       {menu && <Menu title={title} parts={parts} part={part} onPart={onPart} onClose={() => setMenu(false)} />}
     </div>
   )
@@ -82,7 +81,7 @@ export function PartHead({ name, back, onBack }) {
   return <div className="part-head"><h2 ref={head} tabIndex={-1}>{name}</h2><button onClick={onBack}>{back}</button></div>
 }
 
-/** Tiles to tap, or an editor to type in. The choice stays for all lessons on this device. */
+/** Tiles to drag, or an editor to type in. The choice stays for all lessons on this device. */
 export function Modes({ typing, onChange }) {
   return (
     <div className="langs" role="group" aria-label="How you answer">
@@ -92,15 +91,18 @@ export function Modes({ typing, onChange }) {
   )
 }
 
-/** What a run brought, below the code: only as tall as it needs to be, and it can be put away. */
+/** What a run brought, below the code: as tall as it needs to be, or as you drag it, and it can be put away. */
 export function Result({ says, picture, busy, tools, onClose, children }) {
   const close = () => { onClose(); document.querySelector('.tool-run')?.focus({ preventScroll: true }) }
   return (
-    <div className="bench-out" data-busy={busy || undefined}>
-      {picture}
-      <div className="result-line"><Owl size={44} mood={says.mood} /><p role="status">{says.text}</p>{tools}<button className="icon-btn" onClick={close} aria-label="Close the result"><Cross /></button></div>
-      {children}
-    </div>
+    <>
+      <Grip name="result" label="the result" />
+      <div className="bench-out" data-busy={busy || undefined}>
+        {picture}
+        <div className="result-line"><Owl size={44} mood={says.mood} /><p role="status">{says.text}</p>{tools}<button className="icon-btn" onClick={close} aria-label="Close the result"><Cross /></button></div>
+        {children}
+      </div>
+    </>
   )
 }
 

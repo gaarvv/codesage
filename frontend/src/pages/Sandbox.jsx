@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Editor } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
+import Grip from '../components/Grip.jsx'
 import { Go } from '../components/Icons.jsx'
 import { DataTable, Docs, Logs, Problem, Trace } from '../components/Output.jsx'
 import { SageReview } from '../components/Sage.jsx'
@@ -80,6 +81,7 @@ export default function Sandbox() {
           </div>
           <Editor key={mode} kind={mode} schema={SCHEMA} value={drafts[mode]} onChange={v => setDrafts(d => ({ ...d, [mode]: v }))} onRun={go} label="Code editor. Press Escape then Tab to leave." />
         </section>
+        <Grip name="sandbox" label="the output" />
         <section className="bench-out" aria-label="Output" aria-live="polite">
           {!result && <p className="quiet">{busy ? 'Starting the engine. Postgres downloads about 5 MB the first time.' : 'Run your code to see the result here.'}</p>}
           {result?.failure && <div className="problem"><b>{result.failure}</b></div>}
