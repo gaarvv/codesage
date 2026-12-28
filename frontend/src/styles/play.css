@@ -5,6 +5,7 @@
 .play:has(> .workbar) { height: 100dvh; }
 .sandbox { grid-template-rows: minmax(0, 1fr); }
 .play-head { --stop: var(--ink); --hole: var(--panel); display: flex; align-items: center; gap: 14px; padding: 4px var(--pad); background: var(--panel); }
+.play-head .strip { flex: 0 1 calc(var(--stops) * 24px); min-width: 0; }
 .play-line { display: grid; border-radius: 50%; text-decoration: none; }
 .play-xp { color: var(--muted); font-weight: 700; white-space: nowrap; margin-left: auto; }
 
