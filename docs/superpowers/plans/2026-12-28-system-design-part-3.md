@@ -127,3 +127,25 @@ A folder for each service with its Dockerfile, and a `compose.yaml` with Kafka a
 
 ### Task 8: Everything together
 All tests and comparisons; every lesson, build and test played in a real browser in both languages; accessibility in both themes at three widths; first load within 5 KB of part 2; README, home page and map; private preview; ask before anything goes live.
+
+---
+
+## Where it stands (28 December 2026)
+
+- [x] **Task 1 to 3**, the world for services, Kafka and the screens. Left over: `partitionOf` compared with the real clients for a few hundred keys; a hint in the log if a service asks another one inside an open Java transaction; `check:spring`, `check:node` and `check:design` once more before part 3 goes live, as the Java engine changed.
+- [x] **Task 4**, module 10. Played in a real browser in both languages, wide and on a phone; 44 accessibility scans without a finding.
+- [ ] **Task 5**, module 11. Not started. The lessons are in the table above.
+- [ ] **Task 6**, module 12. Not started.
+- [x] **Task 7**, for module 10. `src/export/services.js` reads from the code who asks whom and which topics there are, so modules 11 and 12 need no more than `services`, `ports`, `home` and `live` in their `build.js`.
+- [ ] **Task 8**, everything together.
+
+### How to write the next module
+1. Take `src/content/courses/design/m10/` as the pattern, and `kafka.js` beside it for the files that every service gets.
+2. While writing, use the benches in `tests/lab/`: `lessons.mjs`, `build.mjs`, `test.mjs`, `mutants.mjs` and `home.mjs`, each with the name of the module (`m11`).
+3. Add the module to `src/content/outline.js`, take it out of `soon`, and make the part one bigger.
+4. `npx vitest run`, then `npm run check:exports -- design-m11` with Docker, then play it in a browser.
+
+### What the real thing taught us
+- Kafka says that a topic is made a moment before it knows that itself. A Node.js listener that subscribes in that moment hears nothing, for good. That's why `events.js` looks for new topics every second.
+- With Docker, a Java service needs ten seconds more than the door. Until then, the door answers 503, and the README says so.
+- A page should look at everything again when a service is switched. In the browser, the window tells it with `visibilitychange`; at home, that's what coming back to the tab does.

@@ -19,9 +19,9 @@ Six courses, 40 modules and 208 lessons:
 | MongoDB | 6 | The data layer of a passenger app |
 | Node.js | 8 | A ticket shop's API with Express and Postgres: accounts, bookings, tests |
 | Spring Boot | 8 | The same kind of API, in Java |
-| System design | 9 so far | Nine projects: a car park, a bill splitter, delay alerts, cinema seats, short links, the same for millions of people, a leaderboard, a news feed, and a shop whose e-mails always arrive |
+| System design | 10 so far | Ten projects: a car park, a bill splitter, delay alerts, cinema seats, short links, the same for millions of people, a leaderboard, a news feed, a shop whose e-mails always arrive, and food orders on a train, split into four services |
 
-System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Part 2 is about big systems: APIs and tables, estimates, caches with Redis, data on many machines, queues and failures. Microservices come next, and the map shows them as closed.
+System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Part 2 is about big systems: APIs and tables, estimates, caches with Redis, data on many machines, queues and failures. Part 3 is about microservices, and its first module is there: where to cut, what to do when another service is away, and events with Kafka. You can switch a service off and see what breaks. Two more modules are still to come, and the map says so.
 
 Every module has three parts:
 
@@ -57,7 +57,7 @@ Learner code runs in the browser, inside Web Workers, so an endless loop can be 
 | MongoDB | A small store with rules, unique indexes and query plans, on top of [mingo](https://github.com/kofrasa/mingo), which implements Mongo's query language. There are no transactions |
 | Node.js | A small CommonJS loader with compact versions of `express`, `pg` and the parts of Node's own library that the lessons teach. The database behind `pg` is PGlite. There are no files or network ports |
 | Spring Boot | A small Java interpreter and a stand-in for the parts of Spring the lessons teach. See below |
-| System design | The Java and Node.js engines above. Where two people come at the same moment, they play both calls in many orders, so a race is found every time and not only now and then. Redis is a small server of our own, with commands that run one at a time. Rush hour is a simulation: every part has a number of places, a time per request and a line in front of it |
+| System design | The Java and Node.js engines above. Where two people come at the same moment, they play both calls in many orders, so a race is found every time and not only now and then. Redis is a small server of our own, with commands that run one at a time. Rush hour is a simulation: every part has a number of places, a time per request and a line in front of it. Several services run in a small world of their own, with a network, a clock and a stand-in for Kafka |
 
 To grade a lesson, the engine runs your code and the lesson's own solution on identical fresh data and compares the two, or runs a list of checks. Builds and tests always run checks.
 
@@ -74,7 +74,8 @@ Most of these engines are imitations, and an imitation that's wrong teaches some
 | `npm run check:design` | Runs every system design solution with real Java and real Node.js. Where two people come at the same moment, that's two real threads, up to 2,000 times. It also makes the usual mistakes on purpose, to see that they go wrong for real as well |
 | `npm run check:redis` | Sends thousands of random commands to a real Redis and to ours, and compares every answer |
 | `npm run check:traffic` | Starts real servers, sends them requests at random moments, and compares how long people wait with what the simulation says |
-| `npm run check:exports` | Takes every project home after each module, installs it and runs its tests, as a learner would |
+| `npm run check:exports` | Takes every project home after each module, installs it and runs its tests, as a learner would. Projects of several services are started with Docker, if there is one, and some services are switched off on the way |
+| `npm run check:services` | Runs the same checks with real Spring Boot, real Node.js and a real Kafka, named by `KAFKA_HOME`, and compares every answer |
 
 Three differences between real Java and ours are worth knowing:
 
