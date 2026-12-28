@@ -36,7 +36,7 @@ export async function startKafka(require = createRequire(import.meta.url)) {
 
   const topics = async () => (await admin.listTopics()).filter(t => !t.startsWith('__'))
   /** Every group with somebody in it, and how many events it hasn't dealt with yet. */
-  async function behind() {
+  async function behind(wanted) {
     const ids = (await admin.listGroups()).groups.map(g => g.groupId).filter(id => id !== 'reader')
     const { groups } = ids.length ? await admin.describeGroups(ids) : { groups: [] }
     let count = 0
@@ -50,7 +50,7 @@ export async function startKafka(require = createRequire(import.meta.url)) {
         if (Number(offset) >= 0 || listens(g, topic)) count += last - Math.max(0, Number(offset))
       }
     }
-    return { count, ready }
+    return { count, ready: ready && groups.filter(g => g.state === 'Stable').length >= wanted }
   }
   /** Whether a group has asked for this topic. Its members say so in what they send when they join. */
   const listens = (g, topic) => g.members.some(m => m.memberMetadata.includes(topic))
@@ -58,11 +58,11 @@ export async function startKafka(require = createRequire(import.meta.url)) {
   return {
     port, admin, producer, stop: async () => { await producer.disconnect(); await admin.disconnect(); end() },
     create: list => admin.createTopics({ topics: list.map(topic => ({ topic, numPartitions: 3 })) }),
-    /** Waits until everybody has heard everything, or until nobody gets any further. */
-    async settle(patience = 8000) {
+    /** Waits until everybody has heard everything, or until nobody gets any further. @param wanted how many groups there should be: a service joins a moment after it starts */
+    async settle(wanted = 0, patience = 8000) {
       const until = Date.now() + patience
       for (let quiet = 0, last = -1; Date.now() < until && quiet < 2; await wait(120)) {
-        const { count, ready } = await behind()
+        const { count, ready } = await behind(wanted)
         quiet = ready && count === 0 && last === 0 ? quiet + 1 : 0
         last = ready ? count : -1
       }

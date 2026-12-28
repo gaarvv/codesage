@@ -95,7 +95,7 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
   else for (const name of names) mkdirSync(join(folder, name), { recursive: true }) // Or several databases make the same folder at once.
   async function startJs(s) {
     if (!(`${s.name}/app.js` in files)) { s.handle = async () => ({ status: 404, headers: {}, text: '' }); return }
-    s.child = spawn(process.execPath, ['app.js'], { cwd: join(folder, s.name), env: { ...process.env, ...env(s.name) } })
+    s.child = spawn(process.execPath, ['-e', 'require("./app.js").start()'], { cwd: join(folder, s.name), env: { ...process.env, ...env(s.name) } })
     const { child } = s
     let ended = false
     const hear = d => said.push(`${s.name}: ${d}`)
@@ -154,7 +154,20 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
   }
   const { ready, ...own } = objects(home)
   const hearing = async (name, topic) => (await kafka.groups(topic)).filter(g => g.hears).map(g => g.id)
-  const rewind = async (name, topic, count) => { const ids = await hearing(name, topic); await stop(name); for (const id of ids) { await until(async () => (await kafka.groups(topic)).find(g => g.id === id)?.empty, `The end of ${id}`); await kafka.back(id, topic, count) } await start(name); await kafka.settle() }
+  /** Every service that is there and listens has to have joined. */
+  const settle = () => kafka.settle(names.filter(n => world.services.get(n).up && Object.entries(files).some(([f, text]) => f.startsWith(`${n}/`) && !f.endsWith('/events.js') && /@KafkaListener|\blisten\(/.test(text))).length)
+  /** Java answers a request first, and sends its event a moment later. So this looks until nothing new comes. */
+  const heardIn = async topic => { for (let last = -1; ;) { const all = await kafka.read(topic); if (all.length === last) return all; last = all.length; await wait(200) } }
+  /** Others may hear the topic as well. The groups of this service are the ones that end with it. */
+  const rewind = async (name, topic, count) => {
+    const ids = await hearing(name, topic)
+    await stop(name)
+    let left = []
+    await until(async () => { left = (await kafka.groups(topic)).filter(g => g.empty && ids.includes(g.id)); return left.length || !ids.length }, `The end of ${name}`)
+    for (const { id } of left) await kafka.back(id, topic, count)
+    await start(name)
+    await settle()
+  }
   const t = {
     assert, logs: said, ...own, http: (...a) => knock(names[0], ...a), at: name => ({ http: (...a) => knock(name, ...a), ...(name !== home && names.includes(name) && kind === 'js' && objects(name)) }),
     now: () => Date.now(), forward: ms => (ms <= 3000 ? wait(ms) : skip('time that passes')),
@@ -162,7 +175,7 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
     slow: (n, ms) => { world.services.get(n).slow = ms }, lose: (n, count = 1) => { world.services.get(n).lose = count },
     dies: (n, plan) => (plan.telling ? skip('dying before an event') : void (world.services.get(n).dies = plan)),
     calls: (to, wanted = '') => world.calls.filter(c => c.to === to && `${c.method} ${c.path}`.startsWith(wanted)), get talk() { return skip('the drawing') },
-    settle: () => kafka.settle(), events: topic => kafka.read(topic), tell: (topic, k, value) => kafka.send(topic, k === null ? null : String(k), typeof value === 'string' ? value : JSON.stringify(value)),
+    settle, events: heardIn, tell: (topic, k, value) => kafka.send(topic, k === null ? null : String(k), typeof value === 'string' ? value : JSON.stringify(value)),
     again: (name, topic, count = 1) => rewind(name, topic, count), replay: (name, topic) => rewind(name, topic, Infinity),
     async service(name, routes) {
       if (!world.services.has(name)) throw new Error(`Add ${name} to the peers of the level`)

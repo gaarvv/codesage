@@ -49,6 +49,7 @@ function changed(solution, changes) {
 const jobs = [] // { title, item, language, code, checks, race }
 const examples = []
 for (const plain of joinCourse('design', design).values()) {
+  if (plain.services) continue // Several programs. check:services runs those.
   if (plain.questions || !(plain.checks ?? plain.tests) || ['sql', 'traffic'].includes(plain.kind) || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
   for (const language of ['java', 'js']) {
     const item = inLanguage(plain, language)
@@ -56,7 +57,7 @@ for (const plain of joinCourse('design', design).values()) {
     const add = (what, code, more) => jobs.push({ title: `${item.id} ${language}${what && `, ${what}`}`, item, language, code, checks, ...more })
     const mine = list => list.filter(([id, l]) => id === item.id && l === language)
     add('', item.solution)
-    if (item.example) examples.push({ item, language })
+    if (item.example && !item.exampleIn) examples.push({ item, language })
     for (const [, , what, changes] of mine(RIGHT)) add(what, changed(item.solution, changes), { other: true })
     if (checks.some(isRace)) for (const [what, code, rare] of [['starter', item.starter ?? item.adds], ...mine(WRONG).map(([, , what, changes, rare]) => [what, changed(item.solution, changes), rare])]) add(what, code, { race: true, rare })
   }

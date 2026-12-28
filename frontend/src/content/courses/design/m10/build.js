@@ -929,7 +929,7 @@ module.exports = { Kitchen }
         await cooked(t, id)
         const { status } = await cooked(t, id)
         if (status >= 400) throw new Error(`Somebody pressed “Ready” twice, and the second time, the answer was ${status}. It’s ready, so there’s nothing to complain about.`)
-        t.assert.equal(t.events('ready').map(e => e.value?.id), [id], 'what’s in `ready` after somebody pressed the button twice')
+        t.assert.equal((await t.events('ready')).map(e => e.value?.id), [id], 'what’s in `ready` after somebody pressed the button twice')
         refused(await cooked(t, 99), 404, 'A ticket that doesn’t exist')
       }),
     ),
@@ -971,11 +971,11 @@ module.exports = { Kitchen }
         await t.settle()
         const calls = [...t.calls('kitchen'), ...t.calls('orders')].filter(c => c.from === 'orders' || c.from === 'kitchen')
         if (calls.length) throw new Error(`${calls[0].from} asked another service for ${calls[0].method} ${calls[0].path}. These two only tell each other what has happened, with events. Otherwise, one can’t work without the other.`)
-        t.assert.equal(t.events('placed').length, 1, 'how many events are in `placed` after one order')
+        t.assert.equal((await t.events('placed')).length, 1, 'how many events are in `placed` after one order')
       }),
       check('The event has the number of the order as key', async t => {
         const { id } = await buy(t)
-        t.assert.equal(t.events('placed').map(e => e.key), [String(id)], 'the key of the event in `placed`. With it, everything about one order stays in the right order. The key')
+        t.assert.equal((await t.events('placed')).map(e => e.key), [String(id)], 'the key of the event in `placed`. With it, everything about one order stays in the right order. The key')
       }),
     ),
   ],

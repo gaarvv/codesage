@@ -1413,21 +1413,21 @@ module.exports = { Shelf }
       check('It speaks up when there are few', async t => {
         await placed(t, 1, 'Pie', 4)
         await t.settle()
-        t.assert.equal(t.events('low').map(e => [e.key, e.value]), [['Pie', { dish: 'Pie', left: 8 }]], 'what’s in `low` after four of twelve pies are gone')
+        t.assert.equal((await t.events('low')).map(e => [e.key, e.value]), [['Pie', { dish: 'Pie', left: 8 }]], 'what’s in `low` after four of twelve pies are gone')
       }),
       check('Ten are enough', async t => {
         await placed(t, 1, 'Soup', 10)
         await t.settle()
-        t.assert.equal(t.events('low').length, 0, 'how many events are in `low` while there are exactly ten soups')
+        t.assert.equal((await t.events('low')).length, 0, 'how many events are in `low` while there are exactly ten soups')
         await placed(t, 2, 'Soup', 1)
         await t.settle()
-        t.assert.equal(t.events('low').map(e => e.value), [{ dish: 'Soup', left: 9 }], 'what’s in `low` after one more')
+        t.assert.equal((await t.events('low')).map(e => e.value), [{ dish: 'Soup', left: 9 }], 'what’s in `low` after one more')
       }),
       check('But only once', async t => {
         for (const id of [1, 2, 3, 4]) await placed(t, id, 'Pie', 2)
         await t.settle()
         t.assert.equal(await left(t, 'Pie'), 4, 'how many pies are left')
-        t.assert.equal(t.events('low').length, 1, 'how many events are in `low`, after four orders of two pies,')
+        t.assert.equal((await t.events('low')).length, 1, 'how many events are in `low`, after four orders of two pies,')
       }),
       check('What isn’t on the shelf doesn’t stop it', async t => {
         await placed(t, 1, 'Caviar', 1)

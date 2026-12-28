@@ -77,7 +77,7 @@ async function allJs() {
   for (const job of jobs.js) {
     await Promise.all([kafka.fresh(), redis.fresh()])
     for (const name of job.names) await admin.query(`DROP DATABASE IF EXISTS "js_${name}" WITH (FORCE)`).then(() => admin.query(`CREATE DATABASE "js_${name}"`))
-    await check(job, { kind: 'js', kafka, postgres, redis: { ...redis, own }, folder: join(here, 'run', 'app'), lane: 'js' })
+    await check(job, { kind: 'js', kafka, postgres, redis: { ...redis, own }, folder: join(here, 'run', String(process.pid)), lane: 'js' })
   }
   await admin.end()
   await kafka.stop()
@@ -114,7 +114,7 @@ async function allJava() {
 await Promise.all([languages.includes('js') && allJs(), languages.includes('java') && allJava()])
 postgres?.stop()
 rmSync(temporary, { recursive: true, force: true })
-rmSync(join(here, 'run'), { recursive: true, force: true })
+rmSync(join(here, 'run', String(process.pid)), { recursive: true, force: true })
 if (skipped.length) console.log(`Not for real: ${skipped.length}, as they need a clock that jumps, or a look inside.${process.env.TIMES ? `\n  ${skipped.join('\n  ')}` : ''}`)
 console.log(bad ? `${bad} of ${total} checks differ.` : `All ${total} checks go the same way with real services.`)
 process.exit(bad ? 1 : 0)

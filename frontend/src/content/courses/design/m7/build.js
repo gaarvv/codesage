@@ -115,6 +115,9 @@ module.exports = { Board }
 @Entity
 class Player {
   @Id
+  @GeneratedValue
+  private Long id;
+  @Column(unique = true) // Two at the same moment, and the second one is refused.
   private String name;
   private long points;
 
@@ -134,7 +137,9 @@ class Player {
   }
 }
 
-interface Players extends JpaRepository<Player, String> {
+interface Players extends JpaRepository<Player, Long> {
+  Optional<Player> findByName(String name);
+
   /** The database does the adding, so nothing gets lost. Says how many rows it changed. */
   @Transactional
   @Modifying
@@ -167,7 +172,7 @@ class Ledger implements Board {
         players.add(name, points); // Somebody else was quicker to add the name.
       }
     }
-    return players.findById(name).orElseThrow().getPoints();
+    return players.findByName(name).orElseThrow().getPoints();
   }
 
   /** The whole league. With a million players, you don't want to do that often. */
@@ -185,7 +190,7 @@ class Ledger implements Board {
   @Override
   public Optional<Long> pointsOf(String name) {
     asked.incrementAndGet();
-    return players.findById(name).map(Player::getPoints);
+    return players.findByName(name).map(Player::getPoints);
   }
 
   @Override

@@ -645,7 +645,7 @@ module.exports = { Till }
         check('Everybody can hear of it', async t => {
           await paying(t)
           await pay(t)
-          const events = t.events('paid')
+          const events = await t.events('paid')
           t.assert.equal(events.map(e => e.key), ['17'], 'the keys in `paid` after order 17')
           const { order, guest, total } = events[0].value
           t.assert.equal({ order, guest, total }, { order: 17, guest: 'Ann', total: 900 }, 'what the event says')
@@ -660,7 +660,7 @@ module.exports = { Till }
         check('The bank says no', async t => {
           await paying(t, { status: 402, body: { error: 'Not enough money' } })
           t.assert.equal((await pay(t)).body, { paid: false }, 'the answer')
-          t.assert.equal(t.events('paid').length, 0, 'how many events there are after a payment that didn’t work')
+          t.assert.equal((await t.events('paid')).length, 0, 'how many events there are after a payment that didn’t work')
         }),
       ],
     },
