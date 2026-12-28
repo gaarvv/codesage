@@ -75,7 +75,7 @@ export function jsObjects(program, files, tell) {
       if (!at) return null // Not from the learner's code: one of our own complaints.
       const line = files[at.name].split('\n')[at.line - 1] ?? ''
       const accident = (ACCIDENTS.has(e.name) || /call stack|Invalid array length/.test(e.message)) && !/Error\(/.test(line)
-      return { type: e.name, message: readable(e.message), accident }
+      return { type: e.name === 'Error' ? e.constructor.name : e.name, message: readable(e.message), accident }
     },
     tell: e => (e instanceof Error ? tell(e) : `it threw the text “${e}”. Throw an error instead: throw new Error('${e}')`),
   }

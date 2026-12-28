@@ -105,7 +105,7 @@ const starter = (id, scope) => `    <dependency>
       <artifactId>spring-boot-starter-${id}</artifactId>${scope ? `\n      <scope>${scope}</scope>` : ''}
     </dependency>`
 
-function pom(all, { repo, about }) {
+function pom(all, { repo, about }, postgres) {
   const parts = [
     starter('webmvc'),
     /jakarta\.validation/.test(all) && starter('validation'),
@@ -114,11 +114,18 @@ function pom(all, { repo, about }) {
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
       <scope>runtime</scope>
-    </dependency>`,
+    </dependency>${postgres ? `
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
+      <scope>runtime</scope>
+    </dependency>` : ''}`,
     /springframework\.security/.test(all) && starter('security'),
     /springframework\.data\.redis/.test(all) && starter('data-redis'),
     /springframework\.cache/.test(all) && starter('cache'),
+    /springframework\.kafka/.test(all) && starter('kafka'),
     starter('test', 'test'),
+    /springframework\.kafka\.test/.test(all) && starter('kafka-test', 'test'),
   ]
   return `<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
@@ -166,14 +173,14 @@ public class Application {
   }
 }
 `
-const STARTS = home => `package ${home};
+const STARTS = (home, kafka) => `package ${home};
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
-
+${kafka ? 'import org.springframework.kafka.test.context.EmbeddedKafka;\n' : ''}
 /** Starts the whole app once. If a setting or a bean is missing, this fails. */
 @SpringBootTest
-class ApplicationTest {
+${kafka ? '@EmbeddedKafka(bootstrapServersProperty = "spring.kafka.bootstrap-servers")\n' : ''}class ApplicationTest {
 
   @Test
   void theAppStarts() {}
@@ -187,9 +194,13 @@ const DATABASE = `
 # spring.jpa.hibernate.ddl-auto=update
 `
 
+const ALONE = `
+# On its own, this service keeps its data in memory. compose.yaml gives it a real database.
+`
+
 /** Every class with the annotations above it. */
 const HEAD = /((?:@\w+(?:\([^)]*\))?\s*)+)(?:(?:public|final)\s+)*class\s/g
-function routes(files) {
+export function routes(files) {
   const path = args => /"([^"]*)"/.exec(args ?? '')?.[1] ?? ''
   return Object.values(files).flatMap(text => {
     const plain = bare(text)
@@ -199,12 +210,10 @@ function routes(files) {
 }
 
 /**
- * @param files the learner's files. @param given what came with the build.
- * @param page the web page of the app, if it has one. @param more further parts of the README.
- * @param home the name of the Java package. Keep it for the courses that have one: all files would move.
+ * Everything that Maven needs, without a README.
+ * @param all the files, by name. @param service true if it's one of several, which get their database from a compose file.
  */
-export function springProject({ files, given, project, stage, site, page, more, home = 'ticketoffice' }) {
-  const all = { ...Object.fromEntries(given.map(g => [g.name, g.code])), ...files }
+export function springFiles({ all, project, page, home, service }) {
   const java = Object.fromEntries(Object.entries(all).filter(([name, text]) => name.endsWith('.java') && text.trim()))
   const own = new Set(Object.values(java).flatMap(declared))
   const out = {}
@@ -214,7 +223,7 @@ export function springProject({ files, given, project, stage, site, page, more, 
   }
   const written = Object.values(out).join('\n')
   if (!own.has('Application')) out[`src/main/java/${home}/Application.java`] = APPLICATION(home)
-  if (!own.has('ApplicationTest')) out[`src/test/java/${home}/ApplicationTest.java`] = STARTS(home)
+  if (!own.has('ApplicationTest') && !(service && /@SpringBootTest\b/.test(written))) out[`src/test/java/${home}/ApplicationTest.java`] = STARTS(home, /springframework\.kafka/.test(written))
   const redis = /springframework\.data\.redis/.test(written)
   const settings = [
     ...Object.entries(all).filter(([name]) => name.endsWith('.properties')).map(([, text]) => text.trim()),
@@ -223,8 +232,18 @@ export function springProject({ files, given, project, stage, site, page, more, 
     redis && /springframework\.cache/.test(written) && 'spring.cache.type=simple',
   ].filter(Boolean).join('\n')
   const stored = /jakarta\.persistence/.test(written)
-  if (settings || stored) out['src/main/resources/application.properties'] = `${settings}\n${stored && !/spring\.datasource/.test(settings) ? DATABASE : ''}`.trimStart()
+  if (settings || stored) out['src/main/resources/application.properties'] = `${settings}\n${stored && !/spring\.datasource/.test(settings) ? (service ? ALONE : DATABASE) : ''}`.trimStart()
   if (page) out['src/main/resources/static/index.html'] = page
+  return { files: { 'pom.xml': pom(Object.values(out).join('\n'), project, service), ...out }, java, settings, redis }
+}
+
+/**
+ * @param files the learner's files. @param given what came with the build.
+ * @param page the web page of the app, if it has one. @param more further parts of the README.
+ * @param home the name of the Java package. Keep it for the courses that have one: all files would move.
+ */
+export function springProject({ files, given, project, stage, site, page, more, home = 'ticketoffice' }) {
+  const { files: out, java, settings, redis } = springFiles({ all: { ...Object.fromEntries(given.map(g => [g.name, g.code])), ...files }, project, page, home })
   const variables = [...settings.matchAll(/\$\{([A-Z][A-Z0-9_]*):?([^}]*)\}/g)]
   const api = routes(java)
   const open = api.find(r => r.verb === 'GET' && !r.path.includes('{'))
@@ -237,7 +256,6 @@ export function springProject({ files, given, project, stage, site, page, more, 
       api, more,
     }),
     '.gitignore': 'target/\ndata/\n.env\n.idea/\n.vscode/\n',
-    'pom.xml': pom(written, project),
     ...(redis && { 'compose.yaml': withRedis() }),
     ...out,
   }

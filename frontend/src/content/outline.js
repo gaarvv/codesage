@@ -163,7 +163,7 @@ export const OUTLINE = [
   },
   {
     id: 'design', letter: 'D', name: 'System design', about: 'Decide which classes and which services a program needs, and defend it. In Java or JavaScript.', languages: true,
-    parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }, { id: 'design-2', name: 'Big systems', about: 'From one server to millions of people, and what breaks on the way.', size: 5 }],
+    parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }, { id: 'design-2', name: 'Big systems', about: 'From one server to millions of people, and what breaks on the way.', size: 5 }, { id: 'design-3', name: 'Microservices', about: 'Several small programs that need each other, and what to do when one of them is away.', size: 1 }],
     modules: [
       {
         name: 'Classes with one job', about: 'Find the classes in a story, and give each of them one job.', build: ['The car park', 'One class each for the tickets, the prices and the places.'],
@@ -210,11 +210,15 @@ export const OUTLINE = [
         project: { name: 'The museum shop', repo: 'museum-shop', about: 'A shop that takes orders in a moment, and sends the e-mails later. Whatever breaks on the way, each order gets its mail, and none gets two.' },
         stops: [['design-later', 'Do it later', 'Two books for Ann', 50], ['design-again', 'Again, but slower', '400 machines, all at once', 50], ['design-once', 'Never twice', 'The “thank you” that got lost', 55], ['design-outbox', 'In one breath', 'An order without a mail', 55], ['design-breaker', 'Stop asking', 'No tickets, because of the weather', 55], ['design-outside', 'The line outside', 'The evening of the big sale', 55]],
       },
+      {
+        name: 'Split it up', about: 'Where to cut one program into services, and where not to.', build: ['Food orders', 'Four services for hungry people on a train. When one of them is away, the others go on.'],
+        project: { name: 'The station kitchen', repo: 'station-kitchen', about: 'People on the train order food, and the kitchen at the next station cooks it. Each service has its own data, and they tell each other what has happened.' },
+        stops: [['design-cut', 'Where to cut', 'The price that changed overnight', 50], ['design-client', 'Ask another service', 'How much is a soup?', 50], ['design-alone', 'And if nobody answers?', 'Half a minute for one line', 55], ['design-contract', 'Don’t break the others', 'One field fewer', 50], ['design-door', 'One door', 'Which counter was it?', 55], ['design-events', 'Tell it to everyone', 'Three calls after every order', 55]],
+      },
     ],
     soon: [
       {
         name: 'Microservices', modules: [
-          ['Split it up', 'Where to cut one program into services, and where not to.', 'Food orders'],
           ['Money and promises', 'Keep an order right when half of it fails.', 'A checkout'],
           ['The interview', 'From an empty board to a system you can defend.', 'A ticket platform of four services'],
         ],

@@ -4,9 +4,9 @@ import { COMPOSE, LOCAL } from './postgres.js'
 import { address, code, readme } from './readme.js'
 import { REDIS_HERE, withRedis } from './redis.js'
 
-const VERSIONS = { express: '^5.3.0', pg: '^8.23.1', redis: '^6.4.0' }
+export const VERSIONS = { express: '^5.3.0', pg: '^8.23.1', redis: '^6.4.0', '@confluentinc/kafka-javascript': '^1.11.1' }
 /** Only for tests: a small Postgres in memory, so nobody’s real database is touched. */
-const FOR_TESTS = { '@electric-sql/pglite': '^0.6.4' }
+export const FOR_TESTS = { '@electric-sql/pglite': '^0.6.4' }
 
 const SERVER = `const app = require('./app')
 
@@ -85,7 +85,7 @@ test('the app starts, and knows what it does not have', async () => {
 `
 
 /** Every address the app answers, with the paths that its routers are mounted at. */
-function routes(files) {
+export function routes(files) {
   const app = bare(files['app.js'] ?? '')
   // const trips = require('./trips'), or const { tripRoutes } = require('./trips')
   const home = Object.fromEntries([...app.matchAll(/(\w+)\s*\}?\s*=\s*require\(\s*['"]\.\/([\w./-]+?)(?:\.js)?['"]\s*\)/g)].map(m => [m[1], `${m[2]}.js`]))

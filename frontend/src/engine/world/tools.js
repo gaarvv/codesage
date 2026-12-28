@@ -45,9 +45,9 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e)) {
     settle: async () => { const count = await kafka.settle(); if (count) trace.push({ call: 'the events arrive', upset: told() }) },
     events: topic => kafka.read(topic),
     tell: async (topic, key, value) => { trace.push({ call: `an event in ${topic}: ${key}` }); kafka.send(YOU, topic, { key: key === null ? null : String(key), value: typeof value === 'string' ? value : JSON.stringify(value) }) },
-    /** The last events come once more, as they do after a crash. */
-    again: async (name, topic, count = 1) => { trace.push({ call: `${name} gets the last events of ${topic} once more` }); kafka.groupsOf(name).forEach(g => kafka.back(g, topic, count)); await kafka.settle() },
-    replay: async (name, topic) => { trace.push({ call: `${name} reads ${topic} from the beginning` }); kafka.groupsOf(name).forEach(g => kafka.replay(g, topic)); await kafka.settle() },
+    /** The last events come once more, as they do after a crash. Gives back what a listener didn’t catch, in words. */
+    again: async (name, topic, count = 1) => { trace.push({ call: `${name} gets the last events of ${topic} once more` }); kafka.groupsOf(name).forEach(g => kafka.back(g, topic, count)); await kafka.settle(); return told() },
+    replay: async (name, topic) => { trace.push({ call: `${name} reads ${topic} from the beginning` }); kafka.groupsOf(name).forEach(g => kafka.replay(g, topic)); await kafka.settle(); return told() },
     /** Another service, which answers what the check says. */
     async service(name, routes) {
       const s = world.services.get(name) ?? world.add(name, () => scripted(routes))

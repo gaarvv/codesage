@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { framed, openWindow } from '../engine/window.js'
 import { Logs, Problem } from './Output.jsx'
 import Switches from './services/Switches.jsx'
@@ -19,7 +19,7 @@ export default function AppWindow({ build, files, active }) {
   const [lost, setLost] = useState(false)
   const count = useRef(0)
   const services = build.services
-  const [talk, setTalk] = useState([])
+  const [said, setSaid] = useState([]) // { looks, talk } for each request of the last click
   const click = useRef({ open: 0, ended: 0 })
 
   const start = useCallback(async () => {
@@ -29,7 +29,7 @@ export default function AppWindow({ build, files, active }) {
     setApp({ number, files, link, state: 'starting' })
     setLogs([])
     setLost(false)
-    setTalk([])
+    setSaid([])
     try {
       const { ok, error, states } = await link.ready
       mine(ok ? { state: 'open', states } : { state: 'broken', error })
@@ -51,10 +51,10 @@ export default function AppWindow({ build, files, active }) {
       if (!frame.current || source !== frame.current.contentWindow || data?.type !== 'ask') return // Only our own page gets an answer.
       const print = lines => { if (lines?.length) setLogs(all => [...all, ...lines].slice(-LINES)) }
       const now = click.current
-      if (!now.open++ && performance.now() - now.ended > SAME_CLICK) setTalk([])
+      if (!now.open++ && performance.now() - now.ended > SAME_CLICK) setSaid([])
       try {
-        const { status, headers, text, thrown, logs: printed, talk: said, states } = await app.link.ask(data)
-        if (states) { setTalk(all => [...all, ...said]); setApp(a => (a.number === app.number ? { ...a, states } : a)) }
+        const { status, headers, text, thrown, logs: printed, talk: words, states } = await app.link.ask(data)
+        if (states) { setSaid(all => [...all, { looks: data.method === 'GET', talk: words }]); setApp(a => (a.number === app.number ? { ...a, states } : a)) }
         print([...printed, ...(thrown ? [{ level: 'error', text: thrown }] : [])])
         source.postMessage({ type: 'answer', id: data.id, status, headers, text }, '*')
       } catch (e) {
@@ -69,11 +69,14 @@ export default function AppWindow({ build, files, active }) {
     return () => removeEventListener('message', answer)
   }, [app])
 
+  // A page that has done something looks at everything again. That isn’t what the click was about.
+  const talk = useMemo(() => { const acts = said.filter(s => !s.looks); return (acts.length ? acts : said).flatMap(s => s.talk) }, [said])
+
   const flip = async (service, state) => {
     setApp(a => ({ ...a, states: { ...a.states, [service]: state } })) // At once. The engine says it again.
     try {
-      const { talk: said, states, logs: printed, thrown } = await app.link.flip({ service, state })
-      setTalk(said)
+      const { talk: words, states, logs: printed, thrown } = await app.link.flip({ service, state })
+      setSaid([{ talk: words }])
       setApp(a => (a.number === app.number ? { ...a, states } : a))
       setLogs(all => [...all, ...printed, ...(thrown ? [{ level: 'error', text: thrown }] : [])].slice(-LINES))
     } catch (e) {

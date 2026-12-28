@@ -6,6 +6,7 @@ import { readClasses } from '../diagram/read.js'
 import { mongoProject } from './mongo.js'
 import { nodeProject } from './node.js'
 import { code } from './readme.js'
+import { servicesProject } from './services.js'
 import { springProject } from './spring.js'
 import { postgresProject, sqlProject } from './sql.js'
 import { trafficProject } from './traffic.js'
@@ -21,9 +22,11 @@ export const projectFor = build => moduleById(build.module).project
 /** In system design, every module is a project of its own, with our class, its own tests and a drawing. */
 function designProject({ build, files, project, ...rest }) {
   const given = [...partsOf(build), ...(build.rule?.stays ? [] : build.rule?.files ?? []), ...(build.home ?? [])]
+  const own = { files, given, build, project, page: build.page, home: project.repo.replace(/\W/g, ''), ...rest }
+  if (build.services) return servicesProject(own)
   const model = readClasses({ ...Object.fromEntries(given.map(g => [g.name, g.code])), ...files }, build.language)
   const drawing = model?.classes.length > 1 && ['## How it fits together', code(mermaid(model), 'mermaid')]
-  return MAKERS[build.kind]({ files, given, build, project, page: build.page, home: project.repo.replace(/\W/g, ''), more: drawing || [], ...rest })
+  return MAKERS[build.kind]({ ...own, more: drawing || [] })
 }
 
 /**

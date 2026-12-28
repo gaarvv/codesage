@@ -13,6 +13,7 @@ import { readClasses } from '../../src/diagram/read.js'
 import { bare } from '../../src/engine/sources.js'
 import { fillGaps, gapsFor } from '../../src/content/gaps.js'
 import { readDrawing } from '../../src/traffic/drawing.js'
+import { runExample } from './example.js'
 
 const engines = { sql, mongo, node, spring, traffic }
 const show = r => JSON.stringify(r, (k, v) => (k === 'trace' ? undefined : v), 1)
@@ -103,7 +104,7 @@ function checkItems(line, course, wanted, fits = () => true) {
     if (level.kind !== 'traffic' && !/^node-\d+$/.test(level.id)) { // the first ten show parts of a program
       it('has an example that runs', async () => {
         if (level.id === 'pg-3' || level.exampleOnly) return // uses something that only exists in the example
-        const result = await engine.run({ code: level.example, setup: level.setup, level: { ...level, given: level.exampleGiven } })
+        const result = level.exampleIn ? await runExample(level) : await engine.run({ code: level.example, setup: level.setup, level: { ...level, given: level.exampleGiven } })
         expect(result.error, show(result.error)).toBeUndefined()
         if (level.language) expect(result.logs.length).toBeGreaterThan(0)
       })
