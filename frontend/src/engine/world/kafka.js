@@ -29,10 +29,10 @@ export function partitionOf(key, count = PARTITIONS) {
 export function createKafka(world) {
   const topics = new Map() // name to a list of partitions, each a list of records
   const groups = new Map() // group id to { places: 'topic-partition' to offset, members }
+  const known = name => topics.has(name)
   const kafka = { topics, known }
   let turn = 0
   let count = 0
-  const known = name => topics.has(name)
   const topic = name => { if (!topics.has(name)) topics.set(name, Array.from({ length: PARTITIONS }, () => [])); return topics.get(name) }
   const group = id => { if (!groups.has(id)) groups.set(id, { places: new Map(), members: [] }); return groups.get(id) }
   const read = value => { try { return JSON.parse(value) } catch { return value } }
