@@ -39,7 +39,11 @@ public class Host {
             "--spring.datasource.url=jdbc:h2:mem:" + words[0] + (count++), "--logging.level.root=OFF",
             // Redis is only there for the programs that ask for it. Without this, @Cacheable would use it too.
             "--spring.cache.type=simple", "--spring.data.redis.repositories.enabled=false", "--spring.data.redis.timeout=300ms"));
-        settings.addAll(List.of(words).subList(1, words.length));
+        // Spring would join two values for one name, so what's asked for takes the place of what's above.
+        for (String own : List.of(words).subList(1, words.length)) {
+          settings.removeIf(one -> one.startsWith(own.substring(0, own.indexOf('=') + 1)));
+          settings.add(own);
+        }
         app = SpringApplication.run(Class.forName(words[0] + ".App"), settings.toArray(String[]::new));
         System.out.println("HOST port " + app.getEnvironment().getProperty("local.server.port"));
       } catch (Throwable e) {

@@ -53,7 +53,8 @@ async function relay(from, to, world) {
       const reply = await (to.handle ? to.handle({ method: req.method, path: req.url, headers, body }) : ask(to.port, { method: req.method, path: req.url, headers, body })).catch(() => null)
       if (dies) return pull()
       if (to.slow) await wait(to.slow)
-      if (!reply || to.lose) { if (to.lose) to.lose--; call.fail = 'lost'; return res.destroy() }
+      // Cut off after a few letters. If nothing came at all, Java's client would ask for a GET again by itself.
+      if (!reply || to.lose) { if (to.lose) to.lose--; call.fail = 'lost'; return req.socket.end('HTTP/1.1 2') }
       call.status = reply.status
       const own = Object.fromEntries(Object.entries(reply.headers).filter(([k]) => !['connection', 'keep-alive', 'transfer-encoding', 'content-length'].includes(k)))
       res.writeHead(reply.status, own).end(reply.text || undefined)
@@ -91,6 +92,7 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
     writeFileSync(join(folder, 'package.json'), '{"type":"commonjs"}')
     for (const [name, code] of Object.entries(files)) { mkdirSync(dirname(join(folder, name)), { recursive: true }); writeFileSync(join(folder, name), code.replace('fromBeginning: true }', 'fromBeginning: true, autoCommitInterval: 100, sessionTimeout: 1500, heartbeatInterval: 300 }')) }
   }
+  else for (const name of names) mkdirSync(join(folder, name), { recursive: true }) // Or several databases make the same folder at once.
   async function startJs(s) {
     if (!(`${s.name}/app.js` in files)) { s.handle = async () => ({ status: 404, headers: {}, text: '' }); return }
     s.child = spawn(process.execPath, ['app.js'], { cwd: join(folder, s.name), env: { ...process.env, ...env(s.name) } })

@@ -10,7 +10,15 @@ const nodeTests = fileURLToPath(new URL('../node/', import.meta.url))
 if (!existsSync(`${nodeTests}node_modules/redis`)) spawnSync('npm', ['install', '--no-package-lock', '--no-audit', '--no-fund'], { cwd: nodeTests, stdio: 'inherit' })
 export const { createClient } = createRequire(`${nodeTests}package.json`)('redis')
 
-export const freePort = () => new Promise(done => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)) }) })
+const isFree = port => new Promise(done => { const s = createServer().on('error', () => done(false)).listen(port, () => s.close(() => done(true))) })
+let last = 20000 + (process.pid % 100) * 100
+/** Below the ports that the system hands out for outgoing connections, or one of those may take it before we do. */
+export async function freePort() {
+  for (;;) {
+    const port = last = last >= 32000 ? 20000 : last + 1 // Its own copy, as others may ask while we wait.
+    if (await isFree(port)) return port
+  }
+}
 const wait = ms => new Promise(done => { setTimeout(done, ms) })
 /** Commands that clients send on their own when they connect. */
 const OWN = /^(hello|client|info|config|command|ping|select|auth|flushall)\b/
