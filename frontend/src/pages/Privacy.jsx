@@ -10,6 +10,9 @@ export default function Privacy() {
       <h2>If you play without signing in</h2>
       <p>Your progress stays in your browser. It isn’t sent to us.</p>
 
+      <h2>Counting visits</h2>
+      <p>We want to know which pages people use, so we count visits with <a href="https://vercel.com/docs/analytics/privacy-policy">Vercel Web Analytics</a>. For each page you open, it gets the page’s address, the site that brought you here, your country, and which kind of device, browser and system you use. It doesn’t get your name, your progress or your code, and it sets no cookies. To count you once and not ten times, Vercel works out a code from your request, and throws it away after a day.</p>
+
       <h2>If you sign in with Google</h2>
       <p>Google tells us who you are. From that, we keep:</p>
       <ul>

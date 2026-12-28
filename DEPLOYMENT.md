@@ -162,6 +162,7 @@ Frontend runs at http://localhost:5173
 | "model ... does not exist" / "decommissioned" (CodeSage) | Groq retired the model — set `GROQ_MODEL` in the Render dashboard to a current one |
 | CORS error in browser | Backend is not running — check Render logs |
 | First PaperMind request times out | Wait 90 seconds, try again (model loading) |
+| No visits in Vercel's **Analytics** tab | Switch on Web Analytics there, then deploy again. The counter is only built in on Vercel, skips automated browsers, and ad blockers may stop it |
 | Vercel shows blank page | Check VITE_API_URL is set correctly in Vercel env |
 | "No text found" on PDF | PDF is image-based (scanned). Use a text-based PDF |
 | Google says "origin isn't allowed" | Add the exact address, with `https://` and no slash at the end, to the client's JavaScript origins. It can take a few minutes |

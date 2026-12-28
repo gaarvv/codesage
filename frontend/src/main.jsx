@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
+import { Analytics } from '@vercel/analytics/react'
 import '@fontsource-variable/overpass/wght.css'
 import '@fontsource-variable/overpass-mono/wght.css'
 import './styles/base.css'
@@ -20,6 +21,7 @@ createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <App />
+      {import.meta.env.ON_VERCEL && <Analytics />}
     </BrowserRouter>
   </StrictMode>,
 )
