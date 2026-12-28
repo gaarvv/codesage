@@ -95,10 +95,12 @@ export function useDrag({ root, spotAt, homeOf, onDrop }) {
       if (!copy) return
       end.current = clear // Whoever picks up the next one doesn't wait for this one to land.
       if (dropped) {
-        // The browser takes this for a click as well.
+        // The browser takes this for a click as well. Only that one is left out: a new press counts again.
         const swallow = event => { event.stopPropagation(); event.preventDefault() }
+        const enough = () => removeEventListener('click', swallow, { capture: true })
         addEventListener('click', swallow, { capture: true, once: true })
-        setTimeout(() => removeEventListener('click', swallow, { capture: true }), 80)
+        addEventListener('pointerdown', enough, { capture: true, once: true })
+        setTimeout(enough, 80)
         aim()
         latest.current.onDrop(what, spot)
         if (spot !== null) return clear()
