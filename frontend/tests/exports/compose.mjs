@@ -4,8 +4,12 @@ import { run } from './tools.mjs'
 const must = (ok, what) => { if (!ok) throw new Error(what) }
 const pause = ms => new Promise(done => setTimeout(done, ms))
 
+let last = Promise.resolve()
+/** One after the other, as they all want the same port. */
+export const startCompose = (...all) => (last = last.catch(() => {}).then(() => start(...all)))
+
 /** @param live what to ask: [line, body, status, part of the answer], or ['stop kitchen'] and ['start kitchen'] */
-export async function startCompose(folder, id, live) {
+async function start(folder, id, live) {
   const compose = command => run(`docker compose -p codesage-${id} ${command}`, folder)
   const ask = async (method, url, body) => {
     const answer = await fetch(`http://localhost:8080${url}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })

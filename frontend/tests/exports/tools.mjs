@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { startMongo } from '../mongodb.mjs'
 import { startPostgres } from '../postgres.mjs'
 import { startRedis } from '../redis/real.mjs'
+import { startCompose } from './compose.mjs'
 
 let postgres
 let mongo
@@ -151,10 +152,21 @@ const startDesign = (command, setting) => async (folder, id, port, { live }) => 
 
 const MAVEN = { test: 'mvn -B -ntp package', count: said => /Tests run: (\d+), Failures: 0, Errors: 0, Skipped: 0\s*$/m.exec(said.split('Results:')[1] ?? '')?.[0].trim() }
 const NPM = { test: 'npm install --silent --no-audit --no-fund && npm test', count: said => /^# fail 0$|^ℹ fail 0$/m.test(said) && `${/^(?:#|ℹ) pass (\d+)$/m.exec(said)?.[1]} tests` }
+/** The same for a project with a folder for each service: all their tests, and then Docker, if there is one. */
+const each = (test, summary, passed) => ({
+  test: `for d in */; do (cd "$d" && ${test}) || exit 1; done`,
+  count: said => {
+    const found = said.split(summary).slice(1).map(part => Number(passed.exec(part)?.[1] ?? NaN))
+    return found.length > 1 && !found.includes(NaN) && `${found.reduce((sum, n) => sum + n, 0)} tests in ${found.length} services`
+  },
+  live: async (folder, id, port, { live }) => ((await run('docker info', folder)).ok ? startCompose(folder, id, live) : 'not started, as there’s no Docker here'),
+})
 export const TOOLS = {
   spring: { ...MAVEN, test: 'mvn -B -ntp test' },
   'design-java': { ...MAVEN, live: startDesign('java -jar target/*.jar', 'SERVER_PORT') },
   'design-js': { ...NPM, live: startDesign('node server.js', 'PORT') },
+  'services-java': each(MAVEN.test, 'Results:', /Tests run: (\d+), Failures: 0, Errors: 0, Skipped: 0\s*$/m),
+  'services-js': each(NPM.test, /^[#ℹ] tests /m, /^[#ℹ] pass (\d+)\n(?:[#ℹ] .*\n)*?[#ℹ] fail 0$/m),
   traffic: { ...NPM, live: playEvening },
   node: { ...NPM, live: startNode },
   sql: { ...NPM, live: runReports },

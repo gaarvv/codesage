@@ -6,7 +6,8 @@
 //   npm run check:exports -- node sql     Node.js, SQL and Postgres need Postgres' own programs
 //   npm run check:exports -- mongo        needs a mongod, in PATH or named by MONGOD
 //   npm run check:exports -- spring-m8    one module
-//   npm run check:exports -- design       needs Java 21 and Maven, as every project exists in both languages
+//   npm run check:exports -- design       needs Java 21 and Maven, as every project exists in both languages.
+//                                         From module 10 on, Docker starts them. Port 8080 has to be free
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -33,7 +34,7 @@ for (const line of LINES) {
         mkdirSync(dirname(join(folder, path)), { recursive: true })
         writeFileSync(join(folder, path), text)
       }
-      jobs.push({ id, folder, build, tools: TOOLS[drawn ? 'traffic' : language ? `design-${language}` : line.id] })
+      jobs.push({ id, folder, build, tools: TOOLS[drawn ? 'traffic' : build.services ? `services-${language}` : language ? `design-${language}` : line.id] })
     }
   }
 }
