@@ -177,7 +177,7 @@ describe('progress from before this course', () => {
 
 describe('taking a module home', () => {
   const home = build => takeHome({ line: DESIGN, build, files: build.solution, site: 'https://codesage.example' })
-  it.each(builds.filter(b => b.kind !== 'traffic').map(b => [b.module, b.language, b]))('%s in %s has its page, our class, tests and a drawing', (_, language, build) => {
+  it.each(builds.filter(b => b.kind !== 'traffic' && !b.services).map(b => [b.module, b.language, b]))('%s in %s has its page, our class, tests and a drawing', (_, language, build) => {
     const files = home(build)
     const named = Object.keys(files)
     const inside = name => named.find(path => path.split('/').at(-1) === name)
@@ -190,6 +190,29 @@ describe('taking a module home', () => {
     expect(readme).toContain('```mermaid\nclassDiagram')
     expect(readme).toMatch(/It’s the project of the module “[^”]+”, in the System design course\./)
     expect(readme).toMatch(/\| (GET|POST) \| `\/[a-z]/)
+  })
+  it.each(builds.filter(b => b.services).map(b => [b.module, b.language, b]))('%s in %s has a folder for each service, and one file that starts them all', (_, language, build) => {
+    const files = home(build)
+    const named = Object.keys(files)
+    const names = Object.keys(build.ports)
+    const front = names.find(n => build.ports[n] === 8080)
+    expect(files[`${front}/${language === 'java' ? 'src/main/resources/static' : 'public'}/index.html`]).toBe(build.page)
+    for (const [name] of Object.entries(build.solution).concat(build.home.concat(build.rule.files).map(f => [f.name]))) {
+      const [service, file] = [name.split('/')[0], name.split('/').at(-1)]
+      expect(named.some(n => n.startsWith(`${service}/`) && n.endsWith(`/${file}`)), name).toBe(true)
+    }
+    for (const n of names) {
+      expect(files[`${n}/Dockerfile`], n).toContain(language === 'java' ? 'mvn -B' : 'npm install')
+      expect(files['compose.yaml']).toMatch(new RegExp(`^  ${n}:\n    build: ${n}$`, 'm'))
+      if (language === 'java') expect(files[`${n}/src/main/resources/application.properties`]).toContain(`server.port=\${PORT:${build.ports[n]}}`)
+      else expect(files[`${n}/app.js`]).toContain(`process.env.PORT ?? ${build.ports[n]}`)
+      // Every address that a service looks up is one that Docker gives it.
+      for (const [, other] of named.filter(f => f.startsWith(`${n}/`)).map(f => files[f]).join('\n').matchAll(/\b([A-Z]+)_URL ?(?:\?\?|:http)/g)) expect(files['compose.yaml'], `${n} asks ${other}`).toContain(`${other}_URL: http://${other.toLowerCase()}:${build.ports[other.toLowerCase()]}`)
+    }
+    expect(files['databases.sql'].match(/CREATE DATABASE/g).length).toBeGreaterThan(1)
+    expect(files['README.md']).toContain('```mermaid\nflowchart LR')
+    expect(files['README.md']).toMatch(/ -\. \w+ \.-> /)
+    expect(files['README.md']).toMatch(/It’s the project of the module “[^”]+”, in the System design course\./)
   })
   it('makes a design document from a drawing, with everything that the evening showed', () => {
     const build = builds.find(b => b.id === 'design-m6-build')

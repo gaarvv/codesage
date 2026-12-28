@@ -40,13 +40,14 @@ async function publish(topic, key, value) {
 
 /** Calls \`work(value, key)\` for each event, one after the other. If it throws an error, the event comes again. */
 async function listen(groupId, topic, work) {
-  // Who listens to a topic that nobody has made yet would hear nothing for minutes.
+  // Who listens to a topic that nobody has made yet would hear nothing for minutes. So this makes it first.
   const admin = kafka.admin()
   await admin.connect()
   await admin.createTopics({ topics: [{ topic }] })
   await admin.disconnect()
 
-  const consumer = kafka.consumer({ kafkaJS: { groupId, fromBeginning: true } })
+  // A new topic takes a moment to get round. So this also looks for it every second.
+  const consumer = kafka.consumer({ kafkaJS: { groupId, fromBeginning: true }, 'topic.metadata.refresh.interval.ms': 1000 })
   await consumer.connect()
   await consumer.subscribe({ topics: [topic] })
   await consumer.run({ eachMessage: async ({ message }) => work(JSON.parse(message.value.toString()), message.key?.toString()) })
