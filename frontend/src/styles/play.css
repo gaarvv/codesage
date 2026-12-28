@@ -26,12 +26,15 @@
 .workbar .btn-main:disabled { background: var(--sign-soft); color: var(--sign-muted); --edge: #0b221e; }
 .workbar .langs { margin: 0; padding: 3px; }
 .workbar .langs button { min-height: 36px; padding-inline: 12px; white-space: nowrap; }
-.workbar-end { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.workbar-end { margin-left: auto; display: flex; align-items: center; gap: 14px; min-width: 0; }
+.workbar-end .stars { flex: none; }
 .workbar-end .stars { color: var(--line-sql); }
-.workbar-end .play-xp { color: var(--sign-muted); padding-top: 3px; }
+.workbar-end .play-xp { color: var(--sign-muted); padding-top: 3px; overflow: hidden; text-overflow: ellipsis; }
 /* It gives up words before it gives up buttons. */
-@container (max-width: 760px) { .workbar .tool-again { padding-inline: 12px; } .tool-again span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container (max-width: 590px) { .workbar .tool-again { padding-inline: 12px; } .tool-again span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@container (max-width: 760px) { .workbar .tool-again:has(~ .langs ~ .langs) { padding-inline: 12px; } .tool-again:has(~ .langs ~ .langs) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @container (max-width: 650px) { .workbar-end .play-xp { display: none; } }
+@container (max-width: 590px) { .langs ~ .langs ~ .workbar-end { display: none; } }
 @container (max-width: 540px) {
   .workbar-end { display: none; }
   .workbar .langs button { padding-inline: 10px; }

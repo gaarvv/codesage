@@ -125,3 +125,4 @@
   .stage-tabs { gap: 2px; }
   .stage-tabs button { padding-inline: 9px; font-size: 0.93rem; }
 }
+@media (max-width: 350px) { .stage-tabs button { padding-inline: 4px; font-size: 0.86rem; } }

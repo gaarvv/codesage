@@ -1,7 +1,7 @@
 // The lesson page: code with gaps, and the Tab key.
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { tab, untab } from '../src/components/Code.jsx'
+import { stepOf, tab, untab } from '../src/components/Code.jsx'
 import { fillGaps, gapsFor, pretty, tokens } from '../src/content/gaps.js'
 import { load, portable } from '../src/game/store.js'
 
@@ -56,6 +56,18 @@ describe('the Tab key', () => {
   it('goes back with Shift', () => {
     expect(press(untab, '«      a();\n  b();\nc();»')).toBe('  a();\nb();\nc();')
     expect(press(untab, '    a();|')).toBe('a();')
+  })
+})
+
+describe('Enter after an open bracket', () => {
+  const step = text => stepOf(EditorState.create({ doc: text }).doc).length
+  it('goes in as far as Tab does, in a new file', () => {
+    expect(step('')).toBe(4)
+    expect(step('class Fares {\n\n}')).toBe(4)
+  })
+  it('keeps to the code that was given', () => {
+    expect(step('class Fares {\n  int a;\n    int b;\n}')).toBe(2)
+    expect(step('/**\n * Two stars are no step.\n */\nclass Fares {\n    int a;\n}')).toBe(4)
   })
 })
 

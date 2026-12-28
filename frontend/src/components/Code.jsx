@@ -4,7 +4,7 @@ import { java, javaLanguage } from '@codemirror/lang-java'
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript'
 import { PostgreSQL, SQLDialect, sql } from '@codemirror/lang-sql'
 import { acceptCompletion, autocompletion, completeFromList } from '@codemirror/autocomplete'
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { highlightCode, tagHighlighter, tags as t } from '@lezer/highlight'
 
 // Postgres has hundreds of keywords, including "name" and "id". Suggesting and
@@ -71,6 +71,12 @@ function moveLines(view, change) {
   view.dispatch({ changes: [...numbers].map(n => change(doc.line(n))), userEvent: 'indent' })
   return true
 }
+/** How far Enter goes in after an open bracket: as far as the code that's there, or four spaces like Tab. */
+export function stepOf(doc) {
+  let step = 4
+  for (const line of doc.iterLines()) { const n = /^ *(?=[^\s*])/.exec(line)?.[0].length; if (n >= 2) step = Math.min(step, n) }
+  return ' '.repeat(step)
+}
 // Escape and then Tab still leaves the editor, for people who don’t use a mouse. CodeMirror sees to that.
 const tabKeys = Prec.highest(keymap.of([{ key: 'Tab', run: view => acceptCompletion(view) || tab(view), shift: untab }]))
 
@@ -81,6 +87,7 @@ export function Editor({ kind, schema, value, onChange, onRun, label, placeholde
     autocompletion({ selectOnOpen: false, icons: false }),
     syntaxHighlighting(editorColours),
     tabKeys,
+    indentUnit.compute(['doc'], state => stepOf(state.doc)),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' }),
     theme,
