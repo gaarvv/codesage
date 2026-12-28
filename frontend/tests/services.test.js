@@ -72,6 +72,6 @@ describe.each(['spring', 'node'])('several services with %s', kind => {
     await engine.flip({ service: 'kitchen', state: 'off' })
     expect((await send()).status).toBe(201)
     const back = await engine.flip({ service: 'kitchen', state: 'on' })
-    expect(back.talk.map(s => s.kind)).toEqual(['hears'])
+    expect(back.talk.map(s => s.kind)).toEqual(['starts', 'hears'])
   })
 })

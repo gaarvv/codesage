@@ -7,6 +7,7 @@ import Tabs from './Tabs.jsx'
 
 const byName = files => Object.fromEntries(files.map(f => [f.name, f.code]))
 const VIEWS = [['classes', 'Your classes'], ['app', 'The app'], ['checks', 'The checks']]
+const VIEWS_OF_SERVICES = VIEWS.slice(1) // What they say to each other matters more there, and that stands beside the app.
 
 /** The learner's classes, with ours among them once the rules have changed. */
 function Drawing({ build, files, known, copes }) {
@@ -33,7 +34,7 @@ export default function Stage({ build, files, known, copes, view, onView, open, 
   return (
     <section className="stage" aria-label="Your program" data-open={open}>
       <div className="stage-bar">
-        <Tabs tabs={VIEWS} open={view} onOpen={go} label="Your program" panel="stage" className="stage-tabs" />
+        <Tabs tabs={build.services ? VIEWS_OF_SERVICES : VIEWS} open={view} onOpen={go} label="Your program" panel="stage" className="stage-tabs" />
         <button className="stage-fold" aria-expanded={open} aria-controls="stage" onClick={() => onOpen(!open)}><Chevron /><span className="sr-only">{open ? 'Hide this part' : 'Show this part'}</span></button>
       </div>
       <div className="stage-view" id="stage" role="tabpanel" aria-labelledby={`tab-${view}`} hidden={!open}>

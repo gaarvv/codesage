@@ -1,0 +1,80 @@
+/* Who said what to whom */
+.talk { container: talk / inline-size; position: relative; display: grid; align-content: start; min-width: 0; background: var(--drawing); }
+.talk-heads { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); padding: 8px 0 6px; background: var(--drawing); }
+.talk-heads span { justify-self: center; max-width: calc(100% - 4px); padding: 5px 9px 2px; border: 2px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--panel); font-weight: 800; font-size: 0.86rem; line-height: 1.25; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.talk-heads [data-kind] { border-color: transparent; background: none; color: var(--muted); }
+.talk-heads [data-kind='kafka'] { border: 2px dashed var(--ours-edge); background: var(--ours); color: var(--ink); }
+.talk-heads [data-state='off'] { border-color: var(--rule); color: var(--muted); text-decoration: line-through; }
+.talk-heads [data-state='slow'] { border-style: dotted; }
+.talk-lives { position: absolute; inset: 40px 0 0; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
+.talk-lives i { justify-self: center; width: 2px; background: color-mix(in srgb, var(--line) 34%, transparent); }
+.talk-lives [data-state='off'] { background: repeating-linear-gradient(var(--rule) 0 5px, transparent 5px 11px); }
+.talk-rows { position: relative; padding-bottom: 12px; }
+.talk .talk-rows > li { display: block; padding: 0; border: 0; background: none; transition: opacity 0.3s; }
+.talk-rows > [data-hidden] { opacity: 0; }
+.talk-row { position: relative; display: block; width: 100%; height: 40px; }
+button.talk-row:enabled:hover { background: color-mix(in srgb, var(--line) 11%, transparent); }
+.talk-row[aria-expanded='true'] { background: color-mix(in srgb, var(--line) 15%, transparent); }
+
+.talk-line, .talk-mark { position: absolute; font-style: normal; color: var(--ink); }
+.talk-line { left: calc(var(--from) * 100%); width: calc(var(--long) * 100%); bottom: 8px; height: 0; border-top: 2.5px solid currentcolor; }
+/* The point of the arrow */
+.talk-line::after { content: ''; position: absolute; top: -7px; right: 0; width: 10px; height: 12px; background: currentcolor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.talk-line[data-back]::after { right: auto; left: 0; transform: scaleX(-1); }
+.talk-line b, .talk-mark b { position: absolute; padding: 2px 5px 0; border-radius: 6px; background: var(--drawing); color: var(--ink); font: 600 0.8rem/1.25 var(--mono); white-space: nowrap; }
+.talk-line b { bottom: 5px; left: 5px; }
+.talk-line[data-end] b { left: auto; right: 5px; }
+.talk-line[data-line='reply'] { border-top-width: 1.500px; color: var(--muted); }
+.talk-line[data-line='event'] { border-top-style: dashed; color: var(--ours-edge); }
+.talk-line[data-bad], .talk-line[data-bad] b { color: var(--bad); }
+/* It never gets there */
+.talk-line[data-line='miss']::after, .talk-line[data-line='lost']::after { top: -9px; width: 15px; height: 15px; clip-path: polygon(18% 0, 50% 32%, 82% 0, 100% 18%, 68% 50%, 100% 82%, 82% 100%, 50% 68%, 18% 100%, 0 82%, 32% 50%, 0 18%); }
+.talk-line[data-line='miss']::after { right: 3px; }
+.talk-line[data-line='miss'][data-back]::after { left: 3px; }
+.talk-line[data-line='lost'] { border-top-style: dotted; }
+.talk-line[data-line='lost']::after { right: auto; left: calc(50% - 7px); }
+.talk-mark { left: calc(var(--x) * 100%); bottom: 15px; }
+.talk-mark::before { content: ''; position: absolute; left: -5.5px; bottom: -6px; width: 11px; height: 11px; border-radius: 6px; background: var(--good); box-shadow: 0 0 0 3px var(--drawing); }
+.talk-mark[data-bad]::before { background: var(--bad); }
+.talk-mark[data-bad] b { color: var(--bad); }
+.talk-mark b { left: 10px; bottom: -11px; }
+.talk-mark[data-end] b { left: auto; right: 10px; }
+.talk-rows > [data-fresh] .talk-line b, .talk-rows > [data-fresh] .talk-mark b { box-shadow: 0 0 0 2px currentcolor; background: var(--panel); }
+.talk-rows > [data-fresh] .talk-line { animation: talk-out 0.42s cubic-bezier(0.3, 0.7, 0.3, 1) backwards; }
+@keyframes talk-out { from { clip-path: inset(-40px 100% -20px 0); } to { clip-path: inset(-40px -400px -20px -400px); } }
+.talk-body { position: relative; margin: 2px 10px 10px; padding: 10px 14px 12px; border-radius: 12px; background: var(--panel); }
+.talk-body p { font-size: 0.95rem; font-weight: 650; }
+.v-picture[data-kind='talk'] { padding: 8px 6px; background: var(--drawing); }
+
+@container talk (max-width: 430px) { .talk-heads span { padding-inline: 5px; border-radius: 7px; font-size: 0.74rem; } .talk-line b, .talk-mark b { font-size: 0.75rem; } }
+
+/* The switches above the app, and the talk beside it */
+.switches { flex: 1; display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.switch { display: flex; align-items: center; gap: 7px; height: 36px; padding: 3px 4px 0 11px; border-radius: 11px; background: color-mix(in srgb, var(--line) 13%, var(--drawing)); font-weight: 800; font-size: 0.93rem; }
+.switch::before { content: ''; width: 9px; height: 9px; margin-top: -3px; border-radius: 5px; background: var(--good); }
+.switch[data-state='slow']::before { background: #f5b301; }
+.switch[data-state='off']::before { background: var(--bad); }
+.switch select { height: 30px; margin-top: -3px; padding: 3px 3px 0; border: 0; border-radius: 8px; background: var(--panel); color: var(--ink); font: 650 0.9rem var(--sans); cursor: pointer; }
+.stage-app { container: app / inline-size; }
+.window[data-services] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(230px, 1fr); overflow: auto; }
+.window-talk { min-width: 0; min-height: 0; overflow: auto; border-top: 1.5px solid var(--rule); background: var(--drawing); }
+@container app (max-width: 560px) {
+  .window[data-services] .window-bar { flex-wrap: wrap; }
+  .window[data-services] .switches { display: grid; grid-template-columns: 1fr 1fr; flex-basis: 100%; }
+  .switch { justify-content: space-between; }
+  .switch select { margin-left: auto; }
+}
+@container app (min-width: 700px) {
+  .window[data-services] { grid-template-columns: minmax(0, 1.12fr) minmax(300px, 1fr); grid-template-rows: auto minmax(150px, 1fr); }
+  .window[data-services] > * { grid-column: 1 / -1; }
+  .window[data-services] > iframe { grid-column: 1; }
+  .window[data-services] > .window-talk { grid-column: 2; border-top: 0; border-left: 1.5px solid var(--rule); }
+}
+
+/* A row of services above the files */
+.files-services { display: flex; gap: 4px; padding: 6px 10px 0; overflow-x: auto; scrollbar-width: none; }
+.files-services button { padding: 7px 13px 3px; border-radius: 10px; color: var(--sign-muted); font-weight: 800; white-space: nowrap; }
+.files-services button:hover { color: #fff; }
+.files-services button[aria-pressed='true'] { background: rgb(255 255 255 / 15%); color: #fff; }
+.files-services [data-marked] { box-shadow: inset 0 -3px 0 #ff9b8f; }
+@media (prefers-reduced-motion: reduce) { .talk-rows > li { transition: none; } .talk-rows > [data-fresh] .talk-line { animation: none; } }

@@ -156,7 +156,8 @@ function Workshop({ build, m, tab, setTab }) {
   const [result, setResult] = useState(null)
   const [reward, setReward] = useState(null)
   const [party, setParty] = useState(null) // 'first' or 'again', and then 'over'
-  const [stage, setStage] = useState({ view: 'classes', open: true })
+  const front = build.services ? 'app' : 'classes' // what the stage shows first
+  const [stage, setStage] = useState({ view: front, open: true })
   const grader = useGrader(build.kind)
   const { status, busy, check, here } = grader
   const slow = useSlow(busy)
@@ -185,7 +186,7 @@ function Workshop({ build, m, tab, setTab }) {
   const remove = name => {
     const { [name]: _, ...rest } = files
     keep(rest)
-    setOpen(Object.keys(rest)[0])
+    setOpen(Object.keys(rest).find(f => build.services && f.split('/')[0] === name.split('/')[0]) ?? Object.keys(rest)[0])
   }
   const restart = () => {
     const now = setOut(build, build.before)
@@ -236,7 +237,7 @@ function Workshop({ build, m, tab, setTab }) {
   const read = () => { setParty('over'); setTab('files'); brief.current.scrollTo({ top: 0 }); brief.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }
   /** After the first time it works, the yellow card is the next thing to look at. */
   const leaveParty = () => {
-    if (party === 'first' && isDesign && tab !== 'files') { setTab('job'); setStage({ view: 'classes', open: true }); brief.current.scrollTo({ top: 0, behavior: 'smooth' }) }
+    if (party === 'first' && isDesign && tab !== 'files') { setTab('job'); setStage({ view: front, open: true }); brief.current.scrollTo({ top: 0, behavior: 'smooth' }) }
     setParty('over')
   }
 
@@ -293,7 +294,7 @@ function Workshop({ build, m, tab, setTab }) {
               {drawn && !known && <p className="judged">Once it works, the rules will change. Something happens that nobody had planned for, and your drawing has to cope with it.</p>}
             </>
           )}
-          {at === 'files' && <GivenFiles files={build.given} ours={known ? build.rule.files : undefined} kind={build.kind} />}
+          {at === 'files' && <GivenFiles files={build.given} ours={known ? build.rule.files : undefined} services={build.services} kind={build.kind} />}
           {at === 'data' && <DataPeek tables={build.tables} extra={build.extraTables} data={build.data} />}
           <div className="lesson-part" hidden={at !== 'help'}><Help build={build} code={files[open] ?? ''} file={open} problem={problem} shown={shown} onShow={() => { markShown(build); setTab('answer') }} onRestart={restart} /></div>
           {at === 'interview' && <Interview questions={build.interview} />}
@@ -321,7 +322,7 @@ function Workshop({ build, m, tab, setTab }) {
             <div role="status">{(result || busy) && <p className="verdict" data-tone={busy ? undefined : passed && copes !== 'no' ? 'good' : 'bad'}>{!busy && (passed && copes !== 'no' ? <Check size={26} /> : <Cross size={26} />)}{busy ? waiting(status, build.kind) : says.text}</p>}</div>
           </>
         )}
-        {!drawn && <FileTabs files={names} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]} />}
+        {!drawn && <FileTabs files={names} services={build.services} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]} />}
         {!drawn && <section className="bench-code" aria-label={open}>
           <Editor key={open} kind={languageOf(open, build.kind)} schema={SCHEMA} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} label={`${open}. Press Escape then Tab to leave the editor.`} />
         </section>}

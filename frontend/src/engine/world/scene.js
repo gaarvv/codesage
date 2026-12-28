@@ -77,6 +77,7 @@ export function playIn(world, words) {
     flip: ({ service, state }) => alone(() => shown(async () => {
       const s = world.find(service)
       s.slow = state === 'slow' ? SLOW : 0
+      if (s.up === (state === 'off')) world.note({ kind: s.up ? 'stops' : 'starts', from: service })
       if (state === 'off') await world.stop(service); else await world.start(service)
     })),
   }

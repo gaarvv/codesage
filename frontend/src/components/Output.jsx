@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react'
+import { lastPart } from '../services/talk.js'
 import { Rich } from './Bits.jsx'
 import { Check, Cross, Pause } from './Icons.jsx'
 
@@ -72,12 +74,16 @@ export const Trace = ({ trace }) => {
 /** Results next to each other: what the learner got, and what was asked for. */
 const Tables = ({ tables }) => <div className="compare">{tables.map(t => <div key={t.caption}><h4>{t.caption}</h4><DataTable table={t.table} caption={t.caption} /></div>)}</div>
 
+const Talk = lazy(() => import('./services/Talk.jsx'))
+/** Whether anybody but the check itself had something to say. */
+const spoke = t => !t.ok && t.talk?.some(s => s.kind === 'event' || (s.kind === 'ask' && s.from !== 'you'))
+
 export const Checks = ({ tests }) => (
   <ul className="checks">
     {tests.map(t => (
       <li key={t.name} className={t.waiting ? 'is-waiting' : t.ok ? 'is-ok' : 'is-bad'}>
         {t.waiting ? <Pause /> : t.ok ? <Check /> : <Cross />}
-        <div><b><Rich>{t.name}</Rich></b>{t.message && <p>{t.tip || t.group === 'tidy' ? <Rich>{t.message}</Rich> : t.message}</p>}{!t.ok && t.trace?.length > 0 && <Trace trace={t.trace} />}{t.tables && <details><summary>Compare the results</summary><Tables tables={t.tables} /></details>}</div>
+        <div><b><Rich>{t.name}</Rich></b>{t.message && <p>{t.tip || t.group === 'tidy' ? <Rich>{t.message}</Rich> : t.message}</p>}{!t.ok && t.trace?.length > 0 && <Trace trace={t.trace} />}{spoke(t) && <details open={t === tests.find(spoke)}><summary>What the services said to each other</summary><Suspense fallback={null}><Talk talk={lastPart(t.talk)} /></Suspense></details>}{t.tables && <details><summary>Compare the results</summary><Tables tables={t.tables} /></details>}</div>
         <span className="sr-only">{t.waiting ? 'not checked yet' : t.ok ? 'passed' : 'failed'}</span>
       </li>
     ))}

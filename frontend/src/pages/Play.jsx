@@ -207,7 +207,7 @@ function Level({ level }) {
         <div className="lesson-part" hidden={part !== 'learn'}><Learn level={level} onDone={yourTurn} /></div>
         {part !== 'learn' && <PartHead name={PARTS.find(([id]) => id === part)[1]} back="Back to the lesson" onBack={() => show('learn')} />}
         {part === 'data' && <DataPeek tables={level.tables} extra={level.extraTables} collections={level.collections} data={level.data} />}
-        {part === 'files' && <GivenFiles files={level.given} kind={level.kind} />}
+        {part === 'files' && <GivenFiles files={level.given} services={level.services} kind={level.kind} />}
         <div className="lesson-part" hidden={part !== 'help'}><Help level={level} code={drawn ? wordsOf(code, level.scene) : source} problem={problem} help={help} setHelp={setHelp} onReveal={() => setHelp(h => ({ ...h, revealed: true }))} /></div>
       </article>
 

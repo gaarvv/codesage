@@ -1,6 +1,6 @@
 // The finished web page beside the editor. It runs in a frame of its own, and its
 // requests go to the learner's code, which keeps running in a worker.
-import { askApp, openApp } from './client.js'
+import { askApp, flipApp, openApp } from './client.js'
 
 // Stands in front of the page, and takes the place of fetch().
 const BRIDGE = String.raw`(() => {
@@ -27,17 +27,19 @@ export const framed = page => page.replace('<head>', () => `<head>\n<script>${BR
  */
 export function openWindow(kind, id, files, onLost) {
   let opening = openApp(kind, id, files)
+  const sure = work => async what => {
+    const mine = opening
+    await mine
+    const answer = await work(kind, what)
+    if (!answer.gone) return answer
+    if (opening === mine) { opening = openApp(kind, id, files); onLost() } // The first to notice opens it for everybody.
+    await opening
+    return work(kind, what)
+  }
   return {
-    /** Resolves to { ok } or { ok: false, error }. */
+    /** Resolves to { ok } or { ok: false, error }. Several services also give their { states }. */
     ready: opening,
-    async ask(request) {
-      const mine = opening
-      await mine
-      const answer = await askApp(kind, request)
-      if (!answer.gone) return answer
-      if (opening === mine) { opening = openApp(kind, id, files); onLost() } // The first to notice opens it for everybody.
-      await opening
-      return askApp(kind, request)
-    },
+    ask: sure(askApp),
+    flip: sure(flipApp),
   }
 }

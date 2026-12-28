@@ -97,12 +97,13 @@ function Boxes({ visual, step }) {
   )
 }
 
-// These two are only for system design.
+// These are only for system design.
 const Classes = lazy(() => import('./ClassPicture.jsx'))
 const System = lazy(() => import('./traffic/Picture.jsx'))
+const Talking = lazy(() => import('./services/TalkPicture.jsx'))
 
-const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes, classes: Classes, traffic: System }
-const SPEAKS = ['classes', 'traffic'] // These describe themselves. For the others, the words above are enough.
+const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes, classes: Classes, traffic: System, talk: Talking }
+const SPEAKS = ['classes', 'traffic', 'talk'] // These describe themselves. For the others, the words above are enough.
 
 /** Plays a level's example one step at a time, at the learner's own pace. */
 export default function Visual({ visual, code, kind, item, onDone }) {

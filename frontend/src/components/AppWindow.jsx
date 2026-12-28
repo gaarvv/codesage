@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { framed, openWindow } from '../engine/window.js'
 import { Logs, Problem } from './Output.jsx'
+import Switches from './services/Switches.jsx'
+import Talk from './services/Talk.jsx'
 
 const PORTS = { spring: 8080, node: 3000 }
 const LINES = 40 // of what the app printed
+const SAME_CLICK = 500 // Requests that follow this quickly, in milliseconds, belong to the same click.
 
 /**
  * The finished web page, run by the learner's code. The app keeps running until it's
@@ -15,6 +18,9 @@ export default function AppWindow({ build, files, active }) {
   const [logs, setLogs] = useState([])
   const [lost, setLost] = useState(false)
   const count = useRef(0)
+  const services = build.services
+  const [talk, setTalk] = useState([])
+  const click = useRef({ open: 0, ended: 0 })
 
   const start = useCallback(async () => {
     const number = ++count.current
@@ -23,9 +29,10 @@ export default function AppWindow({ build, files, active }) {
     setApp({ number, files, link, state: 'starting' })
     setLogs([])
     setLost(false)
+    setTalk([])
     try {
-      const { ok, error } = await link.ready
-      mine(ok ? { state: 'open' } : { state: 'broken', error })
+      const { ok, error, states } = await link.ready
+      mine(ok ? { state: 'open', states } : { state: 'broken', error })
     } catch (e) {
       mine({ state: 'broken', error: { message: e.message } })
     }
@@ -43,28 +50,51 @@ export default function AppWindow({ build, files, active }) {
     const answer = async ({ source, data }) => {
       if (!frame.current || source !== frame.current.contentWindow || data?.type !== 'ask') return // Only our own page gets an answer.
       const print = lines => { if (lines?.length) setLogs(all => [...all, ...lines].slice(-LINES)) }
+      const now = click.current
+      if (!now.open++ && performance.now() - now.ended > SAME_CLICK) setTalk([])
       try {
-        const { status, headers, text, thrown, logs: printed } = await app.link.ask(data)
+        const { status, headers, text, thrown, logs: printed, talk: said, states } = await app.link.ask(data)
+        if (states) { setTalk(all => [...all, ...said]); setApp(a => (a.number === app.number ? { ...a, states } : a)) }
         print([...printed, ...(thrown ? [{ level: 'error', text: thrown }] : [])])
         source.postMessage({ type: 'answer', id: data.id, status, headers, text }, '*')
       } catch (e) {
         print([{ level: 'error', text: `${data.method} ${data.url}: ${e.message}` }])
         source.postMessage({ type: 'answer', id: data.id, failed: e.message }, '*')
+      } finally {
+        now.open--
+        now.ended = performance.now()
       }
     }
     addEventListener('message', answer)
     return () => removeEventListener('message', answer)
   }, [app])
 
+  const flip = async (service, state) => {
+    setApp(a => ({ ...a, states: { ...a.states, [service]: state } })) // At once. The engine says it again.
+    try {
+      const { talk: said, states, logs: printed, thrown } = await app.link.flip({ service, state })
+      setTalk(said)
+      setApp(a => (a.number === app.number ? { ...a, states } : a))
+      setLogs(all => [...all, ...printed, ...(thrown ? [{ level: 'error', text: thrown }] : [])].slice(-LINES))
+    } catch (e) {
+      setLogs(all => [...all, { level: 'error', text: e.message }].slice(-LINES))
+    }
+  }
+
   return (
-    <div className="window">
+    <div className="window" data-services={services ? true : undefined}>
       <div className="window-bar">
-        <span className="window-address">localhost:{PORTS[build.kind]}</span>
+        {services && app?.state === 'open' && app.states ? <Switches states={app.states} onFlip={flip} /> : <span className="window-address">localhost:{services ? 8080 : PORTS[build.kind]}</span>}
         <button className={`btn ${old ? 'btn-main' : 'btn-quiet'}`} onClick={start} disabled={app?.state === 'starting'}>{old ? 'Start with your new code' : 'Start again'}</button>
       </div>
       {app?.state === 'broken' ? <div className="window-broken"><p>Your app doesn’t start yet. Here’s why.</p><Problem error={app.error} /></div>
         : app?.state === 'open' ? <iframe key={app.number} ref={frame} title={`${build.name}, run by your code`} sandbox="allow-scripts allow-forms" srcDoc={framed(build.page)} />
         : <p className="window-wait">Starting your app…</p>}
+      {services && app?.state === 'open' && (
+        <div className="window-talk" tabIndex={0} role="region" aria-label="What the last click made them say">
+          {talk.length ? <Talk talk={talk} services={services} states={app.states} /> : <p className="stage-empty">Click something in the page, and you see here who asks whom.</p>}
+        </div>
+      )}
       <div role="status">{lost && app?.state === 'open' && <p className="window-lost">Your app had to start again, so it has forgotten everything.</p>}</div>
       <Logs logs={logs} />
     </div>

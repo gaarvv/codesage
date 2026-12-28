@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { Cross } from './Icons.jsx'
 
-/** The project's files, as tabs above the editor. */
-export default function FileTabs({ files, open, onOpen, onAdd, onRemove, fixed, marked, ending }) {
+const folderOf = file => file.split('/')[0]
+
+/** The project's files, as tabs above the editor. With several services, only the files of one of them can be seen at a time. */
+export default function FileTabs({ files: all, services, open, onOpen, onAdd, onRemove, fixed, marked, ending }) {
   const [name, setName] = useState(null)
-  const wanted = (name ?? '').trim().replace(new RegExp(`(\\${ending})?$`), ending)
+  const at = services && folderOf(open)
+  const files = services ? all.filter(f => folderOf(f) === at) : all
+  const short = f => (services ? f.slice(at.length + 1) : f)
+  const [last, setLast] = useState({}) // the file that was open in each service
+  const wanted = `${services ? `${at}/` : ''}${(name ?? '').trim()}`.replace(new RegExp(`(\\${ending})?$`), ending)
   const wrong = name !== null && (!/^[A-Za-z][\w-]*(\/[A-Za-z][\w-]*)*\.\w+$/.test(wanted) ? 'Use letters and numbers only.' : files.includes(wanted) ? 'You already have that file.' : null)
   const list = useRef(null)
   useEffect(() => { // Brings the open tab into view, without moving the page.
@@ -19,13 +25,19 @@ export default function FileTabs({ files, open, onOpen, onAdd, onRemove, fixed, 
     onAdd(wanted)
     setName(null)
   }
+  const enter = service => { setLast({ ...last, [at]: open }); setName(null); onOpen(all.includes(last[service]) ? last[service] : all.find(f => folderOf(f) === service)) }
   return (
     <div className="files">
-      <div className="files-list" ref={list} role="group" aria-label="Your files">
+      {services && (
+        <div className="files-services" role="group" aria-label="Your services">
+          {services.filter(s => all.some(f => folderOf(f) === s)).map(s => <button key={s} aria-pressed={s === at} data-marked={(marked && folderOf(marked) === s) || undefined} onClick={() => enter(s)}>{s}</button>)}
+        </div>
+      )}
+      <div className="files-list" ref={list} role="group" aria-label={services ? `Files of ${at}` : 'Your files'}>
         {files.map(f => (
           <span key={f} className="files-tab" data-on={f === open || undefined} data-marked={f === marked || undefined}>
-            <button aria-pressed={f === open} onClick={() => onOpen(f)}>{f}</button>
-            {f === open && !fixed.includes(f) && <button className="files-drop" aria-label={`Delete ${f}`} onClick={() => onRemove(f)}><Cross size={15} /></button>}
+            <button aria-pressed={f === open} onClick={() => onOpen(f)}>{short(f)}</button>
+            {f === open && !fixed.includes(f) && <button className="files-drop" aria-label={`Delete ${short(f)}`} onClick={() => onRemove(f)}><Cross size={15} /></button>}
           </span>
         ))}
         {name === null && <button className="files-new" onClick={() => setName('')}>New file</button>}

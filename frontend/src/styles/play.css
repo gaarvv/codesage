@@ -109,6 +109,8 @@
 .points li::before { content: ''; position: absolute; left: 2px; top: 0.34em; width: 13px; height: 13px; border-radius: 50%; border: 4px solid var(--line); background: var(--panel); }
 .points code { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .file { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.file-service { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.file h3 { font: 700 0.95rem var(--mono); }
 :is(.lesson, .brief) > .peek { background: var(--panel); border-radius: 20px; padding: 18px 20px; }
 
 /* Positioned, because the lines are measured from here when an example scrolls to one of them. */
