@@ -26,3 +26,11 @@ export const Gift = p => <Icon {...p}><path d="M4 9h16v4H4zM6 13v7h12v-7M12 9v11
 export const Spanner = p => <Icon {...p}><path d="M14.500 6.500a4.500 4.500 0 0 1 5.700-1.300l-3 3 .3 1.900 1.900.3 2.200-2.200a4.500 4.500 0 0 1-6 5.400L9 20.200a2.300 2.300 0 0 1-3.300-3.300l6.600-6.600a4.500 4.500 0 0 1 2.200-3.800Z" /></Icon>
 export const Chevron = p => <Icon {...p}><path d="m6 9.500 6 6 6-6" /></Icon>
 export const Box = p => <Icon {...p}><path d="M4 8.500 12 4l8 4.500v7L12 20l-8-4.500v-7ZM4 8.500l8 4.500 8-4.500M12 13v7" /></Icon>
+export const Bars = p => <Icon {...p}><path d="M4 7h16M4 12h16M4 17h16" /></Icon>
+export const Again = p => <Icon {...p}><path d="M5 5v5h5M5.500 10a7.500 7.500 0 1 1-1 4.500" /></Icon>
+export const Go = p => <Icon {...p} fill="currentColor"><path d="M8 5.500v13l10-6.500-10-6.500Z" /></Icon>
+export const Table = p => <Icon {...p}><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 10h16M10 10v9" /></Icon>
+export const Files = p => <Icon {...p}><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5ZM14 3v5h5" /></Icon>
+export const Bulb = p => <Icon {...p}><path d="M9.500 17.500h5M10.500 21h3M12 3a6 6 0 0 0-3.500 10.900c.6.500 1 1.200 1 2V16h5v-.1c0-.8.4-1.500 1-2A6 6 0 0 0 12 3Z" /></Icon>
+export const Chat = p => <Icon {...p}><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" /></Icon>
+export const Key = p => <Icon {...p}><circle cx="8" cy="15" r="4" /><path d="m11 12 8-8M16 7l3 3" /></Icon>

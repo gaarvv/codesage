@@ -2,7 +2,7 @@ import { summary, useProgress } from '../game/store.js'
 import Scene from './Scene.jsx'
 import { TrainGroup, trainLength } from './TrainArt.jsx'
 
-const LAMPS = { wait: ['#5b6b66', '#5b6b66'], check: ['#5b6b66', '#ffc02e'], stop: ['#ff4d3d', '#5b6b66'], go: ['#5b6b66', '#3ddc84'] }
+const LAMPS = { wait: ['#5b6b66', '#5b6b66'], check: ['#5b6b66', '#ffc02e'], stop: ['#ff4d3d', '#5b6b66'], go: ['#5b6b66', '#3ddc84'], here: ['#5b6b66', '#3ddc84'] }
 
 const Signal = ({ state, x }) => {
   const [top, bottom] = LAMPS[state]
@@ -14,7 +14,7 @@ const Signal = ({ state, x }) => {
   )
 }
 
-/** The learner's own train, waiting for the signal. States: wait, check, stop, go. */
+/** The learner's own train, waiting for the signal. States: wait, check, stop, go, and here: it may go, but it stays. */
 export default function Rails({ line, state = 'wait', children }) {
   const { train } = summary(useProgress())
   return (

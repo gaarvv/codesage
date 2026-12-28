@@ -8,12 +8,13 @@ export const go = step => ({ stop: `Next stop: ${step.name}`, build: `Start the 
 
 export const isDone = (step, s) => Boolean(step.type === 'stop' ? s.done[step.id] : step.type === 'build' ? s.builds[step.id] : s.tests[step.id])
 
-/** The module as a strip along the top, with a train at the current step. */
+/** The module as a small line with its stops, and a train at this one. Where there's no room for that, a number says it. */
 export function Strip({ item, arrived }) {
   const progress = useProgress()
   const m = moduleById(item.module)
   const steps = stepsOf(m)
-  const spot = Math.min(steps.findIndex(s => s.id === item.id) + (arrived ? 0.5 : 0), steps.length - 1)
+  const at = steps.findIndex(s => s.id === item.id)
+  const spot = Math.min(at + (arrived ? 0.5 : 0), steps.length - 1)
   return (
     <nav className="strip" aria-label={`Module ${m.number}, ${m.name}`} style={{ '--stops': steps.length }}>
       <ol>
@@ -22,6 +23,7 @@ export function Strip({ item, arrived }) {
         ))}
       </ol>
       <span className="strip-train" style={{ '--at': spot }} aria-hidden="true" />
+      <span className="strip-count">{at + 1} of {steps.length}</span>
     </nav>
   )
 }

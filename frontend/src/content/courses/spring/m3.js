@@ -30,7 +30,7 @@ const lessons = {
       file('Till.java', '@RestController\nclass Till {\n  private final List<PaymentMethod> methods;\n\n  Till(List<PaymentMethod> methods) {\n    this.methods = methods;\n  }\n\n  @GetMapping("/pay")\n  Map<String, Integer> pay(@RequestParam int price) {\n    Map<String, Integer> totals = new TreeMap<>();\n    for (PaymentMethod method : methods) {\n      totals.put(method.name(), method.total(price));\n    }\n    return totals;\n  }\n}\n'),
     ],
     tests: [gives('17 costs 15 in cash and 18 by card', 'GET /pay?price=17', { card: 18, cash: 15 }), gives('20 costs 20 in cash and 21 by card', 'GET /pay?price=20', { card: 21, cash: 20 }), gives('4 is free in cash', 'GET /pay?price=4', { card: 5, cash: 0 })],
-    hints: ['Both classes need `@Component` and `implements PaymentMethod`. The Files tab shows what they promise.', 'Methods that come from an interface must be `public`: `public String name() { return "cash"; }`.', '`price % 5` is what’s left after dividing by 5. So rounding down is `price - price % 5`.'],
+    hints: ['Both classes need `@Component` and `implements PaymentMethod`. The files show what they promise.', 'Methods that come from an interface must be `public`: `public String name() { return "cash"; }`.', '`price % 5` is what’s left after dividing by 5. So rounding down is `price - price % 5`.'],
     takeaway: 'Code that depends on an interface doesn’t care who answers. That’s how big programs stay easy to extend, and easy to test.',
   },
 

@@ -93,7 +93,7 @@ test('it copes with an empty text', () => {
       [7, 1, "'GO' ≠ 'GO!'", 'Now somebody drops the exclamation mark. `assert` throws.', { tone: 'bad' }],
       [6, 0, '✖ it puts a mark at the end', 'And you read which sentence isn’t true any more.', { tone: 'bad' }],
     ),
-    task: 'Write tests for `fare(zones, age)` in the Files tab: one for an adult, one for a child from 6 to 15, and one for a small child under 6. For 3 zones, they pay 14, 7 and 0.',
+    task: 'Look at `fare(zones, age)` under Files, and write tests for it: one for an adult, one for a child from 6 to 15, and one for a small child under 6. For 3 zones, they pay 14, 7 and 0.',
     starter: `const test = require('node:test')
 const assert = require('node:assert/strict')
 const { fare } = require('./fare')
@@ -341,7 +341,7 @@ test('it rings the bell twice', () => {
       [6, 2, "bell('dong')", 'Second call, written down too.', { notes: { 2: '2 calls' } }],
       [[12, 13], 0, "2 calls, first ['ding']", 'Afterwards, the test reads the notes.', { tone: 'good' }],
     ),
-    task: 'Test `remind(bookings, sendMail)` from the Files tab with a stand-in for `sendMail`. Check that everyone gets one mail at the right address, that it names the right town, that cancelled bookings get none, and that `remind` returns the number of mails.',
+    task: 'Look at `remind(bookings, sendMail)` under Files. Test it with a stand-in for `sendMail`. Check that everyone gets one mail at the right address, that it names the right town, that cancelled bookings get none, and that `remind` returns the number of mails.',
     starter: `const test = require('node:test')
 const assert = require('node:assert/strict')
 const { remind } = require('./remind')

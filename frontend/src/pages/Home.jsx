@@ -65,7 +65,7 @@ export default function Home() {
           <p>Every stop starts by playing a line of code, one step at a time. Press Next step to watch what <code>WHERE</code> does.</p>
           <ol>
             <li><b>Watch</b> an example move the data.</li>
-            <li><b>Build</b> your own from tiles. Later, you type it.</li>
+            <li><b>Build</b> your own from tiles, or write it yourself.</li>
             <li><b>Run</b> it. If it’s right, your train leaves the station. If it isn’t, Sage shows you what differs.</li>
           </ol>
           <Owl size={120} mood="happy" />

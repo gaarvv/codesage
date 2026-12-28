@@ -106,9 +106,10 @@ button.sys-part:hover { background: #f1f5f2; }
 
 /* The build and the lessons */
 .play.is-traffic { grid-template-columns: minmax(380px, 0.52fr) minmax(0, 1fr); }
-.play.is-traffic .bench, .play.is-traffic .bench[data-result] { grid-template-rows: auto minmax(0, 1fr); }
-.build.is-traffic .bench, .build.is-traffic .bench[data-result] { grid-template-rows: minmax(0, 1fr); }
-.is-traffic .goal { padding: 14px 20px 12px; border-bottom: 1.500px solid rgb(255 255 255 / 15%); background: #10312b; }
+.play.is-traffic .bench { grid-template-rows: auto minmax(0, 1fr); }
+.build.is-traffic .bench { grid-template-rows: minmax(0, 1fr); }
+.is-traffic .goal { padding: 14px 20px 12px; border-bottom-color: rgb(255 255 255 / 15%); background: #10312b; color: #fff; }
+.is-traffic .goal code { background: rgb(255 255 255 / 16%); }
 .goal .wanted { grid-column: 1 / -1; padding: 0; background: none; }
 .goal .wanted h2 { display: none; }
 .goal .wanted ul { display: flex; flex-wrap: wrap; gap: 2px 26px; }

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
-import CodeMirror, { EditorView } from '@uiw/react-codemirror'
+import CodeMirror, { EditorView, keymap, Prec } from '@uiw/react-codemirror'
 import { java, javaLanguage } from '@codemirror/lang-java'
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript'
 import { PostgreSQL, SQLDialect, sql } from '@codemirror/lang-sql'
-import { autocompletion, completeFromList } from '@codemirror/autocomplete'
+import { acceptCompletion, autocompletion, completeFromList } from '@codemirror/autocomplete'
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { highlightCode, tagHighlighter, tags as t } from '@lezer/highlight'
 
@@ -51,12 +51,36 @@ function railwayEditor(schema) {
   ]
 }
 
-export function Editor({ kind, schema, value, onChange, onRun, label }) {
+const TAB = '    '
+/** Tab puts in four spaces, or moves the marked lines four spaces to the right. */
+export function tab(view) {
+  const { state } = view
+  if (state.selection.ranges.every(r => r.empty)) { view.dispatch(state.update(state.replaceSelection(TAB), { userEvent: 'input', scrollIntoView: true })); return true }
+  return moveLines(view, line => ({ from: line.from, insert: line.length ? TAB : '' }))
+}
+/** Shift and Tab takes them away again. */
+export const untab = view => moveLines(view, line => ({ from: line.from, to: line.from + /^ {0,4}/.exec(line.text)[0].length }))
+function moveLines(view, change) {
+  const { doc, selection } = view.state
+  const numbers = new Set(selection.ranges.flatMap(r => {
+    const first = doc.lineAt(r.from).number
+    const end = doc.lineAt(r.to)
+    const last = !r.empty && end.from === r.to ? end.number - 1 : end.number // Marked up to the start of a line: that one stays.
+    return Array.from({ length: last - first + 1 }, (_, i) => first + i)
+  }))
+  view.dispatch({ changes: [...numbers].map(n => change(doc.line(n))), userEvent: 'indent' })
+  return true
+}
+// Escape and then Tab still leaves the editor, for people who don’t use a mouse. CodeMirror sees to that.
+const tabKeys = Prec.highest(keymap.of([{ key: 'Tab', run: view => acceptCompletion(view) || tab(view), shift: untab }]))
+
+export function Editor({ kind, schema, value, onChange, onRun, label, placeholder }) {
   const extensions = useMemo(() => [
     kind === 'sql' ? railwayEditor(schema) : kind === 'spring' ? java() : javascript(),
     // Nothing is preselected, so Enter always means "new line" unless you pick a suggestion.
     autocompletion({ selectOnOpen: false, icons: false }),
     syntaxHighlighting(editorColours),
+    tabKeys,
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' }),
     theme,
@@ -66,7 +90,7 @@ export function Editor({ kind, schema, value, onChange, onRun, label }) {
     <div className="editor" onKeyDownCapture={e => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onRun() }
     }}>
-      <CodeMirror value={value} onChange={onChange} extensions={extensions} theme="none" height="100%" indentWithTab={false} basicSetup={{ autocompletion: false, foldGutter: false, highlightSelectionMatches: false, syntaxHighlighting: false }} />
+      <CodeMirror value={value} placeholder={placeholder} onChange={onChange} extensions={extensions} theme="none" height="100%" indentWithTab={false} basicSetup={{ autocompletion: false, foldGutter: false, highlightSelectionMatches: false, syntaxHighlighting: false }} />
     </div>
   )
 }
@@ -77,12 +101,18 @@ export const languageOf = (file, kind) => ENDINGS[file?.split('.').at(-1)] ?? ki
 
 const PARSERS = { sql: railwaySql.language.parser, spring: javaLanguage.parser }
 
+/** Code as a list of [text, class], so that it can be shown in its colours. */
+export function colour(kind, code) {
+  const out = []
+  highlightCode(code, (PARSERS[kind] ?? javascriptLanguage.parser).parse(code), staticColours, (text, cls) => out.push([text, cls]), () => out.push(['\n', '']))
+  return out
+}
+
 /** Coloured code that can't be edited, without the weight of an editor. `lit` lists line numbers to light up. */
 export function CodeBlock({ kind, lit, children }) {
   const lines = useMemo(() => {
     const out = [[]]
-    const tree = (PARSERS[kind] ?? javascriptLanguage.parser).parse(children)
-    highlightCode(children, tree, staticColours, (text, cls) => out.at(-1).push([text, cls]), () => out.push([]))
+    for (const [text, cls] of colour(kind, children)) text === '\n' ? out.push([]) : out.at(-1).push([text, cls])
     return out
   }, [kind, children])
   // Long examples scroll to the lines being explained, without moving the page.

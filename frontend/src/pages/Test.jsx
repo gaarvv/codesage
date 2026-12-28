@@ -5,7 +5,7 @@ import { News } from '../components/Celebrate.jsx'
 import { CodeBlock, Editor } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
-import { Check, Coin, Cross } from '../components/Icons.jsx'
+import { Check, Coin, Cross, Go } from '../components/Icons.jsx'
 import { go, Strip } from '../components/Lesson.jsx'
 import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import { Checks, DataTable, Docs, Logs, Problem } from '../components/Output.jsx'
@@ -231,8 +231,10 @@ function Write({ task, attempt, change, grader }) {
           <div className="exam-more">{task.given ? <GivenFiles files={task.given} kind={task.kind} /> : <DataPeek tables={task.tables} extra={task.extraTables} collections={task.collections} data={task.data} />}</div>
         </details>
       )}
-      <div className="exam-editor"><Editor kind={task.kind} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." /></div>
-      <div className="exam-run"><button className="btn btn-quiet" onClick={run} disabled={grader.busy || !code.trim()}>{grader.busy ? 'Running…' : 'Run it'}</button><span className="quiet" role="status">{grader.busy ? waiting(grader.status, task.kind) : ''}</span></div>
+      <div className="exam-editor">
+        <div className="bench-bar"><button className="btn btn-quiet" onClick={run} disabled={grader.busy || !code.trim()}><Go size={17} />{grader.busy ? 'Running…' : 'Run it'}</button><span className="quiet" role="status">{grader.busy ? waiting(grader.status, task.kind) : ''}</span></div>
+        <Editor kind={task.kind} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." />
+      </div>
       {result && !grader.busy && <div className="exam-out" role="status"><Glance task={task} result={result} /></div>}
     </div>
   )

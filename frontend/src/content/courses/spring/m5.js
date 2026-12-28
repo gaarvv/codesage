@@ -53,7 +53,7 @@ interface LockerRepository extends JpaRepository<Locker, Long> {}`,
       .step([3, 4], 'The database adds a row, and picks the next number itself.', { rows: [{ key: 1, id: 1, owner: 'Ada' }, { key: 2, id: 2, owner: 'Bo' }] })
       .step([8, 18], '`findById(2)` reads the row again, and fills an empty `Locker` with it. Even after a restart.', { off: [1] })
       .done(),
-    task: 'Turn `Station` into an entity with an `id` the database picks, and write `StationRepository`. The controller in the Files tab uses both.',
+    task: 'Turn `Station` into an entity with an `id` the database picks, and write `StationRepository`. The controller under Files uses both.',
     starter: `class Station {
   private Long id;
   private String name;
@@ -946,7 +946,7 @@ const test = {
     ask('An app looks for a column called `from`, and the database refuses. Why?', ['`from` is a word that SQL uses itself', 'Column names must be long', 'Column names must be in capitals', '`from` is a word that Java uses itself'], 'Pick another name, such as `origin`.'),
   ],
   tasks: [
-    { name: 'The bike shed', task: 'Write the entity `Bike` with an `id` the database picks, a `String model` and an `int gears`, with getters. Also write `BikeRepository`. The shed in the Files tab shows how they’re used.', starter: '', solution: `@Entity
+    { name: 'The bike shed', task: 'Write the entity `Bike` with an `id` the database picks, a `String model` and an `int gears`, with getters. Also write `BikeRepository`. The shed under Files shows how they’re used.', starter: '', solution: `@Entity
 class Bike {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -1008,7 +1008,7 @@ class HotelController {
   }
 }
 `, given: [file('Hotel.java', HOTEL), seed('Hotel', 'HotelRepository', 'hotels', ['"Station Inn", "Calder", 2', '"The Signal", "Calder", 3', '"Grand Calder", "Calder", 5', '"Lake House", "Westry", 4'])], tests: [asks('Three stars or more in Calder', ['GET /hotels?city=Calder&stars=3', { has: [{ name: 'Grand Calder' }, { name: 'The Signal' }] }]), asks('Westry has one', ['GET /hotels?city=Westry&stars=1', { has: [{ name: 'Lake House' }] }]), gives('Nothing with five stars in Westry', 'GET /hotels?city=Westry&stars=5', [])] },
-    { name: 'Reviews of a hotel', task: 'Write the entity `Review`, with an `id`, a `String text` and a link to its `Hotel`. Write `ReviewRepository` too, with a method that finds the reviews of one hotel by its id, oldest first. The Files tab shows how they’re used.', starter: '', solution: `@Entity
+    { name: 'Reviews of a hotel', task: 'Write the entity `Review`, with an `id`, a `String text` and a link to its `Hotel`. Write `ReviewRepository` too, with a method that finds the reviews of one hotel by its id, oldest first. The files show how they’re used.', starter: '', solution: `@Entity
 class Review {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)

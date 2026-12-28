@@ -11,6 +11,7 @@ import { LANGUAGES, speakIn } from '../../src/content/language.js'
 import { loadCourse } from '../../src/content/load.js'
 import { readClasses } from '../../src/diagram/read.js'
 import { bare } from '../../src/engine/sources.js'
+import { fillGaps, gapsFor } from '../../src/content/gaps.js'
 import { readDrawing } from '../../src/traffic/drawing.js'
 
 const engines = { sql, mongo, node, spring, traffic }
@@ -46,6 +47,17 @@ function checkItems(line, course, wanted, fits = () => true) {
 
     it('is not solved before you start', async () => {
       expect((await engine.grade({ level, code: START(level) })).ok).toBe(false)
+    })
+
+    it.skipIf(level.kind === 'traffic' || level.mode === 'build')('can be done with tiles', async () => {
+      const gaps = gapsFor(level)
+      expect(gaps.gaps).toBeGreaterThanOrEqual(3)
+      expect(gaps.gaps).toBeLessThanOrEqual(12)
+      for (const tile of gaps.tiles) expect(tile, 'a tile with nothing but brackets').toMatch(/[\p{L}\d'=<>+*/&|%?-]|\[\]/u)
+      const code = fillGaps(gaps, gaps.tiles.slice(0, gaps.gaps).map((_, i) => i))
+      // Most are the solution, letter for letter, which has just been checked.
+      if (code !== level.solution.trimEnd()) expect((await engine.grade({ level, code })).ok, code).toBe(true)
+      expect((await engine.grade({ level, code: fillGaps(gaps, {}) })).ok, 'solved with every gap empty').toBe(false)
     })
 
     it('has complete teaching material', () => {

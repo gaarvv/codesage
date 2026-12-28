@@ -191,7 +191,7 @@ dialog::backdrop { background: rgb(8 20 17 / 65%); }
 }
 
 /* Sage talks in bubbles */
-.sage-story, .sage-line { display: flex; gap: 16px; align-items: center; }
+.sage-story { display: flex; gap: 16px; align-items: center; }
 .owl { flex: none; }
 .bubble { position: relative; background: var(--panel); border-radius: 18px; padding: 13px 18px 10px; box-shadow: 0 3px 0 var(--rule); }
 .bubble::before { content: ''; position: absolute; left: -9px; top: calc(50% - 9px); border: 9px solid transparent; border-left: 0; border-right-color: var(--panel); }

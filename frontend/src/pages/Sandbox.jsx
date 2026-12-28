@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Editor } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
+import { Go } from '../components/Icons.jsx'
 import { DataTable, Docs, Logs, Problem, Trace } from '../components/Output.jsx'
 import { SageReview } from '../components/Sage.jsx'
 import { TABLES } from '../content/railway.js'
@@ -73,13 +74,13 @@ export default function Sandbox() {
       </article>
       <div className="bench">
         <section className="bench-code" aria-label="Your code">
-          <Editor key={mode} kind={mode} schema={SCHEMA} value={drafts[mode]} onChange={v => setDrafts(d => ({ ...d, [mode]: v }))} onRun={go} label="Code editor. Press Escape then Tab to leave." />
           <div className="bench-bar">
-            <button className="btn btn-main" onClick={go} disabled={busy || !drafts[mode].trim()}>{busy ? 'Running…' : 'Run'}</button>
+            <button className="btn btn-main" onClick={go} disabled={busy || !drafts[mode].trim()}><Go size={17} />{busy ? 'Running…' : 'Run'}</button>
             <span className="quiet wide-only">Ctrl or ⌘ + Enter runs your code</span>
           </div>
+          <Editor key={mode} kind={mode} schema={SCHEMA} value={drafts[mode]} onChange={v => setDrafts(d => ({ ...d, [mode]: v }))} onRun={go} label="Code editor. Press Escape then Tab to leave." />
         </section>
-        <section className="bench-out" aria-label="Result" aria-live="polite">
+        <section className="bench-out" aria-label="Output" aria-live="polite">
           {!result && <p className="quiet">{busy ? 'Starting the engine. Postgres downloads about 5 MB the first time.' : 'Run your code to see the result here.'}</p>}
           {result?.failure && <div className="problem"><b>{result.failure}</b></div>}
           {result?.error && <Problem error={result.error} />}

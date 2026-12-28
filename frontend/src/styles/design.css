@@ -24,19 +24,11 @@
 @media (prefers-reduced-motion: reduce) { .uml-box, .uml-line { transition: none; } }
 
 /* Java or JavaScript */
-.files:has(.langs) { display: flex; flex-wrap: wrap; align-items: end; gap: 0 12px; }
-.files:has(.langs) .files-list { flex: 1; min-width: 0; }
-.files:has(.langs) .files-form { order: 3; flex: 1 0 100%; }
 .exam-language { display: grid; gap: 8px; }
-/* In a lesson, it stands next to the stars. */
-.has-langs .goal { grid-template-columns: auto 1fr auto; row-gap: 8px; }
-.goal .langs { margin: -4px -8px 0 0; }
-.has-langs .bench:not([data-result]) { grid-template-rows: auto minmax(220px, 1.4fr) auto; }
-.has-langs .bench-out > .rails { height: 112px; }
 
 /* The build: drawing, app and checks above the editor */
 .build.is-design { grid-template-columns: minmax(390px, 0.55fr) minmax(0, 1fr); }
-.build.is-design .bench, .build.is-design .bench[data-result] { grid-template-rows: minmax(150px, 1fr) auto auto minmax(230px, 1.06fr); }
+.build.is-design .bench { grid-template-rows: minmax(150px, 1fr) auto auto minmax(230px, 1.06fr); }
 .build.is-design .bench[data-big] { grid-template-rows: minmax(150px, 1.55fr) auto auto minmax(200px, 1fr); }
 .build.is-design .bench[data-folded] { grid-template-rows: auto auto auto minmax(230px, 1fr); }
 .stage { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; min-width: 0; background: var(--drawing); }
@@ -56,7 +48,6 @@
 .stage-note { position: absolute; left: 0; bottom: 0; padding: 3px 14px 6px; color: var(--muted); font-size: 0.92rem; background: var(--drawing); border-radius: 0 10px 0 0; }
 .stage-empty { padding: 26px 24px; color: var(--muted); }
 .stage-checks { overflow: auto; background: var(--paper); }
-.stage-checks .rails { height: 104px; }
 .stage-checks .details { padding-top: 16px; }
 .verdict { display: flex; gap: 12px; align-items: center; padding: 11px 20px 8px; background: var(--sunk); font-weight: 650; line-height: 1.35; }
 .verdict svg { flex: none; margin-top: -3px; }
@@ -77,9 +68,6 @@
 .window .logs { max-height: 110px; overflow: auto; padding: 8px 14px 10px; background: var(--panel); }
 .window .logs h3 { font-size: 0.92rem; }
 .window .logs pre { padding: 0; }
-
-.is-design .big-tabs { gap: 6px; }
-.is-design .big-tabs button { flex: 1 1 auto; padding-inline: 8px; font-size: 1rem; white-space: nowrap; }
 
 /* What it’s marked on, and the rule that changes */
 .goals { padding: 16px 20px 9px; border-radius: 18px; background: var(--sign); color: #fff; }
@@ -136,8 +124,4 @@
   .stage-bar { padding-inline: 8px; gap: 2px; }
   .stage-tabs { gap: 2px; }
   .stage-tabs button { padding-inline: 9px; font-size: 0.93rem; }
-  .is-design .big-tabs { gap: 5px; }
-  .is-design .big-tabs button { padding-inline: 6px; font-size: 0.93rem; }
-  .files:has(.langs) .files-list { flex-basis: 100%; order: 2; }
-  .langs { margin-left: auto; }
 }

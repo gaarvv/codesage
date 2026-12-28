@@ -25,12 +25,7 @@
 .course-score { --at: calc(var(--score) * 1%); display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(circle, var(--panel) 62%, transparent 63%), conic-gradient(var(--line) var(--at), var(--sunk) 0); }
 .course-score b { font-size: 1.9rem; font-weight: 900; padding-top: 5px; font-variant-numeric: tabular-nums; }
 
-/* Strip: the build is a square stop, the test the last station */
-.strip a.is-build::before { border-radius: 5px; }
-.strip a.is-test::before { width: 24px; height: 24px; }
-
 /* The build page */
-.brief-head { display: grid; gap: 4px; }
 .steps { display: grid; gap: 14px; counter-reset: step; }
 .steps li { counter-increment: step; position: relative; padding: 14px 18px 11px 58px; border-radius: 16px; background: var(--panel); }
 .steps li::before { content: counter(step); position: absolute; left: 14px; top: 11px; display: grid; place-items: center; width: 32px; height: 32px; padding-top: 3px; border-radius: 50%; background: var(--line); color: var(--on-line); font-weight: 850; }
@@ -39,8 +34,7 @@
 .note { padding: 13px 18px 10px; border-radius: 14px; background: var(--code-lit); }
 .confirm { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 16px 18px; border-radius: 16px; background: var(--panel); }
 .confirm p { flex: 1 0 100%; }
-.build .bench, .build .bench[data-result] { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(260px, 1.1fr) minmax(0, 1fr); }
-.build .rails { height: 104px; }
+.build .bench { grid-template-columns: minmax(0, 1fr); }
 .files { background: var(--sign); padding: 10px 14px 0; }
 .files-list { position: relative; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
 .files-tab { flex: none; display: flex; align-items: center; border-radius: 12px 12px 0 0; color: #d5e2dc; }
@@ -108,7 +102,6 @@
 .exam-more > .peek { background: var(--panel); border-radius: 16px; padding: 14px 18px; }
 .exam-editor { background: var(--panel); border-radius: 16px; overflow: hidden; }
 .exam-editor .editor { height: 330px; }
-.exam-run { display: flex; gap: 16px; align-items: center; }
 .exam-out { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px 20px; border-radius: 16px; background: var(--panel); }
 .exam-result .exam-card { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 20px 28px; }
 .exam-result .exam-card > :is(.actions, .celebrate-news) { grid-column: 1 / -1; }

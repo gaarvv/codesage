@@ -103,7 +103,7 @@ class ThermostatTest {
       [17, 0, '2 passed', 'The second one is right too. If someone breaks the thermostat, you’ll read it here.', { tone: 'good' }],
     ),
     file: 'FareServiceTest.java',
-    task: 'Write two tests for `FareService`, which you find in the Files tab. An adult pays 14 for 3 zones, and a child of 10 pays 7. We’ll plant mistakes in `FareService` to see if your tests notice.',
+    task: 'Write two tests for `FareService`, which you find under Files. An adult pays 14 for 3 zones, and a child of 10 pays 7. We’ll plant mistakes in `FareService` to see if your tests notice.',
     starter: `class FareServiceTest {
   private final FareService fares = new FareService();
 

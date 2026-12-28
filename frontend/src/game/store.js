@@ -11,7 +11,7 @@ const KEY = 'codesage.progress'
 const EMPTY = {
   xp: 0, coins: 0, done: {}, days: [], covered: [], best: { rush: 0, loop: 0, yard: 0, switch: 0 }, daily: null, drafts: {}, stamps: [],
   tests: {}, builds: {}, projects: {}, language: null,
-  train: { engine: 'puffer', livery: 'moss' }, owned: [], spares: 0, today: { day: null, claimed: [], ...EMPTY_DAY }, fullShift: false, sound: true, theme: null,
+  train: { engine: 'puffer', livery: 'moss' }, owned: [], spares: 0, today: { day: null, claimed: [], ...EMPTY_DAY }, fullShift: false, sound: true, theme: null, typing: null,
 }
 const countStars = done => Object.values(done ?? {}).reduce((n, r) => n + r.stars, 0)
 
@@ -242,10 +242,13 @@ export function clearDraft(id) {
 }
 export const toggleSound = () => set({ sound: !state.sound })
 export const setTheme = theme => set({ theme })
+/** Whether the learner writes code (true) or taps tiles (false). Until they choose, each lesson has its own way. */
+export const setTyping = typing => set({ typing })
+export const useTyping = () => useSyncExternalStore(subscribe, () => state.typing)
 export const resetProgress = () => replaceProgress({})
 
 // ---- For account.js ----
-// Sound and theme belong to the device, so they stay out of the saved copy.
-export const portable = ({ sound: _, theme: __, ...progress } = state) => progress
-export const replaceProgress = progress => set({ ...complete(progress), sound: state.sound, theme: state.theme })
+// Sound, theme and tiles belong to the device (a phone has no keyboard), so they stay out of the saved copy.
+export const portable = ({ sound: _, theme: __, typing: ___, ...progress } = state) => progress
+export const replaceProgress = progress => set({ ...complete(progress), sound: state.sound, theme: state.theme, typing: state.typing })
 export const completed = progress => portable(complete(progress))

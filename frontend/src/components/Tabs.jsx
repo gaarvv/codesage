@@ -1,5 +1,5 @@
-/** A row of tabs: [[id, name], …]. By default the large ones above a lesson, whose panel has the id "lesson". */
-export default function Tabs({ tabs, open, onOpen, label, panel = 'lesson', className = 'big-tabs' }) {
+/** A row of tabs: [[id, name], …], for the panel with this id. */
+export default function Tabs({ tabs, open, onOpen, label, panel, className }) {
   const move = e => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]
     if (!step) return

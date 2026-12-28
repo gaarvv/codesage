@@ -39,7 +39,7 @@ export default function Stage({ build, files, known, copes, view, onView, open, 
       <div className="stage-view" id="stage" role="tabpanel" aria-labelledby={`tab-${view}`} hidden={!open}>
         {view === 'classes' && <Drawing build={build} files={files} known={known} copes={copes} />}
         {visited && <div className="stage-app" hidden={view !== 'app'}><AppWindow build={build} files={files} active={open && view === 'app'} /></div>}
-        {view === 'checks' && <div className="stage-checks">{children}</div>}
+        {view === 'checks' && <div className="stage-checks" role="group" aria-label="The checks" tabIndex={0}>{children}</div>}
       </div>
     </section>
   )

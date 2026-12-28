@@ -321,7 +321,7 @@ class LockerErrors {
       .step([6, 7], 'Now Ada’s request wants to write: “change row 1, if it’s still version 4”.', { hot: ['version'] })
       .step([21, 22], 'It isn’t. Nothing is written, and Ada reads that somebody was faster.', { hot: ['owner'] })
       .done(),
-    task: 'Protect `Seat` with a version. Then answer 409 with `{ "error": "Somebody was faster. Please try again." }` when two people want the same seat at once. The Files tab has a rival who is always faster.',
+    task: 'Protect `Seat` with a version. Then answer 409 with `{ "error": "Somebody was faster. Please try again." }` when two people want the same seat at once. Under Files there is a rival who is always faster.',
     starter: `@Entity
 class Seat {
   @Id

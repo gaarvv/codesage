@@ -1,6 +1,6 @@
 import { lazy, Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { Bullet, Rich, Stars } from '../components/Bits.jsx'
+import { Rich, Stars } from '../components/Bits.jsx'
 import Celebrate, { BigStars } from '../components/Celebrate.jsx'
 import { CodeBlock, Editor } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
@@ -8,24 +8,26 @@ import GivenFiles from '../components/GivenFiles.jsx'
 import { Details } from '../components/Output.jsx'
 import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import Owl from '../components/Owl.jsx'
-import { go, Strip } from '../components/Lesson.jsx'
+import Gaps from '../components/Gaps.jsx'
+import { Again, Go } from '../components/Icons.jsx'
+import { go } from '../components/Lesson.jsx'
 import Rails from '../components/Rails.jsx'
 import { AskSage, SageReview } from '../components/Sage.jsx'
-import Tabs from '../components/Tabs.jsx'
 import Tiles from '../components/Tiles.jsx'
 import { useEvenings } from '../components/traffic/useEvenings.js'
 import Visual from '../components/Visual.jsx'
+import WorkBar, { Modes, PartHead, Result, useSlow } from '../components/WorkBar.jsx'
+import { fillGaps, gapsFor, pretty } from '../content/gaps.js'
 import { inLanguage } from '../content/language.js'
-import { after, DAILY_POOL, levelById, lineOf } from '../content/lines.js'
+import { after, DAILY_POOL, levelById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
 import { TABLES } from '../content/railway.js'
 import { readDrawing, wordsOf } from '../traffic/drawing.js'
 import { VISUALS } from '../content/visuals.js'
-import { indent } from '../engine/sources.js'
 import { useGrader, waiting } from '../engine/useGrader.js'
 import { dailyLevel, shuffle, starsFor } from '../game/rules.js'
 import { play } from '../game/sound.js'
-import { clearDraft, finishLevel, getProgress, saveDraft, useLanguage, workKey } from '../game/store.js'
+import { clearDraft, finishLevel, getProgress, saveDraft, setTyping, useLanguage, useTyping, workKey } from '../game/store.js'
 import NotFound from './NotFound.jsx'
 import '../styles/design.css'
 
@@ -78,23 +80,14 @@ function Help({ level, code, problem, help, setHelp, onReveal }) {
           : !revealed && <button className="btn btn-quiet" onClick={onReveal}>Show the answer</button>}
       </div>
       {revealed && (level.kind === 'traffic' ? <Suspense fallback={null}><System text={level.solution} scene={level.scene} label="The answer" /></Suspense> : <CodeBlock kind={level.kind}>{pretty(level)}</CodeBlock>)}
+      {level.kind === 'spring' && <p className="quiet">You don’t need to write imports. They’re added for you.</p>}
       <AskSage level={level} code={code} problem={problem} onAsked={() => setHelp(h => ({ ...h, asked: true }))} />
     </section>
   )
 }
 
-/** Solutions are stored on one line; break them up for reading. */
-function pretty({ solution, kind, mode, joiner }) {
-  if (joiner === '\n') return indent(solution)
-  if (kind === 'spring' || solution.includes('\n')) return solution
-  if (kind === 'sql') return solution.replace(/ ,/g, ',').replace(/ (FROM|WHERE|GROUP BY|HAVING|ORDER BY|LIMIT|JOIN|LEFT JOIN|SET|VALUES|ON CONFLICT|DO UPDATE|RETURNING)(?= )/g, '\n$1').replace(/\nLEFT\n?JOIN/g, '\nLEFT JOIN').replace(/LEFT\nJOIN/g, 'LEFT JOIN').replace(/UPDATE\nSET/g, 'UPDATE SET').replace(/; /g, ';\n\n')
-  if (kind === 'mongo') return mode === 'build' ? solution.replaceAll(' .', '.').replace('( ', '(').replace(' )', ')') : solution.replace(/\[\{/g, '[\n  {').replace(/\}, \{ \$/g, '},\n  { $').replace(/\}\]\)$/, '}\n])')
-  return solution.replace(/([;{]) (?=(const|return|if|app|res|await|tickets|console|try|constructor|this|super|arrive)\b)/g, (_, c) => `${c === ';' ? '' : c}\n  `).replace(/ \}\n/g, '\n}\n')
-}
-
 /** Sage's one-line verdict, above the details. */
-const verdict = (result, building) => {
-  if (!result) return { mood: 'calm', text: building ? 'Build your code, then press Run. I’ll switch the signal if it’s right.' : 'Write your code, then press Run. You can run it as often as you like.' }
+const verdict = result => {
   if (result.failure) return { mood: 'worried', text: result.failure }
   if (result.error) return { mood: 'worried', text: 'Your code stopped with an error. Here’s what it said.' }
   return result.ok ? { mood: 'happy', text: 'The signal is green. Nice work.' } : { mood: 'worried', text: `Not yet. ${result.message}` }
@@ -108,53 +101,61 @@ function nextTile(level, picked) {
   return soFar && picked.length < wanted.length ? level.tiles.indexOf(wanted[picked.length]) : null
 }
 
+const gapsLeft = n => `There ${n === 1 ? 'is still one gap' : `are still ${n} gaps`} to fill.`
+
 function Level({ level }) {
   const [params] = useSearchParams()
   const isDaily = params.has('daily') && dailyLevel(DAILY_POOL).id === level.id
-  const building = level.mode === 'build'
   const drawn = level.kind === 'traffic'
-  const [tab, setTab] = useState('learn')
+  // Some lessons begin with tiles, which were made by hand and stand in one row. The others get theirs from the solution.
+  const building = level.mode === 'build'
+  const typing = useTyping() ?? !building
+  const gaps = useMemo(() => (drawn || building ? null : gapsFor(level)), [level, drawn, building])
+  const [part, setPart] = useState('learn')
   // In system design, the language can change at any time. Each one keeps its own code and result.
   const key = workKey(level)
   const [work, setWork] = useState({})
-  const { code = getProgress().drafts[key] ?? level.starter ?? '', result = null, reward = null } = work[key] ?? {}
+  const { code = getProgress().drafts[key] ?? level.starter ?? '', placed = {}, result = null, reward = null } = work[key] ?? {}
   const update = useCallback(change => setWork(all => ({ ...all, [key]: { ...all[key], ...change } })), [key])
   const [picked, setPicked] = useState([])
   const [order] = useState(() => shuffle(level.tiles?.map((_, i) => i) ?? []))
   const [help, setHelp] = useState({ hints: 0, asked: false, revealed: false })
-  const [party, setParty] = useState(false)
+  const [party, setParty] = useState(null) // 'now', and then 'over'
+  const [shut, setShut] = useState(false)
+  const [round, setRound] = useState(0) // Goes up when you start again, so the gaps begin at the first one.
   const grader = useGrader(level.kind)
   const { status, busy, check, here } = grader
+  const slow = useSlow(busy)
   const bench = useRef(null)
+  const brief = useRef(null)
   const next = after(level)
 
-  const source = building ? picked.map(i => level.tiles[i]).join(level.joiner ?? ' ') : code
+  const source = typing || drawn ? code : building ? picked.map(i => level.tiles[i]).join(level.joiner ?? ' ') : fillGaps(gaps, placed)
   const schema = useMemo(() => Object.fromEntries(
     [...Object.entries(level.extraTables ?? {}), ...(level.tables ?? []).map(t => [t, TABLES[t]])].map(([n, t]) => [n, t.columns.map(c => c[0])]),
   ), [level])
   const effort = { hints: help.hints + (help.asked ? 1 : 0), revealed: help.revealed }
 
   const hasData = level.tables?.length || level.collections?.length || level.extraTables || level.data
-  const TABS = [['learn', 'Learn'], hasData && ['data', 'Data'], level.given && ['files', 'Files'], ['help', 'Help']].filter(Boolean)
+  const PARTS = [['learn', 'Learn'], hasData && ['data', 'Data'], level.given && ['files', 'Files'], ['help', 'Help']].filter(Boolean)
 
   useEffect(() => { document.title = `${level.name} | CodeSage` }, [level])
 
   const edit = useCallback(value => { update({ code: value }); saveDraft(key, value) }, [key, update])
 
-  const mark = outcome => update({ result: outcome, reward: outcome.ok ? finishLevel(level.id, { ...effort, isDaily }) : null })
+  const mark = outcome => { setShut(false); setParty(null); update({ result: outcome, reward: outcome.ok ? finishLevel(level.id, { ...effort, isDaily }) : null }) }
   const tell = outcome => {
     if (outcome.ok) {
       play('depart')
       // Let the train pull away before covering the scene.
-      setTimeout(() => { if (here()) setParty(true) }, 900)
-    } else {
-      play('wrong')
-      requestAnimationFrame(() => bench.current?.querySelector(drawn ? '.verdict' : '.sage-line')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
-    }
+      setTimeout(() => { if (here()) setParty('now') }, 1100)
+    } else play('wrong')
+    requestAnimationFrame(() => bench.current?.querySelector(drawn ? '.verdict' : '.bench-out')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
   const run = async () => {
     if (busy || !source.trim()) return
-    const outcome = await check(level.id, source)
+    const left = typing || building ? 0 : gaps.gaps - Object.keys(placed).length
+    const outcome = left ? { ok: false, failure: gapsLeft(left), early: true } : await check(level.id, source)
     if (!outcome) return
     mark(outcome)
     tell(outcome)
@@ -171,70 +172,79 @@ function Level({ level }) {
     goal.classList.add('is-called')
   }
 
-  const startAgain = () => {
-    if (building) setPicked([])
-    else clearDraft(key)
-    update({ code: level.starter ?? '', result: null, reward: null })
+  // The lesson is where you left it, when you come back from the data.
+  const spot = useRef(0)
+  const show = id => {
+    if (part === 'learn') spot.current = brief.current.scrollTop
+    setPart(id)
+    requestAnimationFrame(() => {
+      brief.current.scrollTop = id === 'learn' ? spot.current : 0
+      if (id === 'learn') brief.current.focus({ preventScroll: true })
+    })
   }
 
+  const startAgain = () => {
+    if (typing || drawn) { clearDraft(key); update({ code: level.starter ?? '' }) } else { setPicked([]); update({ placed: {} }); setRound(n => n + 1) }
+    update({ result: null, reward: null })
+  }
+  const answerBy = way => { setTyping(way); update({ result: null }) }
+
   const problem = result && !result.ok ? result.failure ?? result.error?.message ?? [...new Set([result.message, ...(result.tests ?? []).filter(t => !t.ok).map(t => t.message)])].join(' ') : ''
-  const says = busy ? { mood: 'thinking', text: waiting(status, level.kind) } : verdict(result, building)
+  const onward = reward && party !== 'now' && <Link className="btn btn-line" to={next?.to ?? '/map'}>{next ? go(next) : 'Back to the map'}</Link>
 
   return (
-    <div className={`play${level.language ? ' has-langs' : ''}${drawn ? ' is-traffic' : ''}`} data-line={level.line}>
-      <div className="play-head">
-        <Link to={`/map/${level.line}`} className="play-line" aria-label={`${lineOf(level.line).name} line map`}><Bullet line={level.line} /></Link>
-        <Strip item={level} arrived={Boolean(reward) && !evenings.playing} />
-        <span className="play-xp">{level.xp} XP{isDaily && ', plus today’s bonus'}</span>
-      </div>
+    <div className={`play${drawn ? ' is-traffic' : ''}`} data-line={level.line}>
+      <WorkBar item={level} title={level.title} arrived={Boolean(reward) && !evenings.playing} parts={PARTS} part={part} onPart={show} onRun={drawn ? undefined : run}>
+        {!drawn && <button className="btn btn-main tool-run" onClick={run} disabled={busy || !source.trim()} title="Ctrl or ⌘ + Enter"><Go size={17} />{busy ? 'Running…' : 'Run'}</button>}
+        <button className="btn tool-again" onClick={startAgain} title="Start again"><Again size={19} /><span>Start again</span></button>
+        {!drawn && <Modes typing={typing} onChange={answerBy} />}
+        {level.language && <LanguageSwitch language={level.language} />}
+        <span className="workbar-end"><Stars count={starsFor(effort)} size={19} /><span className="play-xp">{level.xp} XP{isDaily && ', plus today’s bonus'}</span></span>
+      </WorkBar>
 
-      <article className="brief">
-        <h1>{level.title}</h1>
-        <Tabs tabs={TABS} open={tab} onOpen={setTab} label="Lesson" />
-        <div className="lesson" id="lesson" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-          {/* Kept mounted, so the explainer stays on its step while you look at the data. */}
-          <div className="lesson-part" hidden={tab !== 'learn'}><Learn level={level} onDone={yourTurn} /></div>
-          {tab === 'data' && <DataPeek tables={level.tables} extra={level.extraTables} collections={level.collections} data={level.data} />}
-          {tab === 'files' && <GivenFiles files={level.given} kind={level.kind} />}
-          <div className="lesson-part" hidden={tab !== 'help'}><Help level={level} code={drawn ? wordsOf(code, level.scene) : source} problem={problem} help={help} setHelp={setHelp} onReveal={() => setHelp(h => ({ ...h, revealed: true }))} /></div>
-        </div>
+      <article className="brief" ref={brief} tabIndex={-1} aria-label="Lesson">
+        {/* Kept mounted, so the explainer stays on its step while you look at the data. */}
+        <div className="lesson-part" hidden={part !== 'learn'}><Learn level={level} onDone={yourTurn} /></div>
+        {part !== 'learn' && <PartHead name={PARTS.find(([id]) => id === part)[1]} back="Back to the lesson" onBack={() => show('learn')} />}
+        {part === 'data' && <DataPeek tables={level.tables} extra={level.extraTables} collections={level.collections} data={level.data} />}
+        {part === 'files' && <GivenFiles files={level.given} kind={level.kind} />}
+        <div className="lesson-part" hidden={part !== 'help'}><Help level={level} code={drawn ? wordsOf(code, level.scene) : source} problem={problem} help={help} setHelp={setHelp} onReveal={() => setHelp(h => ({ ...h, revealed: true }))} /></div>
       </article>
 
-      <div className="bench" ref={bench} data-result={result ? (result.ok ? 'go' : 'stop') : undefined}>
+      <div className="bench" ref={bench}>
         <section className="goal" tabIndex={-1}>
           <h2>Your job</h2>
-          <Stars count={starsFor(effort)} size={22} />
-          {level.language && <LanguageSwitch language={level.language} />}
           <p><Rich>{level.task}</Rich></p>
+          {(hasData || level.given) && <p className="goal-more">{hasData && <button onClick={() => show('data')}>See the data</button>}{level.given && <button onClick={() => show('files')}>See the files</button>}</p>}
           {drawn && <Suspense fallback={null}><Wanted goals={level.tests} tests={result?.tests} drawing={readDrawing(code)} old={evenings.isNew} playing={evenings.playing || busy} /></Suspense>}
         </section>
         {drawn && (
           <Suspense fallback={<div className="board-sky" />}>
             <Board item={level} value={code} onChange={edit} {...evenings.board}>
-              <button className="btn btn-quiet" onClick={startAgain}>Start again</button>
-              {reward && !party && !evenings.playing && <Link className="btn btn-line" to={next?.to ?? '/map'}>{next ? go(next) : 'Back to the map'}</Link>}
+              {!evenings.playing && onward}
             </Board>
           </Suspense>
         )}
-        {!drawn && <section className="bench-code" aria-label="Your code">
-          {building
-            ? <Tiles tiles={level.tiles} order={order} picked={picked} onChange={setPicked} stacked={level.joiner === '\n'} guide={nextTile(level, picked)} />
-            : <Editor key={key} kind={level.kind} schema={schema} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." />}
-          <div className="bench-bar">
-            <button className="btn btn-main btn-big" onClick={run} disabled={busy || !source.trim()}>{busy ? 'Running…' : 'Run'}</button>
-            <button className="btn btn-quiet" onClick={startAgain}>Start again</button>
-            {reward && !party && <Link className="btn btn-line" to={next?.to ?? '/map'}>{next ? go(next) : 'Back to the map'}</Link>}
-            {!building && !reward && <span className="quiet wide-only">{level.kind === 'spring' ? 'Imports are added for you' : 'Ctrl or ⌘ + Enter runs it'}</span>}
-          </div>
-        </section>}
-        {!drawn && <section className="bench-out" aria-label="Result">
-          <Rails line={level.line} state={busy ? 'check' : !result ? 'wait' : result.ok ? 'go' : 'stop'} />
-          <div className="sage-line" role="status"><Owl size={58} mood={says.mood} /><p className="bubble">{says.text}</p></div>
-          {result && !busy && <div className="details"><Details level={level} result={result} />{reward && <SageReview language={level.language ?? level.kind} code={source} />}</div>}
-        </section>}
+        {!drawn && (
+          <section className="bench-code" aria-label="Your code">
+            {typing ? <Editor key={key} kind={level.kind} schema={schema} value={code} onChange={edit} onRun={run} placeholder="Write your code here" label="Code editor. Press Escape then Tab to leave." />
+              : building ? <Tiles tiles={level.tiles} order={order} picked={picked} onChange={setPicked} stacked={level.joiner === '\n'} guide={nextTile(level, picked)} />
+              : <Gaps key={`${key} ${round}`} gaps={gaps} kind={level.kind} placed={placed} done={Boolean(reward)} onChange={now => update({ placed: now, ...(result?.early && { result: null }) })} />}
+          </section>
+        )}
+        {!drawn && !shut && (result || slow) && (
+          <Result
+            busy={busy} onClose={() => setShut(true)}
+            says={slow ? { mood: 'thinking', text: waiting(status, level.kind) } : verdict(result)}
+            picture={!busy && result?.ok && <Rails line={level.line} state={party ? 'here' : 'go'} />}
+            tools={onward || (!busy && !result.ok && part !== 'help' && <button className="btn btn-quiet" onClick={() => show('help')}>Get a hint</button>)}
+          >
+            {result && <div className="details"><Details level={level} result={result} />{reward && <SageReview language={level.language ?? level.kind} code={source} />}</div>}
+          </Result>
+        )}
       </div>
-      {party && (
-        <Celebrate line={level.line} reward={reward} title={`Arrived at ${level.name}`} learned={level.takeaway} next={next} onClose={() => setParty(false)}>
+      {party === 'now' && (
+        <Celebrate line={level.line} reward={reward} title={`Arrived at ${level.name}`} learned={level.takeaway} next={next} onClose={() => setParty('over')}>
           <BigStars count={reward.stars} />
         </Celebrate>
       )}
