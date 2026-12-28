@@ -79,8 +79,8 @@ The backend's address is in `frontend/.env.production`. Change it there if you h
 
 Without these steps the game works, but the sign-in button stays hidden.
 
-1. **Database.** In the Vercel project, open **Storage → Create Database → Neon**. Pick the free plan and the region **Washington, D.C. (iad1)**, which is where the API runs, and connect it to the project. This adds `DATABASE_URL`. The build creates the tables
-2. **Google.** In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create a project and set the audience to **External**. Create a client of type **Web application** with your site's address and `http://localhost`, `http://localhost:5173` as **Authorized JavaScript origins**. Leave the redirect URIs empty
+1. **Database.** In the Vercel project, open **Storage → Create Database → Neon**. Pick the free plan and the region **Washington, D.C. (iad1)**, which is where the API runs. Turn **Managed Better Auth** off, as CodeSage has its own sign-in. Then connect it to the project. This adds `DATABASE_URL`. The build creates the tables
+2. **Google.** In [Google Cloud Console](https://console.cloud.google.com/auth/clients), create a project and set the audience to **External**. Don't upload a logo, or Google wants to verify the app first. Create a client of type **Web application** with your site's address and `http://localhost`, `http://localhost:5173` as **Authorized JavaScript origins**. Leave the redirect URIs empty
 3. On the **Audience** page, press **Publish app**, so anyone can sign in
 4. Put the client ID in `frontend/src/config.js` and deploy. It isn't a secret. The client *secret* isn't used, so don't copy it anywhere
 
