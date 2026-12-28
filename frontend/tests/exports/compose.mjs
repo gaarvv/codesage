@@ -38,7 +38,7 @@ export async function startCompose(folder, id, live) {
     return `started with Docker, and answered ${live.length} requests and switches`
   } catch (e) {
     const { said } = await compose('logs --no-color --tail 40')
-    throw new Error(`${e.message}\n${times.join('\n')}\n${said.slice(-6000)}`, { cause: e })
+    throw new Error(`${e.message}\n${times.join('\n')}\n${said.slice(-3000)}`, { cause: e })
   } finally {
     if (!process.env.STAY) await compose('down -v --remove-orphans')
   }

@@ -1282,6 +1282,8 @@ test('an unknown ticket is not ready', async () => {
   // What's asked when it runs with Docker. A GET may need a moment, as events take one.
   live: [
     ['GET /api/menu/dishes', undefined, 200, 'Fish & chips'],
+    ['GET /api/orders/orders', undefined, 200, '[]'],
+    ['GET /api/kitchen/tickets', undefined, 200, '[]'],
     ['POST /api/orders/orders', { guest: 'Ann', dish: 1, count: 2 }, 201, '"total":900'],
     ['GET /api/kitchen/tickets', undefined, 200, '"guest":"Ann"'],
     ['stop kitchen'],

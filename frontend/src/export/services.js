@@ -150,7 +150,7 @@ export function servicesProject({ files, given, build, project, stage, site, pag
       run: [
         'You need [Docker](https://docs.docker.com/get-docker/). It gets everything else by itself. The first start takes a few minutes.',
         code('docker compose up --build'),
-        'Then open http://localhost:8080 in your browser.',
+        'Then open http://localhost:8080 in your browser. Each service needs a few seconds until it’s there.',
         '### Switch one off', `They don’t all have to be there. Stop one, use the page, and start it again:`, code(`docker compose stop ${away}`), code(`docker compose start ${away}`),
         ...(topic ? ['### Listen in', `This shows every event in \`${topic}\`, from the beginning:`, code(`docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ${topic} --from-beginning`)] : []),
         '### Clean up', 'This stops everything. With `-v`, it also deletes the data:', code('docker compose down'),
