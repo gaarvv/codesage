@@ -51,22 +51,38 @@ const OPEN = 'A query waited in vain, because a transaction is still open. End e
 /**
  * @param pause  the way to the database. While two callers are played, others can come in here.
  * @param busy   gets each query as long as it runs, so that nobody takes it for somebody who waits
+ * @param timer  whose clock says when somebody has waited too long
+ * @param shared what several programs with the same connection have to know of each other
+ * @param schema where the tables of this program are. It thinks it has a database of its own.
  */
-export function createPg(db, { pause = null, busy = work => work } = {}) {
-  let holder = null // The client that is in a transaction.
-  let waiting = []
+export function createPg(db, { pause = null, busy = work => work, timer: clock = globalThis, shared = {}, schema = null } = {}) {
+  shared.waiting ??= []
+  shared.holder ??= null // The client that is in a transaction.
   let stopped = false
-  const free = client => { if (holder !== client) return; holder = null; const all = waiting; waiting = []; all.forEach(go => go()) }
-  const patience = (message, sign) => new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error(message)), PATIENCE); sign(() => { clearTimeout(timer); resolve() }) })
-  const turn = async client => { while (holder && holder !== client) await patience(OPEN, go => waiting.push(go)) }
+  const mine = new Set()
+  const free = client => { if (shared.holder !== client) return; shared.holder = null; const all = shared.waiting; shared.waiting = []; all.forEach(go => go()) }
+  const patience = (message, sign) => new Promise((resolve, reject) => { const timer = clock.setTimeout(() => reject(new Error(message)), PATIENCE); sign(() => { clock.clearTimeout(timer); resolve() }) })
+  const turn = async client => { while (shared.holder && shared.holder !== client) await patience(OPEN, go => shared.waiting.push(go)) }
+  /** With several programs, one query after the other, each in its own tables. */
+  async function inPlace(work) {
+    if (!schema) return work()
+    const before = shared.last
+    let done
+    shared.last = new Promise(r => { done = r })
+    try {
+      await before
+      if (shared.path !== schema) { await db.exec(`set search_path to "${schema}"`); shared.path = schema }
+      return await work()
+    } finally { done() }
+  }
 
   async function send(client, query, values) {
     if (pause) await pause()
     await turn(client)
     if (stopped) return new Promise(() => {}) // A program that has ended doesn't touch the database again.
     const text = typeof query === 'string' ? query : query?.text ?? ''
-    if (/^\s*(begin|start\s+transaction)\b/i.test(text)) holder = client
-    try { return await busy(ask(db, query, values)) } finally { if (/^\s*(commit|rollback(?!\s+to)|end)\b/i.test(text)) free(client) }
+    if (/^\s*(begin|start\s+transaction)\b/i.test(text)) { shared.holder = client; mine.add(client) }
+    try { return await busy(inPlace(() => ask(db, query, values))) } finally { if (/^\s*(commit|rollback(?!\s+to)|end)\b/i.test(text)) free(client) }
   }
 
   class Pool extends EventEmitter {
@@ -97,7 +113,10 @@ export function createPg(db, { pause = null, busy = work => work } = {}) {
     }
     async end() { this.#ended = true }
   }
-  return { module: { Pool, Client: Pool, types: { setTypeParser() {} } }, stop() { stopped = true } }
+  return { module: { Pool, Client: Pool, types: { setTypeParser() {} } },
+    /** Whoever stops in the middle of a transaction has never done any of it. */
+    async stop() { stopped = true; if (mine.has(shared.holder)) { await inPlace(() => db.exec('rollback')); free(shared.holder) } },
+  }
 }
 
 /** `@electric-sql/pglite` itself, which the project's own tests use as a fresh database. */

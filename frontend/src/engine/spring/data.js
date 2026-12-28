@@ -373,7 +373,25 @@ export function createDatabase(rt) {
     return repo
   }
 
-  return { isRepository, createRepository, checkEntities, transaction, 
+  // ---- What stays when the program ends ----
+  /** Everything in the tables, without the classes of this program. */
+  function dump() {
+    const plain = v => (v instanceof Link ? { link: v.cls.name, id: v.id } : v instanceof JObj && v.cls.kind === 'enum' ? { enum: v.cls.name, name: v.name } : v)
+    return [...tables].map(([name, t]) => ({ name, next: t.next, rows: [...t.rows].map(([k, row]) => [k, Object.fromEntries(Object.entries(row).map(([f, v]) => [f, plain(v)]))]) }))
+  }
+  function restore(kept) {
+    const back = v => {
+      if (v === null || Object.getPrototypeOf(v) !== Object.prototype) return v
+      const cls = rt.classes.get(v.link ?? v.enum)
+      if (v.link) return new Link(cls, v.id)
+      rt.ready(cls)
+      return cls.statics[v.name]
+    }
+    for (const { name, next, rows } of kept) tables.set(name, { cls: rt.classes.get(name), next, rows: new Map(rows.map(([k, row]) => [k, Object.fromEntries(Object.entries(row).map(([f, v]) => [f, back(v)]))])) })
+  }
+
+  return { isRepository, createRepository, checkEntities, transaction, dump, restore,
+    get inside() { return Boolean(open) },
     /** Each request has its own objects and its own transaction, also if another one comes in between. */
     inRequest(work) { const outer = [open, session]; open = null; session = new Map(); try { return work() } finally { [open, session] = outer } } }
 }

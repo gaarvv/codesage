@@ -30,7 +30,7 @@ export class Native { constructor(type, state = {}) { this.type = type; Object.a
 /** An object of a class the learner wrote, or an exception. */
 export class JObj { constructor(cls) { this.cls = cls; this.f = Object.create(null) } }
 /** A class used as a value, for calls like Math.max or Status.OPEN. */
-export class ClassRef { constructor(name, cls = null) { this.name = name; this.cls = cls } }
+export class ClassRef { constructor(name, cls = null, array = 0) { this.name = name; this.cls = cls; this.array = array } }
 
 /** A Java exception on its way up the call stack. */
 export class Thrown extends Error {
@@ -73,7 +73,7 @@ export const EXCEPTIONS = {
   ConcurrentModificationException: 'RuntimeException', IllegalMonitorStateException: 'RuntimeException', EmptyStackException: 'RuntimeException',
   NegativeArraySizeException: 'RuntimeException', ArrayIndexOutOfBoundsException: 'IndexOutOfBoundsException', StringIndexOutOfBoundsException: 'IndexOutOfBoundsException',
   CloneNotSupportedException: 'Exception', TimeoutException: 'Exception',
-  IOException: 'Exception', InterruptedException: 'Exception',
+  IOException: 'Exception', InterruptedException: 'Exception', ConnectException: 'IOException', HttpTimeoutException: 'IOException',
   ResponseStatusException: 'RuntimeException', DataAccessException: 'RuntimeException', DataIntegrityViolationException: 'DataAccessException',
   MethodArgumentNotValidException: 'Exception', HttpMessageNotReadableException: 'RuntimeException',
   MethodArgumentTypeMismatchException: 'RuntimeException', MissingServletRequestParameterException: 'Exception',
@@ -83,6 +83,10 @@ export const EXCEPTIONS = {
   DateTimeException: 'RuntimeException', DateTimeParseException: 'DateTimeException',
   AuthenticationException: 'RuntimeException', UsernameNotFoundException: 'AuthenticationException', AccessDeniedException: 'RuntimeException',
   AssertionError: 'Error', AssertionFailedError: 'AssertionError',
+  KafkaException: 'RuntimeException', RestClientException: 'RuntimeException', ResourceAccessException: 'RestClientException', UnknownContentTypeException: 'RestClientException', RestClientResponseException: 'RestClientException', HttpStatusCodeException: 'RestClientResponseException',
+  HttpClientErrorException: 'HttpStatusCodeException', HttpServerErrorException: 'HttpStatusCodeException',
+  ...Object.fromEntries(['BadRequest', 'Unauthorized', 'Forbidden', 'NotFound', 'MethodNotAllowed', 'NotAcceptable', 'Conflict', 'Gone', 'UnsupportedMediaType', 'UnprocessableContent', 'TooManyRequests'].map(n => [`HttpClientErrorException.${n}`, 'HttpClientErrorException'])),
+  ...Object.fromEntries(['InternalServerError', 'NotImplemented', 'BadGateway', 'ServiceUnavailable', 'GatewayTimeout'].map(n => [`HttpServerErrorException.${n}`, 'HttpServerErrorException'])),
 }
 
 /** The closest known word to a misspelt one, for "did you mean". */

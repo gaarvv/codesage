@@ -645,8 +645,8 @@ export function createLibrary(rt) {
       toUpperCase: c => new Chr(c.v.toUpperCase()), toLowerCase: c => new Chr(c.v.toLowerCase()), getNumericValue: c => (/\d/.test(c.v) ? Number(c.v) : /[a-z]/i.test(c.v) ? c.v.toLowerCase().charCodeAt(0) - 87 : -1), toString: c => str(c), valueOf: c => c, compare: (a, b) => num(a) - num(b),
     },
     LoggerFactory: { getLogger: () => new Native('Logger') },
-    System: { currentTimeMillis: () => Date.now(), nanoTime: () => Date.now() * 1e6, lineSeparator: () => '\n', identityHashCode: v => rt.identity(v) },
-    Thread: { sleep: ms => rt.turns?.pause(num(ms)), currentThread: () => new Native('Thread') }, ThreadLocalRandom: { current: () => construct.Random() },
+    System: { currentTimeMillis: () => rt.now(), nanoTime: () => rt.now() * 1e6, lineSeparator: () => '\n', identityHashCode: v => rt.identity(v) },
+    Thread: { sleep: ms => { rt.turns?.pause(num(ms)); rt.pass(num(ms)) }, currentThread: () => new Native('Thread') }, ThreadLocalRandom: { current: () => construct.Random() },
   }
   statics.IntStream.of = (...a) => new JStream(a.length === 1 && a[0] instanceof JArray ? a[0].items : a, 'int')
   for (const name of ['iterate', 'generate']) statics.IntStream[name] = (...a) => Object.assign(statics.Stream[name](...a), { kind: 'int' })

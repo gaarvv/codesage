@@ -10,6 +10,9 @@ import { Problem, tools } from './objects.js'
 import { createRedis } from './redis/server.js'
 import { redisTools } from './redis/tools.js'
 import { createSources, extras, inOrder, look, MISFIT, planted } from './sources.js'
+import { startServices } from './spring/services.js'
+import { servicesIn } from './world/make.js'
+import { complaintIn, playIn, sceneOf } from './world/scene.js'
 
 /** The learner's code comes first, so its line numbers are the ones in the editor. A file of theirs takes the place of a given one. */
 function sourcesOf(level, code, files, more = []) {
@@ -41,6 +44,11 @@ function client(app, sources, trace = []) {
   return { request, trace }
 }
 
+/** An exception that nobody caught, in words. */
+const uncaught = (sources, { text, hint, line }) => `${sources.find(line).where}${text.replace(/\b(java\.lang|org\.springframework\.web\.client)\./g, '')}${hint ? `. ${hint}` : ''}`
+/** Several services, for the levels that have them (see world/world.js). */
+const openWorld = (level, sources, settings) => startServices(servicesIn(level, sources.list.map(f => f.name)), sources.list, { settings, page: level.page, peers: level.peers, topics: level.topics })
+
 export const warm = async () => true
 
 /** Sandbox: a main method runs, and lines like "// GET /trains" are sent as requests once the app is up. */
@@ -61,12 +69,16 @@ export async function run({ code }) {
 }
 
 // ---- The window beside the editor: one app that keeps running, with everything it remembers ----
-let running = null // { app, sources }
+let running = null // { app, sources } or { world }
 
 export async function open({ level, files }) {
   running = null
   const sources = sourcesOf(level, undefined, files)
   try {
+    if (level?.services) {
+      running = { world: playIn(await openWorld(level, sources), e => uncaught(sources, e)) }
+      return { ok: true, states: running.world.states() }
+    }
     running = { app: startApp(sources.list, { page: level?.page }), sources }
     return { ok: true }
   } catch (e) {
@@ -77,12 +89,16 @@ export async function open({ level, files }) {
 /** One request to the open app. `gone` means there is none: the engine had to start again. */
 export async function ask({ method, url, headers, body }) {
   if (!running) return { gone: true }
+  if (running.world) return running.world.ask({ method, url, headers, body })
   const { app, sources } = running
   const { request, trace } = client(app, sources)
   const { status, body: reply, headers: own } = request(method, url, { rawBody: body, headers })
   const [type, text] = reply === undefined ? [] : typeof reply === 'string' ? ['text/plain;charset=UTF-8', reply] : ['application/json', JSON.stringify(reply)]
   return { status, headers: { ...(type && { 'content-type': type }), ...own }, text: text ?? '', thrown: trace.at(-1).thrown, logs: app.logs.splice(0) }
 }
+
+/** Switches one of the services on or off, or makes it slow. */
+export const flip = async ({ service, state }) => running?.world?.flip({ service, state }) ?? { gone: true }
 
 /**
  * Runs the learner's own JUnit tests. `suite: 'passes'` means they must pass on this
@@ -101,7 +117,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
   const sources = sourcesOf(level, code, files)
   let logs
   try {
-    logs = startApp(sources.list).logs
+    logs = level.services ? (await openWorld(level, sources)).logs : startApp(sources.list).logs
   } catch (e) {
     return { ok: false, error: explain(e, sources), logs: [] }
   }
@@ -112,8 +128,17 @@ export async function grade({ level, code, files, beat = () => {} }) {
     const more = extras(level, test)
     const all = more.length ? sourcesOf(level, code, files, more) : sources
     let app
+    let world
     const trace = []
     try {
+      if (level.services) {
+        world = await openWorld(level, all, test.settings)
+        app = world
+        const tell = e => explain(e, all).message
+        await test.run(sceneOf({ world, level, trace, words: e => uncaught(all, e), objectsOf: made => javaObjects(made.app.rt, tell), redis: made => made.app.redis.template }))
+        said ??= { ok: true, logs: app.logs }
+        return { name, group, ok: true, trace }
+      }
       if (test.suite) { runSuite(test, sources); return { name, group, ok: true } }
       const fresh = steps => { // every check gets a fresh app and a fresh database
         const made = startApp(all.list, { settings: test.settings, page: level.page, redis: createRedis() })
@@ -134,7 +159,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
       const thrown = trace.at(-1)?.thrown
       const message = thrown ?? (e instanceof JavaError || e instanceof Thrown ? explain(e, all).message : (e?.message ?? String(e)).replace(/but got undefined$/, 'but nothing came back'))
       const misfit = group === 'rule' && (e instanceof JavaError || e instanceof Problem)
-      return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace }
+      return { name, group, ok: false, message: misfit ? MISFIT + message : world ? complaintIn(trace, message) : message, trace, ...(world && { talk: world.talk }) }
     }
   }, beat)
   tests.push(...look(checks, sources.list.filter(f => f.mine), undefined, level.given))

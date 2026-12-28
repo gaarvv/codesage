@@ -13,6 +13,8 @@ export class JavaError extends Error {
 
 const PRIMITIVES = new Set(['int', 'long', 'double', 'float', 'boolean', 'char', 'byte', 'short', 'void'])
 const MODIFIERS = new Set(['public', 'private', 'protected', 'static', 'final', 'abstract', 'default', 'synchronized', 'transient', 'volatile', 'sealed'])
+/** Library classes with others inside, which are only known by both names. */
+const WITH_PARTS = new Set(['HttpClientErrorException', 'HttpServerErrorException'])
 const KEYWORDS = new Set([...PRIMITIVES, ...MODIFIERS, 'class', 'interface', 'enum', 'extends', 'implements', 'return', 'if', 'else', 'for', 'while', 'do', 'new', 'throw', 'throws', 'try', 'catch', 'finally', 'switch', 'case', 'break', 'continue', 'this', 'super', 'null', 'true', 'false', 'instanceof', 'import', 'package'])
 // >> isn't here: in List<List<String>> the same two signs close two lists.
 const OPERATORS = ['>>>=', '<<=', '>>=', '...', '->', '::', '==', '!=', '<=', '>=', '&&', '||', '++', '--', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<', '+', '-', '*', '/', '%', '=', '<', '>', '!', '~', '?', ':', '&', '|', '^', '(', ')', '{', '}', '[', ']', ';', ',', '.', '@']
@@ -134,6 +136,7 @@ export function parse(code, firstLine = 1) {
     else {
       base = name('a type')
       while (is('.') && isName(1)) { p++; within = base; base = name('a type') }
+      if (WITH_PARTS.has(within)) { base = `${within}.${base}`; within = null } // HttpClientErrorException.NotFound
     }
     const args = is('<') ? typeArgs() : []
     let dims = 0
@@ -564,7 +567,7 @@ export function parse(code, firstLine = 1) {
     if (accept('(')) { const inner = expression(); expect(')'); return inner }
     if (k === 'name') {
       // List<String>::new and Trip[]::new are the only places a type stands alone.
-      const ref = is('<', 1) || is('[', 1) ? attempt(() => { const t = type(); if (!is('::')) throw new JavaError('no', line); return { t: 'name', name: t.name, array: t.dims, line } }) : null
+      const ref = is('<', 1) || is('[', 1) ? attempt(() => { const t = type(); if (is('.') && is('class', 1)) { p += 2; return { t: 'classLiteral', name: t.name, array: t.dims, line } } if (!is('::')) throw new JavaError('no', line); return { t: 'name', name: t.name, array: t.dims, line } }) : null
       if (ref) return ref
       p++
       return is('(') ? { t: 'call', on: null, name: v, args: args(), line } : { t: 'name', name: v, line }

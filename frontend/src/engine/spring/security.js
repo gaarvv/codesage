@@ -76,7 +76,6 @@ export function installSecurity(rt) {
   rt.extraMethods.SessionConfigurer = { sessionCreationPolicy: s => s }
   rt.extraConstants.SessionCreationPolicy = { STATELESS: 1, IF_REQUIRED: 2, ALWAYS: 3, NEVER: 4 }
   rt.extraStatics.Customizer = { withDefaults: () => () => undefined }
-  rt.extraConstants.HttpMethod = Object.fromEntries(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map(m => [m, new Native('HttpMethod', { name: m, text: m })]))
   const after = r => { if (r.h.closed) rt.raise('IllegalStateException', 'Can’t configure requestMatchers after anyRequest', 'anyRequest() must be the last rule.') }
   rt.extraMethods.Rules = {
     requestMatchers: (r, ...a) => { after(r); const method = a[0] instanceof Native ? a[0].name : null; const paths = (method ? a.slice(1) : a).map(pathTest); return new Native('Rule', { h: r.h, test: (verb, path) => (!method || method === verb) && (!paths.length || paths.some(p => p(path))) }) },

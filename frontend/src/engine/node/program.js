@@ -6,6 +6,7 @@ import { Buffer, crypto, promisify } from './crypto.js'
 import { EventEmitter } from './events.js'
 import { dispatch, makeExpress } from './express.js'
 import { format, inspect } from './inspect.js'
+import { kafkaPackage } from './kafka.js'
 import { createPg, createPglite } from './pg.js'
 import { redisPackage } from '../redis/client.js'
 import { createRedis } from '../redis/server.js'
@@ -66,9 +67,12 @@ function soon(fn, ...args) {
  * @param db     a Postgres, if the code needs one
  * @param clock  other timers than the usual ones: { setTimeout, clearTimeout }. Then, two callers are played.
  * @param redis  a server from redis/server.js, if it's not one of its own
+ * @param world  other services it can talk to, and their clock (see world/world.js). They know this one as `name`.
+ * @param home   the folder this program lives in. The names of all files begin with it.
  */
-export function startProgram(files, { env = {}, db, modules = {}, clock: other, redis = createRedis() } = {}) {
-  const clock = other ?? { setTimeout: (...a) => setTimeout(...a), clearTimeout: id => clearTimeout(id) }
+export function startProgram(files, { env = {}, db, modules = {}, clock: other, redis = createRedis(), world, name: called, home = '', shared } = {}) {
+  const BASE = home ? `${ROOT}/${home}` : ROOT
+  const clock = other ?? world?.clock ?? { setTimeout: (...a) => setTimeout(...a), clearTimeout: id => clearTimeout(id) }
   const logs = []
   const timers = new Set()
   const servers = new Map()
@@ -86,9 +90,10 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
     timers.add(t)
     return t
   }
-  const immediate = timer(other ? (fn, _, ...a) => other.setTimeout(fn, 0, ...a) : (fn, _, ...a) => soon(fn, ...a), other ? other.clearTimeout : stop => stop(), true)
+  const played = other ?? world?.clock
+  const immediate = timer(played ? (fn, _, ...a) => played.setTimeout(fn, 0, ...a) : (fn, _, ...a) => soon(fn, ...a), played ? played.clearTimeout : stop => stop(), true)
   const time = {
-    setTimeout: timer(clock.setTimeout, clock.clearTimeout, true), setInterval: timer(setInterval, clearInterval, false),
+    setTimeout: timer(clock.setTimeout, clock.clearTimeout, true), setInterval: world ? timer(world.clock.setInterval, world.clock.clearInterval, false) : timer(setInterval, clearInterval, false),
     clearTimeout: t => t?.stop?.(), clearInterval: t => t?.stop?.(), setImmediate: (fn, ...a) => immediate(fn, undefined, ...a), clearImmediate: t => t?.stop?.(),
   }
   const crash = e => { if (!(e instanceof Exit)) write('error')(e) }
@@ -119,14 +124,23 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
       return server
     },
   }
+  /** Asks another service. What goes wrong looks as it does in Node. */
+  async function visit(url, { method, headers, body, signal }) {
+    const { reply, fail, to } = await world.ask(called, url.href, { method, headers, body }, signal)
+    if (reply) return new Response([204, 304].includes(reply.status) ? null : reply.text, { status: reply.status, headers: reply.headers })
+    if (fail === 'late') throw signal.reason
+    const [code, message] = { off: ['ECONNREFUSED', `connect ECONNREFUSED ${url.host}`], unknown: ['ENOTFOUND', `getaddrinfo ENOTFOUND ${url.hostname}`], lost: ['UND_ERR_SOCKET', 'other side closed'] }[fail]
+    throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(message), { code }), service: to })
+  }
   async function reach(target, options = {}) {
     const url = new URL(target?.url ?? target)
     const { method = 'GET', headers = {}, body, signal } = options
     signal?.throwIfAborted()
     const found = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? servers.get(Number(url.port || 80)) : null
+    const typed = body !== undefined && !new Headers(headers).has('content-type') ? { 'content-type': 'text/plain;charset=UTF-8' } : {}
+    if (!found && world) return visit(url, { method: method.toUpperCase(), headers: { ...typed, ...Object.fromEntries(new Headers(headers)) }, body: body === undefined ? undefined : String(body), signal })
     if (!found) throw Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error(`connect ECONNREFUSED ${url.host}`), { code: 'ECONNREFUSED' }) })
-    const sent = Object.fromEntries(new Headers(headers))
-    if (body !== undefined && !('content-type' in sent)) sent['content-type'] = 'text/plain;charset=UTF-8'
+    const sent = { ...typed, ...Object.fromEntries(new Headers(headers)) }
     const answer = dispatch(found.app, { method: method.toUpperCase(), url: url.pathname + url.search, headers: { host: url.host, ...sent }, rawBody: body === undefined ? undefined : String(body), patience: 20_000 })
     const given = signal ? await Promise.race([answer, new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))]) : await answer
     return new Response([204, 304].includes(given.status) ? null : given.text, { status: given.status, headers: given.headers })
@@ -137,21 +151,21 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
   const express = makeExpress(network, (e, text) => { unhandled.push(e); queueMicrotask(() => queueMicrotask(() => write('error')(text))) }, path => files[nameOf(path)]) // after 'finish', like the real one
   const events = Object.assign(EventEmitter, { default: EventEmitter })
   const tooMuch = (what, name) => { throw new Error(`${what} doesn’t work on CodeSage. ${name}`) }
-  const nameOf = path => tidyPath(String(path).startsWith('/') ? String(path) : `${ROOT}/${path}`).slice(ROOT.length + 1)
+  const nameOf = path => tidyPath(String(path).startsWith('/') ? String(path) : `${BASE}/${path}`).slice(ROOT.length + 1)
   const read = (path, encoding) => {
     const name = nameOf(path)
     if (!(name in files)) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${path}'`), { code: 'ENOENT', path })
     return encoding ? files[name] : Buffer.from(files[name])
   }
   const encodingOf = o => (typeof o === 'string' ? o : o?.encoding)
-  const pg = db && createPg(db, other && { pause: () => new Promise(done => { time.setTimeout(done, 0) }), busy: other.busy })
+  const pg = db && createPg(db, other ? { pause: () => new Promise(done => { time.setTimeout(done, 0) }), busy: other.busy } : world && { busy: world.clock.busy, timer: world.clock, shared, schema: called })
   const BUILT_IN = {
     express: () => express,
     events: () => events,
     crypto: () => crypto,
     buffer: () => ({ Buffer }),
     util: () => ({ promisify, inspect: v => inspect(v), format, isDeepStrictEqual: (a, b) => { try { assertStrict.deepEqual(a, b); return true } catch { return false } } }),
-    path: () => ({ join: (...p) => (p[0]?.startsWith('/') ? join(...p) : join(...p).slice(1)), resolve: (...p) => join(...(p.some(x => x.startsWith('/')) ? p.slice(p.findLastIndex(x => x.startsWith('/'))) : [ROOT, ...p])), dirname: folderOf, basename: (p, end = '') => p.split('/').pop().replace(new RegExp(`${end.replace(/\./g, '\\.')}$`), ''), extname: p => /\.[^./]+$/.exec(p)?.[0] ?? '' }),
+    path: () => ({ join: (...p) => (p[0]?.startsWith('/') ? join(...p) : join(...p).slice(1)), resolve: (...p) => join(...(p.some(x => x.startsWith('/')) ? p.slice(p.findLastIndex(x => x.startsWith('/'))) : [BASE, ...p])), dirname: folderOf, basename: (p, end = '') => p.split('/').pop().replace(new RegExp(`${end.replace(/\./g, '\\.')}$`), ''), extname: p => /\.[^./]+$/.exec(p)?.[0] ?? '' }),
     fs: () => ({ readFileSync: (p, o) => read(p, encodingOf(o)), existsSync: p => { try { read(p); return true } catch { return false } }, promises: { readFile: async (p, o) => read(p, encodingOf(o)) } }),
     'fs/promises': () => ({ readFile: async (p, o) => read(p, encodingOf(o)) }),
     'timers/promises': () => ({ setTimeout: (ms, value) => new Promise(resolve => { time.setTimeout(() => resolve(value), ms) }) }),
@@ -161,13 +175,15 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
     'assert/strict': () => assertStrict,
     test: () => { const last = suites.at(-1) ?? (suites.push(createTests()), suites[0]); return last.module },
     redis: () => redisModule,
+    '@confluentinc/kafka-javascript': () => (kafkaModule ??= kafkaPackage(world, called, { crash(e) { write('error')(e); if (e instanceof Error) unhandled.push(e) } })),
     ...modules,
     ...(pg && { pg: () => pg.module, '@electric-sql/pglite': () => createPglite(db) }),
   }
 
+  let kafkaModule = null
   const exits = []
   const process = {
-    env: { ...env }, argv: ['node', `${ROOT}/server.js`], cwd: () => ROOT, uptime: () => performance.now() / 1000, pid: 1, version: 'v24.0.0', platform: 'linux', exitCode: undefined,
+    env: { ...env }, argv: ['node', `${BASE}/server.js`], cwd: () => BASE, uptime: () => (world ? world.clock.globals.performance : performance).now() / 1000, pid: 1, version: 'v24.0.0', platform: 'linux', exitCode: undefined,
     memoryUsage: () => ({ rss: 50_000_000, heapUsed: 10_000_000, heapTotal: 20_000_000 }), hrtime: { bigint: () => BigInt(Math.round(performance.now() * 1e6)) },
     nextTick: (fn, ...a) => queueMicrotask(() => fn(...a)),
     stdout: { write: text => { write('log')(String(text).replace(/\n$/, '')); return true } }, stderr: { write: text => { write('error')(String(text).replace(/\n$/, '')); return true } },
@@ -186,6 +202,7 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
         const name = find(tidyPath(wanted.startsWith('/') ? wanted : `${folder}/${wanted}`))
         if (!name) {
           const near = didYouMean(wanted.replace(/^.*\//, '').replace(/\.js$/, ''), Object.keys(files).map(f => f.replace(/^.*\//, '').replace(/\.js(on)?$/, '')))
+          if (home && tidyPath(`${folder}/${wanted}`).split('/')[2] !== home) throw new NodeProblem(`Cannot find module '${wanted}'. That belongs to another service, and services share no files. Ask it with fetch, or listen to its events.`)
           throw new NodeProblem(`Cannot find module '${wanted}'.${near ? ` ${near.trim()}` : ''} Your files are: ${Object.keys(files).join(', ')}.`)
         }
         return run(name)
@@ -208,7 +225,7 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
     const wrong = syntaxError(name, code)
     if (wrong) throw Object.assign(wrong, { file: name })
     try {
-      const names = { require: requireFrom(folderOf(path)), module, exports: module.exports, __filename: path, __dirname: folderOf(path), console, process, Buffer, fetch: reach, ...time, global: undefined }
+      const names = { require: requireFrom(folderOf(path)), module, exports: module.exports, __filename: path, __dirname: folderOf(path), console, process, Buffer, fetch: reach, ...time, ...world?.clock.globals, global: undefined }
       new Function(...Object.keys(names), `'use strict';${code.replace(/^#!.*/, '')}\n//# sourceURL=${path}`).call(module.exports, ...Object.values(names))
       module.loaded = true
     } catch (e) { cache.delete(name); throw e }
@@ -217,7 +234,7 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
 
   return {
     logs, network, express, redis, redisModule, env: process.env, exits, unhandled,
-    load: name => run(find(`${ROOT}/${name.replace(/^\.\//, '')}`) ?? name),
+    load: name => run(find(`${BASE}/${name.replace(/^\.\//, '')}`) ?? name),
     fetch: reach,
     signal: name => signals.emit(name, name),
     /** Runs the tests of these files, and gives back what each one said. */
@@ -230,6 +247,9 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
       }
       return results
     },
-    stop() { for (const t of [...timers]) t.stop(); servers.clear(); pg?.stop() },
+    /** Answers one request, with the app that listens. */
+    answer: request => { const [found] = servers.values(); return dispatch(found.app, { ...request, patience: 20_000, clock }) },
+    get listens() { return servers.size > 0 },
+    stop() { for (const t of [...timers]) t.stop(); servers.clear(); kafkaModule?.leave(); return pg?.stop() },
   }
 }

@@ -40,5 +40,5 @@ it('The take-home project knows where every class of the library comes from', ()
     Throwable Error Exception RuntimeException StackOverflowError IllegalArgumentException IllegalStateException NullPointerException UnsupportedOperationException ArithmeticException ClassCastException IndexOutOfBoundsException
     NumberFormatException IllegalMonitorStateException NegativeArraySizeException ArrayIndexOutOfBoundsException StringIndexOutOfBoundsException CloneNotSupportedException InterruptedException AssertionError`.split(/\s+/)
   const known = new Set([...free, ...Object.values(PACKAGES).flatMap(names => names.split(' '))])
-  expect([...LIBRARY_TYPES, ...Object.keys(EXCEPTIONS)].filter(n => !known.has(n) && n !== 'AssertionFailedError')).toEqual([])
+  expect([...LIBRARY_TYPES, ...Object.keys(EXCEPTIONS)].filter(n => !known.has(n) && !n.includes('.') && n !== 'AssertionFailedError')).toEqual([])
 })

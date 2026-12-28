@@ -10,7 +10,10 @@ import { nodeTurns } from './node/turns.js'
 import { Problem, tools } from './objects.js'
 import { createRedis } from './redis/server.js'
 import { redisTools } from './redis/tools.js'
+import { startServices } from './node/services.js'
 import { extras, inOrder, look, MISFIT, planted } from './sources.js'
+import { folder, servicesIn } from './world/make.js'
+import { complaintIn, playIn, sceneOf } from './world/scene.js'
 
 const ENV = { NODE_ENV: 'development', API_KEY: 'signal-box-7', DATABASE_URL: 'postgres://localhost/railway' }
 
@@ -108,15 +111,30 @@ function typo(project) {
   return null
 }
 
+// ---- Several services, for the levels that have them (see world/world.js) ----
+const openWorld = async (level, all, env) => startServices(servicesIn(level, Object.keys(all)), all, { env: { ...ENV, ...level.env, ...env }, db: usesDatabase(level) ? await openDatabase() : undefined, peers: level.peers, topics: level.topics })
+const sceneIn = (world, level, project, trace) => sceneOf({
+  world, level, trace, words: e => explain(e, project).message,
+  objectsOf: ({ program }, name) => jsObjects({ load: file => program.load(file.slice(name.length + 1)) }, folder(name, project.all), e => complaint(e, project)),
+  redis: ({ program }) => world.run(() => program.redisModule.createClient({ disableOfflineQueue: true }).on('error', () => {}).connect()),
+})
+
 // ---- The window beside the editor: one app that keeps running, with everything it remembers ----
-let app = null // { program, handle, project }
+let app = null // { program, handle, project } or { world, play }
 
 export async function open({ level, files }) {
-  app?.program.stop()
+  await (app?.world?.close() ?? app?.program.stop())
   app = null
   const project = projectOf(level, undefined, files)
   const wrong = typo(project)
   if (wrong) return { ok: false, error: wrong }
+  if (level.services) {
+    try {
+      const world = await openWorld(level, project.all)
+      app = { world, play: playIn(world, e => explain(e, project).message) }
+      return { ok: true, states: app.play.states() }
+    } catch (e) { return { ok: false, error: explain(e, project) } }
+  }
   const db = usesDatabase(level) ? await openDatabase() : undefined
   if (db) await resetDatabase(db, setupOf(level, project.all))
   const program = startProgram(project.all, { env: { ...ENV, ...level.env }, db })
@@ -134,6 +152,7 @@ export async function open({ level, files }) {
 /** One request to the open app. `gone` means there is none: the engine had to start again. */
 export async function ask({ method, url, headers, body }) {
   if (!app) return { gone: true }
+  if (app.play) return app.play.ask({ method, url, headers, body })
   const { program, handle, project } = app
   const before = program.unhandled.length
   const { status, headers: given, text } = await dispatch(handle, { method, url, headers, rawBody: body, patience: 5000 })
@@ -141,7 +160,44 @@ export async function ask({ method, url, headers, body }) {
   return { status, headers: given, text, thrown: thrown && explain(thrown, project).message, logs: program.logs.splice(0) }
 }
 
+/** Switches one of the services on or off, or makes it slow. */
+export const flip = async ({ service, state }) => app?.play?.flip({ service, state }) ?? { gone: true }
+
 const TOO_SLOW = /never got a response|Took longer than|waited in vain|connections are taken|never ended/
+
+/** The result of all checks. `logs` is what the first failing one printed, or else the first one. */
+function verdict(level, project, checks, tests, logs) {
+  tests.push(...look(checks, Object.entries(project.mine).map(([name, text]) => ({ name, code: text })), undefined, level.given))
+  const failed = tests.filter(t => !t.ok)
+  const rule = checkRules(Object.values(project.mine).join('\n'), level.rules)
+  return { ok: failed.length === 0 && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null, tests, logs }
+}
+
+/** Every check gets a world of its own, with empty databases. */
+async function gradeWorld({ level, project, beat }) {
+  let first
+  try { first = await openWorld(level, project.all); await first.close() } catch (e) { return { ok: false, error: explain(e, project), logs: first?.logs ?? [] } }
+  const checks = level.checks ?? level.tests
+  let said = null
+  const tests = await inOrder(checks, async test => {
+    const { name, group } = test
+    const more = Object.fromEntries(extras(level, test).map(f => [f.name, f.code]))
+    const scene = { ...project, all: { ...project.all, ...more }, ours: Object.keys(more) }
+    const trace = []
+    let world
+    try {
+      await withLimit(async () => { world = await openWorld(level, scene.all, test.env); await test.run(sceneIn(world, level, scene, trace)) }, 8000)
+      said ??= { ok: true, logs: world.logs }
+      return { name, group, ok: true, trace }
+    } catch (e) {
+      const message = complaintIn(trace, complaint(e, scene))
+      if (said?.ok !== false) said = { ok: false, logs: world?.logs ?? [] }
+      const misfit = group === 'rule' && (e instanceof NodeProblem || e instanceof Problem || e instanceof TypeError || e instanceof ReferenceError)
+      return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace, talk: world?.talk }
+    } finally { await world?.close() }
+  }, beat)
+  return verdict(level, project, checks, tests, said?.logs.length ? said.logs : first.logs)
+}
 
 export async function grade({ level, code, files, beat = () => {} }) {
   const project = projectOf(level, code, files)
@@ -153,6 +209,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
   // First: does it start at all?
   const wrong = typo(project)
   if (wrong) return { ok: false, error: wrong, logs: [] }
+  if (level.services) return gradeWorld({ level, project, beat })
   let first
   try { first = (await start(project.all)).program } catch (e) {
     // The only thing that can go wrong this early is the learner's own schema.
@@ -198,12 +255,5 @@ export async function grade({ level, code, files, beat = () => {} }) {
       return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace }
     } finally { program.stop() }
   }, beat)
-  tests.push(...look(checks, Object.entries(project.mine).map(([name, text]) => ({ name, code: text })), undefined, level.given))
-  const failed = tests.filter(t => !t.ok)
-  const rule = checkRules(Object.values(project.mine).join('\n'), level.rules)
-  return {
-    ok: failed.length === 0 && rule.ok,
-    message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null,
-    tests, logs: said?.logs.length ? said.logs : first.logs,
-  }
+  return verdict(level, project, checks, tests, said?.logs.length ? said.logs : first.logs)
 }

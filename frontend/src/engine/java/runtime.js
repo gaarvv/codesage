@@ -14,7 +14,8 @@ const FUNCTIONS = new Set(Object.keys(FACES).filter(n => !['Comparable', 'Iterab
 const DOUBLES = new Set(['DoubleSupplier', 'ToDoubleFunction', 'ToDoubleBiFunction', 'DoubleUnaryOperator', 'DoubleBinaryOperator'])
 const PACKAGE = {
   'java.lang.': ['Throwable', 'Error', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NullPointerException', 'UnsupportedOperationException', 'ArithmeticException', 'ClassCastException', 'IndexOutOfBoundsException', 'ArrayIndexOutOfBoundsException', 'StringIndexOutOfBoundsException', 'NegativeArraySizeException', 'NumberFormatException', 'IllegalMonitorStateException', 'StackOverflowError', 'InterruptedException', 'CloneNotSupportedException'],
-  'java.util.': ['NoSuchElementException', 'ConcurrentModificationException', 'EmptyStackException'], 'java.util.concurrent.': ['TimeoutException'], 'java.io.': ['IOException'],
+  'java.util.': ['NoSuchElementException', 'ConcurrentModificationException', 'EmptyStackException'], 'java.util.concurrent.': ['TimeoutException'], 'java.io.': ['IOException'], 'java.net.': ['ConnectException'], 'java.net.http.': ['HttpTimeoutException'],
+  'org.springframework.web.client.': Object.keys(EXCEPTIONS).filter(n => /^(RestClient|ResourceAccess|UnknownContentType|HttpStatusCode|HttpClientError|HttpServerError)/.test(n)),
 }
 const packageOf = name => Object.keys(PACKAGE).find(p => PACKAGE[p].includes(name)) ?? ''
 const NO = Symbol('no such method')
@@ -22,7 +23,7 @@ const NO = Symbol('no such method')
 export function createRuntime(program) {
   const logs = []
   const classes = new Map()
-  const rt = { logs, classes, intercept: null, turns: null, extraMethods: {}, extraStatics: {}, extraConstants: {}, extraConstruct: {}, extraCalls: {}, also: {} }
+  const rt = { logs, classes, intercept: null, turns: null, extraMethods: {}, extraStatics: {}, extraConstants: {}, extraConstruct: {}, extraCalls: {}, also: {}, now: () => Date.now(), pass: () => {} }
   let made = 0
 
   // ---- Classes ----
@@ -152,7 +153,7 @@ export function createRuntime(program) {
   function plainText(v) {
     if (v.cls.kind === 'enum') return v.name
     if (v.cls.kind === 'record') return `${called(v.cls)}[${v.cls.components.map(c => `${c.name}=${str(v.f[c.name])}`).join(', ')}]`
-    if (isA(v.cls, 'Throwable')) { const message = messageOf(v); return `${packageOf(v.cls.name)}${called(v.cls)}${message === null ? '' : `: ${message}`}` }
+    if (isA(v.cls, 'Throwable')) { const message = messageOf(v); return `${packageOf(v.cls.name)}${called(v.cls).replace('.', '$')}${message === null ? '' : `: ${message}`}` }
     if (v.base) return str(v.base)
     return `${called(v.cls)}@${identity(v).toString(16)}`
   }
@@ -503,7 +504,7 @@ export function createRuntime(program) {
       if (name === 'getSuppressed') return new JArray([...(target.suppressed ?? [])])
       if (name === 'getStackTrace') return new JArray([])
       if (name === 'printStackTrace') return void rt.log('error', str(target))
-      const more = rt.extraMethods[cls.name]?.[name]
+      const more = chain(cls).map(c => rt.extraMethods[c.name]?.[name]).find(Boolean)
       if (more) return more(target, ...args)
     }
     if (target.base && Object.hasOwn(tableOf(library.kindOf(target.base)), name)) return callLibrary(target.base, name, args, node)
@@ -863,7 +864,7 @@ export function createRuntime(program) {
       if (node.on.t === 'super') { const spot = parentOf(env.cls) && spotsOf(parentOf(env.cls))[node.name]; if (spot) return read(env.self, spot) }
       return field(evaluate(node.on, env), node.name, node.line, env)
     },
-    classLiteral: node => classRef(node.name) ?? refOf(node.name),
+    classLiteral: node => (node.array ? new ClassRef(node.name, classes.get(node.name) ?? null, node.array) : classRef(node.name) ?? refOf(node.name)),
     lambda: (node, env) => (node.face ? asObject(lambda(node, env), classes.get(node.face)) : lambda(node, env)),
     methodRef: (node, env) => (node.face ? asObject(methodRef(node, env), classes.get(node.face)) : methodRef(node, env)),
     binary,

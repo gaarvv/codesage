@@ -1,0 +1,61 @@
+// What checks can do with several services: switch them off, slow them down,
+// lose their answers, and look at what they said to each other.
+import { scripted } from './peers.js'
+
+const YOU = 'you'
+const parse = ({ text, headers }) => { if (text === '' || text === undefined) return undefined; if (!/json/.test(headers['content-type'] ?? '')) return text; try { return JSON.parse(text) } catch { return text } }
+
+/**
+ * @param trace gets every request, to show next to a failed check
+ * @param words puts an exception that nobody caught into words
+ */
+export function worldTools(world, trace, words = e => String(e?.message ?? e)) {
+  const told = () => { world.hear?.forEach(f => f()); const [first] = world.thrown.splice(0); return first && words(first.error) }
+  async function knock(name, method, url, { body, rawBody, headers = {} } = {}) {
+    const s = world.find(name)
+    const sent = rawBody ?? (body === undefined ? undefined : JSON.stringify(body))
+    const before = world.now
+    told() // What was before belongs to something else.
+    const call = await world.run(() => world.ask(YOU, `${s.url}${url}`, { method, headers: { ...(sent !== undefined && { 'content-type': 'application/json' }), ...headers }, body: sent }))
+    if (world.clock) await world.clock.calm() // What it left running gets its turn too.
+    if (world.circle) throw world.circle
+    const { reply, fail } = call
+    const out = { status: reply?.status ?? 0, body: reply && parse(reply), headers: reply?.headers ?? {}, ms: world.now - before, fail }
+    trace.push({ method, url, body: body ?? rawBody, at: name, status: out.status, reply: fail ? { off: `${name} is off`, lost: `${name} went away before it could answer` }[fail] : out.body, thrown: told() })
+    return out
+  }
+  const some = async (what, name, work) => { trace.push({ call: `${what} ${name}` }); return work() }
+  const kafka = world.kafka
+  const t = {
+    http: (...a) => knock(world.front, ...a),
+    at: name => ({ http: (...a) => knock(name, ...a) }),
+    now: () => world.now,
+    forward: ms => some('time passes:', ms < 90_000 ? `${ms / 1000} seconds` : `${Math.round(ms / 60_000)} minutes`, () => world.forward(ms)),
+    // ---- Trouble ----
+    stop: (...names) => Promise.all(names.map(n => some('stop', n, async () => { world.note({ kind: 'stops', from: n }); await world.stop(n) }))),
+    start: async (...names) => { for (const n of names) await some('start', n, async () => { world.note({ kind: 'starts', from: n }); await world.start(n) }) },
+    restart: async name => { await t.stop(name); await t.start(name) },
+    slow: (name, ms) => { trace.push({ call: ms ? `${name} takes ${ms / 1000} s to answer` : `${name} is quick again` }); world.find(name).slow = ms },
+    lose: (name, count = 1) => { trace.push({ call: count ? `${name} does its work, but its answer gets lost${count === Infinity ? ', every time' : count > 1 ? `, ${count} times` : ''}` : `the answers of ${name} arrive again` }); world.find(name).lose = count },
+    dies: (name, plan) => { trace.push({ call: `${name} will die ${plan.telling ? `just before it says something in ${plan.telling}` : `while it asks ${plan.asking}`}` }); world.find(name).dies = plan },
+    // ---- What they said ----
+    calls: (to, wanted = '') => world.calls.filter(c => c.to === to && `${c.method} ${c.path}`.startsWith(wanted)).map(c => ({ from: c.from, method: c.method, path: c.path, headers: c.headers, body: parse({ text: c.body, headers: { 'content-type': 'json' } }), status: c.reply?.status, fail: c.fail })),
+    talk: world.talk,
+    // ---- Events ----
+    settle: async () => { const count = await kafka.settle(); if (count) trace.push({ call: 'the events arrive', upset: told() }) },
+    events: topic => kafka.read(topic),
+    tell: async (topic, key, value) => { trace.push({ call: `an event in ${topic}: ${key}` }); kafka.send(YOU, topic, { key: key === null ? null : String(key), value: typeof value === 'string' ? value : JSON.stringify(value) }) },
+    /** The last events come once more, as they do after a crash. */
+    again: async (name, topic, count = 1) => { trace.push({ call: `${name} gets the last events of ${topic} once more` }); kafka.groupsOf(name).forEach(g => kafka.back(g, topic, count)); await kafka.settle() },
+    replay: async (name, topic) => { trace.push({ call: `${name} reads ${topic} from the beginning` }); kafka.groupsOf(name).forEach(g => kafka.replay(g, topic)); await kafka.settle() },
+    /** Another service, which answers what the check says. */
+    async service(name, routes) {
+      const s = world.services.get(name) ?? world.add(name, () => scripted(routes))
+      if (s.up) await world.stop(name)
+      s.make = () => scripted(routes)
+      await world.start(name)
+      return { url: s.url, get calls() { return t.calls(name) }, stop: () => t.stop(name), start: () => t.start(name), slow: ms => t.slow(name, ms), lose: count => t.lose(name, count) }
+    },
+  }
+  return t
+}

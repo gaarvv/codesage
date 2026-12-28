@@ -108,6 +108,16 @@ const json = ({ limit = '100kb', strict = true } = {}) => function jsonParser(re
   next()
 }
 
+/** Leaves the body as it is, for whoever only hands it on. */
+const text = ({ type = 'text/plain', limit = '100kb' } = {}) => function textParser(req, res, next) {
+  const given = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+  const fits = [].concat(type).some(t => t === '*/*' || t === given || (t.endsWith('/*') && given.startsWith(t.slice(0, -1))))
+  if (req.rawBody === undefined || req.body !== undefined || !given || !fits) return next()
+  if (new TextEncoder().encode(req.rawBody).length > bytes(limit)) return next(Object.assign(new Error('request entity too large'), { name: 'PayloadTooLargeError', type: 'entity.too.large', status: 413, statusCode: 413, expose: true }))
+  req.body = req.rawBody
+  next()
+}
+
 const TYPES = { html: 'text/html', css: 'text/css', js: 'text/javascript', json: 'application/json', svg: 'image/svg+xml', txt: 'text/plain' }
 /** Sends the files of a folder, like the real express.static. `read` gives the text of a file, or undefined. */
 const filesFrom = read => folder => {
@@ -139,7 +149,7 @@ export function makeExpress(network, complain, read = () => undefined) {
     for (const m of ['use', 'all', ...METHODS.filter(x => x !== 'get')]) app[m] = (...args) => { router[m](...args); return app }
     return app
   }
-  return Object.assign(express, { Router: createRouter, json, static: filesFrom(read) })
+  return Object.assign(express, { Router: createRouter, json, text, static: filesFrom(read) })
 }
 
 const lower = headers => Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
@@ -150,10 +160,10 @@ function readQuery(search) {
 }
 
 /** Hands one request to an app. Resolves to { status, headers, text }. */
-export function dispatch(app, { method, url, headers = {}, rawBody, ip = '127.0.0.1', patience = 1500 }) {
+export function dispatch(app, { method, url, headers = {}, rawBody, ip = '127.0.0.1', patience = 1500, clock = globalThis }) {
   const [path, search = ''] = url.split('?')
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${method} ${url} never got a response. Send one with res.json(), or call next().`)), patience)
+    const timer = clock.setTimeout(() => reject(new Error(`${method} ${url} never got a response. Send one with res.json(), or call next().`)), patience)
     const sent = {}
     const events = new EventEmitter()
     // `trust proxy` says how many machines in front of us we believe when they name the visitor.
@@ -167,7 +177,7 @@ export function dispatch(app, { method, url, headers = {}, rawBody, ip = '127.0.
     })
     req.header = req.get
     const finish = (status, text) => {
-      clearTimeout(timer)
+      clock.clearTimeout(timer)
       res.statusCode = status
       res.headersSent = true
       res.writableEnded = true

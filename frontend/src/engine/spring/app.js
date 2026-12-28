@@ -6,10 +6,13 @@ import { didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thro
 import { createDatabase, DATA_TYPES } from './data.js'
 import { fromJson, toJson } from './json.js'
 import { installJunit } from './junit.js'
+import { installKafka, KAFKA_TYPES } from './kafka.js'
 import { installSecurity, SECURITY_TYPES } from './security.js'
 import { BEANS, KNOWN, REASON, STATUS, VERBS } from './names.js'
 import { installRedis, REDIS_TYPES } from './redis.js'
+import { installRest, REST_TYPES } from './rest.js'
 import { installAddresses } from './uri.js'
+import { createWorld } from '../world/world.js'
 
 const low = s => s[0].toLowerCase() + s.slice(1)
 const mark = (x, ...names) => x?.annotations?.find(a => names.includes(a.name)) ?? null
@@ -20,6 +23,8 @@ const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadab
 
 /** A part of a path in braces: its name, and what has to fit, if it says so. */
 const VARIABLE = /\{(\w+)(?::((?:[^{}]|\{[^{}]*\})+))?\}/g
+/** The end of a path that takes everything from there on: {*path} or **. */
+const REST = /\/(?:\{\*(\w+)\}|\*\*)$/
 
 // ---- HTTP types: ResponseEntity, HttpStatus, ProblemDetail ----
 function installHttp(rt) {
@@ -33,15 +38,16 @@ function installHttp(rt) {
   rt.extraConstants.Propagation = { REQUIRES_NEW: 1, REQUIRED: 2 }
   rt.extraConstants.EnumType = { STRING: 1, ORDINAL: 2 }
   rt.extraStatics.HttpStatus = { valueOf: c => Object.values(status).find(s => s.code === c || s.name === c) ?? rt.raise('IllegalArgumentException', `No matching constant for [${rt.str(c)}]`) }
-  rt.extraMethods.HttpStatus = { value: s => s.code, name: s => s.name, getReasonPhrase: s => REASON[s.code] }
+  const hundreds = (...n) => s => n.includes(Math.floor(s.code / 100))
+  rt.extraMethods.HttpStatus = { value: s => s.code, name: s => s.name, getReasonPhrase: s => REASON[s.code], is2xxSuccessful: hundreds(2), is3xxRedirection: hundreds(3), is4xxClientError: hundreds(4), is5xxServerError: hundreds(5), isError: hundreds(4, 5), isSameCodeAs: (s, o) => s.code === o.code }
   rt.extraStatics.ResponseEntity = {
     ok: (...a) => (a.length ? entity(200, a[0]) : builder(200)), status: s => builder(codeOf(s)), notFound: () => builder(404), noContent: () => builder(204), badRequest: () => builder(400),
     accepted: () => builder(202), internalServerError: () => builder(500), unprocessableContent: () => builder(422), created: uri => builder(201, { location: rt.str(uri) }),
     of: o => (o.value === null ? entity(404) : entity(200, o.value)),
   }
   rt.extraConstruct.ResponseEntity = (...a) => (a.length === 1 ? entity(codeOf(a[0])) : entity(codeOf(a.at(-1)), a[0]))
-  rt.extraMethods.BodyBuilder = { body: (b, v) => entity(b.code, v, b.headers), build: b => entity(b.code, null, b.headers), header: (b, k, v) => builder(b.code, { ...b.headers, [k.toLowerCase()]: v }), location: (b, uri) => builder(b.code, { ...b.headers, location: rt.str(uri) }) }
-  rt.extraMethods.ResponseEntity = { getBody: e => e.body, getStatusCode: e => Object.values(status).find(s => s.code === e.code) }
+  rt.extraMethods.BodyBuilder = { body: (b, v) => entity(b.code, v, b.headers), build: b => entity(b.code, null, b.headers), header: (b, k, v) => builder(b.code, { ...b.headers, [k.toLowerCase()]: v }), contentType: (b, m) => builder(b.code, { ...b.headers, 'content-type': m.text }), headers: (b, h) => builder(b.code, { ...b.headers, ...h.list }), location: (b, uri) => builder(b.code, { ...b.headers, location: rt.str(uri) }) }
+  rt.extraMethods.ResponseEntity = { getBody: e => e.body, getStatusCode: e => Object.values(status).find(s => s.code === e.code), getHeaders: e => new Native('HttpHeaders', { list: e.headers }) }
   installAddresses(rt)
   const problem = (code, detail = null) => {
     const p = new Native('ProblemDetail', { code, detail, title: REASON[code] ?? null, more: {} })
@@ -96,27 +102,33 @@ export const readSettings = text => Object.fromEntries(text.split('\n').map(l =>
  * Starts the learner's application. Throws a JavaError if Spring would refuse to start.
  * `code` is text, or a list of { name, code } files. A .properties file holds settings,
  * and `settings` overrules it, like the settings of the machine it runs on. `redis` is a
- * server from redis/server.js, if it's not one of its own.
+ * server from redis/server.js, if it's not one of its own. `world` is where it finds other services,
+ * which know it as `name`, and `kept` is what was in its database before (see world/world.js).
  */
-export function startApp(code, { settings = {}, page, redis: server } = {}) {
+export function startApp(code, { settings = {}, page, redis: server, world = createWorld(), name: called = 'app', kept } = {}) {
   const files = typeof code === 'string' ? [{ name: 'App.java', code }] : code
   const java = []
   let line = 1
   for (const f of files) {
+    line = f.from ?? line
     if (f.name.endsWith('.properties')) settings = { ...readSettings(f.code), ...settings }
-    else if (!/\.(html|css|js)$/.test(f.name)) java.push({ code: f.code, line })
+    else if (!/\.(html|css|js|sql)$/.test(f.name)) java.push({ code: f.code, line })
     line += f.code.split('\n').length
   }
   const program = parseAll(java)
   check(program, KNOWN)
   const rt = createRuntime(program)
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES])
+  rt.now = () => world.now
+  rt.pass = ms => { world.now += ms }
   rt.functional = new Set(['UserDetailsService'])
-  Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], Authentication: ['Principal'], GrantedAuthority: ['SimpleGrantedAuthority'], TypedTuple: ['DefaultTypedTuple'] })
+  Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], Authentication: ['Principal'], GrantedAuthority: ['SimpleGrantedAuthority'], TypedTuple: ['DefaultTypedTuple'], HttpStatus: ['HttpStatusCode'], StringJacksonJsonMessageConverter: ['RecordMessageConverter'] })
   const security = installSecurity(rt)
   const runTests = installJunit(rt)
   const http = installHttp(rt)
   const redis = installRedis(rt, server)
+  const rest = installRest(rt, { world, name: called })
+  const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown })
   const db = createDatabase(rt)
   const own = [...rt.classes.values()].filter(c => !c.native)
 
@@ -156,6 +168,9 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
   if (!cacheOn && own.some(c => c.methods.some(m => mark(m, 'Cacheable')))) rt.log('hint', '@Cacheable does nothing until a @Configuration class has @EnableCaching.')
   rt.beanHint = cls => (mark(cls, ...BEANS) || db.isRepository(cls) ? `Ask Spring for a ${cls.name} in your constructor, and call the method on that.` : null)
 
+  const part = f => r => f(r.req)
+  rt.extraMethods.HttpServletRequest = { getMethod: part(q => q.verb), getRequestURI: part(q => q.path), getQueryString: part(q => q.search || null), getHeader: (r, k) => r.req.headers[k.toLowerCase()] ?? null, getParameter: (r, k) => r.req.query.get(k) }
+
   // ---- Beans ----
   const beans = new Map() // class name or @Bean method to its one object
   const making = []
@@ -189,6 +204,7 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
     if (value) return setting(value, type, line)
     if (type.name === 'HttpSecurity') return security.http()
     if (type.name === 'StringRedisTemplate') return redis.template
+    if (type.name === 'KafkaTemplate') return kafka.template
     if (type.name === 'List' || type.name === 'Collection') return new JList(matching(type.args[0]).map(get))
     if (type.name === 'Set') return rt.library.construct.LinkedHashSet(new JList(matching(type.args[0]).map(get)))
     if (type.name === 'Map' && type.args[0]?.name === 'String') return rt.library.makeMap(matching(type.args[1]).map(s => [beanName(s), get(s)]))
@@ -225,27 +241,31 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
       for (const base of pathsOf(mark(cls, 'RequestMapping'))) for (const path of pathsOf(a)) {
         const full = clean(`${base}/${path}`)
         const names = []
+        const open = REST.exec(full)
+        const front = open ? full.slice(0, open.index) : full
         // {code} takes anything up to the next slash. {code:[a-z]+} only takes what fits.
         const grouped = fits => /(?<!\\)\((?!\?)/.test(fits ?? '')
-        const pattern = new RegExp(`^${full.split(VARIABLE).map((part, i) => (i % 3 === 0 ? part.replace(/[.*+?^$()|[\]\\]/g, '\\$&') : i % 3 === 1 ? (names.push(part), '') : `(${part && !grouped(part) ? part : '[^/]+'})`)).join('')}$`)
+        const pattern = new RegExp(`^${front.split(VARIABLE).map((part, i) => (i % 3 === 0 ? part.replace(/[.*+?^$()|[\]\\]/g, '\\$&') : i % 3 === 1 ? (names.push(part), '') : `(${part && !grouped(part) ? part : '[^/]+'})`)).join('')}${open ? '((?:/.*)?)' : ''}$`)
+        if (open) names.push(open[1] ?? '')
         const bad = [...full.matchAll(VARIABLE)].find(([, , fits]) => grouped(fits))
         const length = full.replace(VARIABLE, '#').length
         const shape = `${verb} ${full.replace(VARIABLE, (_, name, fits) => `{${fits ?? ''}}`)}`
         const twin = routes.find(r => r.shape === shape)
         if (twin) throw new JavaError(`Two methods both answer ${verb} ${full}: ${twin.method.name} and ${m.name}`, m.line, 'Change the path or the verb of one of them.')
-        routes.push({ verb, full, pattern, names, shape, length, bad: bad?.[2], cls, method: m, body: web || mark(m, 'ResponseBody') })
+        routes.push({ verb, full, pattern, names, shape, length, open: Boolean(open), bad: bad?.[2], cls, method: m, body: web || mark(m, 'ResponseBody') })
       }
       for (const p of m.params) {
-        if (mark(p, 'PathVariable') && !pathsOf(a).concat(pathsOf(mark(cls, 'RequestMapping'))).some(x => [...x.matchAll(VARIABLE)].some(([, name]) => name === (plain(constant(mark(p, 'PathVariable').args.value ?? mark(p, 'PathVariable').args.name)) ?? p.name)))) {
+        if (mark(p, 'PathVariable') && !pathsOf(a).concat(pathsOf(mark(cls, 'RequestMapping'))).some(x => [...x.matchAll(VARIABLE), ...x.matchAll(/\{\*(\w+)\}/g)].some(([, name]) => name === (plain(constant(mark(p, 'PathVariable').args.value ?? mark(p, 'PathVariable').args.name)) ?? p.name)))) {
           throw new JavaError(`${m.name} wants the path variable ${p.name}, but its path has no {${p.name}}`, m.line, 'The name in the braces and the parameter name must match.')
         }
       }
     }
   }
-  routes.sort((a, b) => a.names.length - b.names.length || b.length - a.length)
+  routes.sort((a, b) => a.open - b.open || a.names.length - b.names.length || b.length - a.length)
 
   // Repositories are checked first, as a misspelt query method stops a real app too.
   db.checkEntities(own)
+  if (kept) db.restore(kept)
   sources.filter(s => s.cls && db.isRepository(s.cls)).forEach(get)
   sources.forEach(get)
   const runners = sources.filter(s => s.cls && rt.isA(s.cls, 'CommandLineRunner')).map(get)
@@ -253,6 +273,15 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
     runners.forEach(r => rt.invoke(r, 'run', []))
     sources.filter(s => s.type === 'CommandLineRunner').map(get).forEach(r => rt.fn(r)(new JArray([])))
   })
+  // ---- Events ----
+  const filled = v => { const text = constant(v); return [].concat(text ?? []).map(t => setting({ args: { value: { t: 'literal', value: t } } }, { name: 'String', args: [], dims: 0 })) }
+  const ears = own.filter(c => mark(c, ...BEANS)).flatMap(cls => cls.methods.filter(m => mark(m, 'KafkaListener')).map(method => {
+    const { topics, value, groupId } = mark(method, 'KafkaListener').args
+    const group = filled(groupId)[0] ?? settings['spring.kafka.consumer.group-id']
+    if (!group) throw new JavaError(`${cls.name}.${method.name} listens without a group`, method.line, 'Say who is listening: @KafkaListener(topics = "…", groupId = "…").')
+    const bean = get(sources.find(s => s.id === cls.name))
+    return kafka.listen({ cls, method, topics: filled(topics ?? value), group, early: settings['spring.kafka.consumer.auto-offset-reset'] === 'earliest', valueOf: constant, invoke: args => db.inRequest(() => rt.invoke(bean, method.name, args, method.line)) })
+  }))
   const guard = security.guard(type => { const found = matching({ name: type })[0]; return found ? get(found) : null })
 
   // ---- Requests ----
@@ -265,6 +294,9 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
   const SIMPLE = new Set(['String', 'int', 'long', 'Integer', 'Long', 'boolean', 'Boolean', 'double', 'Double', 'Optional', 'LocalDate', 'LocalTime', 'LocalDateTime', 'Instant'])
   function argument(p, route, req, params) {
     if (p.type.name === 'Principal' || p.type.name === 'Authentication') return req.me ?? null
+    if (p.type.name === 'HttpMethod') return rt.extraStatics.HttpMethod.valueOf(req.verb)
+    if (p.type.name === 'HttpServletRequest') return new Native('HttpServletRequest', { req })
+    if (p.type.name === 'HttpHeaders') return rest.headersOf(req.headers)
     const named = a => plain(constant(a.args.value ?? a.args.name)) ?? p.name
     const convert = (text, name) => {
       try { return fromText(text, p.type) } catch { return rt.raise('MethodArgumentTypeMismatchException', `Failed to convert value '${text}' of ${name} to ${showType(p.type)}`) }
@@ -290,6 +322,7 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
       return rt.raise('MissingServletRequestParameterException', `Required request parameter '${name}' is not present`)
     }
     if (mark(p, 'RequestBody')) {
+      if (!req.body && constant(mark(p, 'RequestBody').args.required) === false) return null
       if (!req.body || req.body.trim() === 'null') rt.raise('HttpMessageNotReadableException', 'Required request body is missing')
       if (p.type.name === 'String') return req.body
       let v
@@ -303,7 +336,7 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
     return rt.raise('IllegalStateException', `Spring doesn’t know where ${p.name} comes from`, `Mark ${p.name} with @RequestBody, @PathVariable or @RequestParam.`)
   }
 
-  const errorBody = (status, path) => ({ timestamp: new Date().toISOString(), status, error: REASON[status] ?? 'Error', path })
+  const errorBody = (status, path) => ({ timestamp: new Date(rt.now()).toISOString(), status, error: REASON[status] ?? 'Error', path })
   function respond(value, method) {
     const fixed = mark(method, 'ResponseStatus')
     let status = fixed ? STATUS[plain(constant(fixed.args.value ?? fixed.args.code))] : 200
@@ -344,7 +377,7 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
     // Spring answers most errors from the page /error, and that page has the same guard as all others.
     const shown = reply => { if (!guard || !reply.errorPage) return reply; const again = guard.allows('GET', '/error', door.me); return again === true ? reply : refused(again) }
     if (door.status) return door.status === 401 ? refused(401) : shown({ status: door.status, body: errorBody(door.status, path), headers: {}, errorPage: true, ...(door.why && rt.log('hint', door.why)) })
-    const req = { me: door.me, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower }
+    const req = { verb, path, search, me: door.me, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower }
     // "/" shows index.html, unless a method answers it. And a method for /{name} catches index.html as well.
     if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return answer(verb, '/index.html', { body, rawBody, headers })
     const here = routes.filter(r => r.pattern.test(path))
@@ -373,5 +406,5 @@ export function startApp(code, { settings = {}, page, redis: server } = {}) {
     rt.invokeMethod(null, at.m, at.m.params.map(() => new JArray([], 'String')))
   }
 
-  return { rt, redis, request, routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
+  return { rt, redis, db, request, leave: () => ears.forEach(e => e.leave()), routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
 }

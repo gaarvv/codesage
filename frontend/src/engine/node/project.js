@@ -33,7 +33,7 @@ const LESSON_FILE = 'app.js'
 /** `mine` is what the learner wrote. `all` has the files that came with it too. */
 export const projectOf = (level, code, files) => {
   const mine = files ?? { [level?.file ?? LESSON_FILE]: code }
-  return { mine, main: level?.file ?? LESSON_FILE, alone: !files, all: { ...(level?.page && { 'public/index.html': level.page }), ...Object.fromEntries((level?.given ?? []).map(f => [f.name, f.code])), ...mine } }
+  return { mine, main: level?.file ?? LESSON_FILE, alone: !files, all: { ...(level?.page && { [`${level.services ? `${level.services[0]}/` : ''}public/index.html`]: level.page }), ...Object.fromEntries((level?.given ?? []).map(f => [f.name, f.code])), ...mine } }
 }
 
 /** Where the learner's code waits, if this error was made with its timer, for the middle of a sentence. A small function that only makes the timer isn't meant. */

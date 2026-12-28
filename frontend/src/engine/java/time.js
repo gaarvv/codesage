@@ -25,7 +25,7 @@ export function installTime(rt) {
     LocalDateTime: text => { const [d, t] = text.split('T'); return t === undefined ? bad(text) : dateTime(daysOf(d) * DAY + secondsOf(t)) },
     Instant: text => { const ms = Date.parse(text); return Number.isNaN(ms) || !/Z$/.test(text) ? bad(text) : instant(ms / 1000) },
   }
-  const now = clock => (clock ? clock.read() : Math.floor(Date.now() / 1000))
+  const now = clock => (clock ? clock.read() : Math.floor(rt.now() / 1000))
   const clock = (type, get) => new Native('Clock', { read: get, show: () => type })
 
   const stamps = {
