@@ -77,6 +77,8 @@ export default function AppWindow({ build, files, active }) {
     try {
       const { talk: words, states, logs: printed, thrown } = await app.link.flip({ service, state })
       setSaid([{ talk: words }])
+      click.current.ended = performance.now() // What the page asks now still belongs to the switch.
+      frame.current?.contentWindow.postMessage({ type: 'look' }, '*')
       setApp(a => (a.number === app.number ? { ...a, states } : a))
       setLogs(all => [...all, ...printed, ...(thrown ? [{ level: 'error', text: thrown }] : [])].slice(-LINES))
     } catch (e) {

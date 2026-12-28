@@ -1,7 +1,9 @@
 // Mistakes beginners make, and the message each one should get.
 // tests/spring-boot compares the engine itself with the real Spring Boot.
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { loadCourse } from '../src/content/load.js'
+import { STATUS } from '../src/engine/spring/names.js'
 import { grade, run } from '../src/engine/springEngine.js'
 
 const LEVELS = [...(await loadCourse('spring')).values()]
@@ -50,5 +52,12 @@ describe('Spring error messages', () => {
     const r = await run({ code: '@RestController class A { @GetMapping("/hi/{n}") String hi(@PathVariable String n) { System.out.println("asked"); return "Hi " + n; } }\n// GET /hi/Ada\n// GET /nope' })
     expect(r.trace.map(t => [t.status, t.reply.status ?? t.reply])).toEqual([[200, 'Hi Ada'], [404, 404]])
     expect(r.logs).toEqual([{ level: 'log', text: 'asked' }])
+  })
+  it('knows every status that a course writes', () => {
+    const root = new URL('../src/content/courses/', import.meta.url)
+    const text = readdirSync(root, { recursive: true }).filter(f => f.endsWith('.js')).map(f => readFileSync(new URL(f, root), 'utf8')).join('\n')
+    const written = new Set([...text.matchAll(/\bHttpStatus\.([A-Z_]+)/g)].map(m => m[1]))
+    expect(written.size).toBeGreaterThan(5)
+    expect([...written].filter(name => !STATUS[name])).toEqual([])
   })
 })

@@ -7,6 +7,8 @@ const BRIDGE = String.raw`(() => {
   const waiting = new Map()
   let last = 0
   addEventListener('message', ({ source, data }) => {
+    // A service was switched on or off. For the page, that's like coming back to its tab after a while.
+    if (source === parent && data && data.type === 'look') return document.dispatchEvent(new Event('visibilitychange'))
     const job = source === parent && data && data.type === 'answer' && waiting.get(data.id)
     if (!job) return
     waiting.delete(data.id)

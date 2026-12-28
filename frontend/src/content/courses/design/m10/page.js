@@ -120,12 +120,13 @@ async function act(method, url, body) {
   await Promise.all([showOrders(), showTickets(), showPoints()])
 }
 
+/** Whoever comes back to this page sees what’s new. */
+const look = () => { showMenu(); showOrders(); showTickets() }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) look() })
+
 $('dearer').onclick = async () => {
   for (const dish of dishes) await call('PUT', '/api/menu/dishes/' + dish.id, { price: dish.price + 50 }).catch(() => {})
   showMenu()
 }
-showMenu()
-showOrders()
-showTickets()
-showPoints()`,
+look()`,
 })
