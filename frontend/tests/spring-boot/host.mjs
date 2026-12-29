@@ -9,7 +9,7 @@ import { IMPORTS, MORE_IMPORTS } from '../../src/engine/spring/names.js'
 const here = fileURLToPath(new URL('.', import.meta.url))
 const generated = `${here}target/generated`
 
-export const isJava = f => !f.name.endsWith('.properties')
+export const isJava = f => !/\.(properties|sh)$/.test(f.name)
 /** Writes one program, in a package of its own. */
 export const write = (name, files, folder = generated) => {
   const code = files.filter(isJava).map(f => f.code).join('\n')

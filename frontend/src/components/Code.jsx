@@ -123,7 +123,7 @@ export function colour(kind, code) {
 }
 
 // In these, white space means something, so they stay as they are.
-const AS_IT_IS = /\.(ya?ml|properties|md)$|Dockerfile$/
+const AS_IT_IS = /\.(ya?ml|properties|md|sh)$|Dockerfile$/
 
 /**
  * Coloured code that can't be edited, without the weight of an editor. It's as tall as the code, and a long line

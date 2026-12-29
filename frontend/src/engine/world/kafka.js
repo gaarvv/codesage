@@ -34,7 +34,7 @@ export function createKafka(world) {
   let turn = 0
   let count = 0
   const topic = name => { if (!topics.has(name)) topics.set(name, Array.from({ length: PARTITIONS }, () => [])); return topics.get(name) }
-  const group = id => { if (!groups.has(id)) groups.set(id, { places: new Map(), members: [] }); return groups.get(id) }
+  const group = id => { if (!groups.has(id)) groups.set(id, { places: new Map(), members: [], known: new Set() }); return groups.get(id) } // `known`: every service that was ever in it
   const read = value => { try { return JSON.parse(value) } catch { return value } }
 
   kafka.create = topic
@@ -58,6 +58,7 @@ export function createKafka(world) {
     const g = group(id)
     const member = { service, id, names, handle, tries, block, complain }
     g.members.push(member)
+    g.known.add(service)
     for (const name of names) topic(name).forEach((records, p) => { const place = `${name}-${p}`; if (!g.places.has(place)) g.places.set(place, early ? 0 : records.length) })
     return { leave() { g.members = g.members.filter(m => m !== member) } }
   }
@@ -109,6 +110,8 @@ export function createKafka(world) {
   kafka.back = (id, name, count) => { const g = group(id); topic(name).forEach((_, p) => { const place = `${name}-${p}`; if (g.places.has(place)) g.places.set(place, Math.max(0, g.places.get(place) - count)) }) }
   /** Everything from the beginning, for one group. */
   kafka.replay = (id, name) => kafka.back(id, name, Infinity)
+  /** Whatever a service listens to begins anew for it. It has to be off. */
+  kafka.rewind = name => { for (const g of groups.values()) if (g.known.has(name)) for (const place of g.places.keys()) g.places.set(place, 0) }
   kafka.groupsOf = name => [...groups].filter(([, g]) => g.members.some(m => m.service === name)).map(([id]) => id)
   /** What was said in a topic, the oldest first. */
   kafka.read = name => (topics.get(name) ?? []).flat().sort((a, b) => a.n - b.n).map(r => ({ key: r.key, value: read(r.value), headers: r.headers, partition: r.partition, from: r.from }))

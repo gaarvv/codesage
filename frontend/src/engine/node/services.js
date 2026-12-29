@@ -5,9 +5,10 @@ import { PORT } from '../world/world.js'
 import { startProgram } from './program.js'
 
 /** One database for each service. They're schemas of the same Postgres, but nobody can tell. */
+const FRESH = n => `drop schema if exists "${n}" cascade; create schema "${n}"`
 export async function emptyDatabases(db, names) {
   await db.exec('rollback').catch(() => {})
-  await db.exec(`reset all; ${names.map(n => `drop schema if exists "${n}" cascade; create schema "${n}"`).join('; ')}`)
+  await db.exec(`reset all; ${names.map(FRESH).join('; ')}`)
 }
 
 /**
@@ -21,7 +22,7 @@ export async function startServices(names, files, { env = {}, db, peers = [], to
   const shared = {}
   if (db) await emptyDatabases(db, names)
   for (const name of names) {
-    world.add(name, async () => {
+    const service = world.add(name, async () => {
       const program = startProgram(folder(name, files), { env: { ...env, ...addresses([...names, ...peers]), PORT: String(PORT), KAFKA: 'kafka:9092', DATABASE_URL: `postgres://localhost/${name}` }, db, redis: world.redis, world, name, home: name, shared })
       const heard = () => { world.logs.push(...program.logs.splice(0).map(l => ({ ...l, from: name }))); world.thrown.push(...program.unhandled.splice(0).map(error => ({ service: name, error }))) }
       world.hear.push(heard)
@@ -43,6 +44,7 @@ export async function startServices(names, files, { env = {}, db, peers = [], to
         stop,
       }
     })
+    if (db) service.forget = () => db.exec(FRESH(name))
   }
   for (const name of names) await world.start(name)
   return world

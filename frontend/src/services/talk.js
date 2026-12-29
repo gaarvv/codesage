@@ -19,6 +19,7 @@ const KINDS = {
   hears: s => ({ line: 'event', from: 'kafka', to: s.to, label: s.again ? `${s.topic}, once more` : s.topic, again: s.again, says: `${s.to} hears the event in ${s.topic}${s.text ? ` with the key ${s.text}` : ''}${s.again ? ' once more' : ''}` }),
   dies: s => ({ line: 'none', at: s.from, label: `${s.from} dies`, bad: true, says: `${s.from} dies in the middle of it` }),
   stops: s => ({ line: 'none', at: s.from, label: 'switched off', bad: true, says: `${s.from} is switched off` }),
+  wiped: s => ({ line: 'none', at: s.from, label: 'all its data is gone', bad: true, says: `${s.from} has lost all its data, and starts again with nothing` }),
   starts: s => ({ line: 'none', at: s.from, label: 'switched on', says: `${s.from} is switched on again` }),
 }
 const NOBODY = { off: s => `${s.from} is off, so nobody answers`, unknown: s => `Nobody is called ${s.from}` }
@@ -46,6 +47,6 @@ export function columnsOf(talk, services = []) {
 export function lastPart(talk) {
   const asked = talk.findLastIndex(s => s.kind === 'ask' && ASKS.includes(s.from))
   let from = Math.max(0, asked)
-  while (from > 0 && ['stops', 'starts'].includes(talk[from - 1].kind)) from--
+  while (from > 0 && ['stops', 'starts', 'wiped'].includes(talk[from - 1].kind)) from--
   return talk.slice(from)
 }

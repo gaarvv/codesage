@@ -35,6 +35,8 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e)) {
     stop: (...names) => Promise.all(names.map(n => some('stop', n, async () => { world.note({ kind: 'stops', from: n }); await world.stop(n) }))),
     start: async (...names) => { for (const n of names) await some('start', n, async () => { world.note({ kind: 'starts', from: n }); await world.start(n) }) },
     restart: async name => { await t.stop(name); await t.start(name) },
+    /** Somebody has thrown its data away. It starts with nothing, and hears every event again. */
+    wipe: async name => { trace.push({ call: `${name} loses its data, and starts again with nothing` }); world.note({ kind: 'wiped', from: name }); await world.wipe(name); await world.start(name); if (await kafka.settle()) trace.push({ call: 'every event is told again', upset: told() }) },
     slow: (name, ms) => { trace.push({ call: ms ? `${name} takes ${ms / 1000} s to answer` : `${name} is quick again` }); world.find(name).slow = ms },
     lose: (name, count = 1) => { trace.push({ call: count ? `${name} does its work, but its answer gets lost${count === Infinity ? ', every time' : count > 1 ? `, ${count} times` : ''}` : `the answers of ${name} arrive again` }); world.find(name).lose = count },
     dies: (name, plan) => { trace.push({ call: `${name} will die ${plan.telling ? `just before it says something in ${plan.telling}` : `while it asks ${plan.asking}`}` }); world.find(name).dies = plan },

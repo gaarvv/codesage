@@ -28,6 +28,7 @@ const { Kafka } = require('@confluentinc/kafka-javascript').KafkaJS
 
 const kafka = new Kafka({ kafkaJS: { clientId: '${service}', brokers: [process.env.KAFKA ?? 'localhost:9092'] } })
 let producer = null
+const consumers = []
 
 /** Tells everybody what has happened. */
 async function publish(topic, key, value) {
@@ -52,8 +53,9 @@ async function listen(groupId, topic, work) {
   await consumer.subscribe({ topics: [topic] })
   await consumer.run({ eachMessage: async ({ message }) => work(JSON.parse(message.value.toString()), message.key?.toString()) })
   // Without a goodbye, Kafka waits for this service to come back before it lets another one take over.
-  process.once('SIGTERM', async () => {
-    await consumer.disconnect()
+  consumers.push(consumer)
+  if (consumers.length === 1) process.once('SIGTERM', async () => {
+    await Promise.all(consumers.map(c => c.disconnect()))
     process.exit(0)
   })
 }
@@ -64,10 +66,10 @@ module.exports = { publish, listen }
 /** The addresses of others, as settings: urls({ menu: 8082 }). The number is the port at home. */
 const urls = others => Object.entries(others).map(([name, port]) => `${name}.url=\${${name.toUpperCase()}_URL:http://localhost:${port}}\n`).join('')
 
-/** The files of a service that uses Kafka, for \`given\`. \`others\` are the services it asks. */
-export const kafkaFiles = (service, others = {}) => [
+/** The files of a service that uses Kafka, for `given`. `others` are the services it asks, and `more` are further settings. */
+export const kafkaFiles = (service, others = {}, more = '') => [
   file(`${service}/KafkaSetup.java ${service}/events.js`, SETUP, events(service)),
-  either({ name: `${service}/application.properties`, code: `${Object.keys(others).length ? `# Who else is there\n${urls(others)}` : ''}${SETTINGS}` }, undefined),
+  either({ name: `${service}/application.properties`, code: `${Object.keys(others).length ? `# Who else is there\n${urls(others)}` : ''}${more}${SETTINGS}` }, undefined),
 ]
 /** The settings of a service that only asks others. */
 export const settingsFile = (service, others) => either({ name: `${service}/application.properties`, code: `# Who else is there\n${urls(others)}` }, undefined)

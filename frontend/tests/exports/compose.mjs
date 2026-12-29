@@ -8,7 +8,7 @@ let last = Promise.resolve()
 /** One after the other, as they all want the same port. */
 export const startCompose = (...all) => (last = last.catch(() => {}).then(() => start(...all)))
 
-/** @param live what to ask: [line, body, status, part of the answer], or ['stop kitchen'] and ['start kitchen'] */
+/** @param live what to ask: [line, body, status, part of the answer], or ['stop kitchen'] and ['start kitchen'], or ['sh kitchen/clean.sh'] for a script of the project */
 async function start(folder, id, live) {
   const compose = command => run(`docker compose -p codesage-${id} ${command}`, folder)
   const ask = async (method, url, body) => {
@@ -34,9 +34,9 @@ async function start(folder, id, live) {
     must(up.ok, `docker compose up: ${up.said.slice(-3000)}`)
     await timed('page', () => answers('GET /', undefined, 200, '</html>'))
     for (const [line, ...rest] of live) {
-      if (!/^(stop|start) /.test(line)) { await timed(line, () => answers(line, ...rest)); continue }
-      const done = await timed(line, () => compose(line))
-      must(done.ok, `docker compose ${line}: ${done.said}`)
+      if (!/^(stop|start|sh) /.test(line)) { await timed(line, () => answers(line, ...rest)); continue }
+      const done = await timed(line, () => (line.startsWith('sh ') ? run(`COMPOSE_PROJECT_NAME=codesage-${id} ${line}`, folder) : compose(line)))
+      must(done.ok, `${line}: ${done.said}`)
     }
     if (process.env.TIMES) console.log(times.join('\n'))
     return `started with Docker, and answered ${live.length} requests and switches`

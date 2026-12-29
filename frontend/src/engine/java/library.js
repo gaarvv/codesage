@@ -499,7 +499,7 @@ export function createLibrary(rt) {
       matches: (s, x) => new RegExp(`^(?:${x})$`).test(s), repeat: (s, n) => (n < 0 ? raise('IllegalArgumentException', `count is negative: ${n}`) : s.repeat(n)), concat: (s, x) => s + x,
       substring: (s, a, b = s.length) => (a < 0 || b > s.length || a > b ? text(`begin ${a}, end ${b}, length ${s.length}`) : s.slice(a, b)),
       charAt: (s, i) => (i < 0 || i >= s.length ? text(`Index ${i} out of bounds for length ${s.length}`) : new Chr(s[i])),
-      split: (s, x, most) => { const parts = s.split(pattern(x)); if (most > 0 && parts.length > most) { let rest = s; for (let i = 0; i < most - 1; i++) rest = rest.replace(pattern(x), '\0').split('\0').slice(1).join('\0'); return array([...parts.slice(0, most - 1), rest], 'String') } while (parts.length > 1 && parts.at(-1) === '') parts.pop(); return array(parts, 'String') },
+      split: (s, x, most) => { const parts = s.split(pattern(x)); if (most > 0 && parts.length > most) { let rest = s; for (let i = 0; i < most - 1; i++) rest = rest.replace(pattern(x), '\0').split('\0').slice(1).join('\0'); return array([...parts.slice(0, most - 1), rest], 'String') } if (!most) while (parts.length > 1 && parts.at(-1) === '') parts.pop(); return array(parts, 'String') },
       formatted: (s, ...a) => format(s, a), compareTo: (s, x) => gap(s, x), compareToIgnoreCase: (s, x) => gap(s.toLowerCase(), x.toLowerCase()), lines: s => new JStream(s.split('\n')),
       chars: s => new JStream([...s].map(c => c.charCodeAt(0)), 'int'), toCharArray: s => array([...s].map(c => new Chr(c)), 'char'), codePointAt: (s, i) => s.codePointAt(i), getBytes: s => rt.bytesOf(s),
     },

@@ -1,0 +1,29 @@
+/* A practice interview: who asks stands on the left, and what you say on the right. */
+.dialogue { position: relative; display: grid; align-content: start; gap: 22px; margin: 0; padding: 20px 24px 28px; min-height: 0; overflow: auto; list-style: none; scrollbar-width: thin; background: color-mix(in srgb, var(--line) 7%, var(--panel)); }
+.dialogue:focus-visible { outline-offset: -4px; }
+.dialogue > li { display: grid; gap: 12px; }
+.dia-time { color: var(--muted); font-weight: 700; font-size: 0.94rem; text-align: center; }
+.dia-asks { display: flex; align-items: flex-end; gap: 10px; max-width: 86%; outline: none; }
+.dia-face { flex: none; border-radius: 50%; }
+.dia-asks p { padding: 12px 17px 9px; border-radius: 18px 18px 18px 5px; background: var(--panel); box-shadow: 0 2px 0 var(--rule); font-size: 1.05rem; line-height: 1.45; }
+.dia-said { justify-self: end; display: grid; justify-items: end; gap: 2px; max-width: 80%; }
+.dia-said p { padding: 12px 17px 9px; border-radius: 18px 18px 5px 18px; background: var(--line); color: var(--on-line); line-height: 1.45; }
+.dia-said code, .dia-choose code { background: color-mix(in srgb, currentColor 16%, transparent); color: inherit; border-radius: 4px; padding: 0.06em 0.3em; }
+.dia-said button { min-height: 32px; padding: 4px 6px 1px; color: var(--muted); font-weight: 700; font-size: 0.94rem; text-decoration: underline; text-underline-offset: 0.2em; }
+.dia-said button:hover { color: var(--ink); }
+.dia-said[data-tone] p { box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--good); }
+.dia-said[data-tone='bad'] p { box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--bad); }
+.dia-choose { justify-self: end; display: grid; gap: 9px; width: min(100%, 620px); }
+.dia-choose button { padding: 12px 17px 9px; border-radius: 16px; text-align: left; line-height: 1.45; background: var(--panel); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--line) 55%, var(--panel)); transition: background-color 0.12s, transform 0.12s; }
+.dia-choose button:hover { background: color-mix(in srgb, var(--line) 14%, var(--panel)); }
+.dia-choose button:active { transform: translateY(1px); }
+.dia-choose button[aria-pressed='true'] { box-shadow: inset 0 0 0 3px var(--line); }
+.dialogue > [data-now] { animation: dia-in 0.28s; }
+@keyframes dia-in { from { opacity: 0; transform: translateY(8px); } }
+.dia-end { padding: 14px 18px 11px; border-radius: 16px; background: var(--good-wash); font-weight: 700; text-align: center; outline: none; }
+.said-well { display: grid; gap: 14px; }
+.said-well dt { font-weight: 750; }
+.said-well dd { margin: 4px 0 0; padding-left: 14px; border-left: 3px solid var(--line); line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { .dialogue > [data-now] { animation: none; } }
+@media (max-width: 940px) { .dialogue { overflow: visible; padding: 18px var(--pad) 24px; } }
+@media (max-width: 560px) { .dia-asks, .dia-said { max-width: 94%; } .dia-face { width: 34px; height: 34px; } }

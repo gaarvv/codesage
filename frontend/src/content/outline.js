@@ -163,7 +163,7 @@ export const OUTLINE = [
   },
   {
     id: 'design', letter: 'D', name: 'System design', about: 'Decide which classes and which services a program needs, and defend it. In Java or JavaScript.', languages: true,
-    parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }, { id: 'design-2', name: 'Big systems', about: 'From one server to millions of people, and what breaks on the way.', size: 5 }, { id: 'design-3', name: 'Microservices', about: 'Several small programs that need each other, and what to do when one of them is away.', size: 2 }],
+    parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }, { id: 'design-2', name: 'Big systems', about: 'From one server to millions of people, and what breaks on the way.', size: 5 }, { id: 'design-3', name: 'Microservices', about: 'Several small programs that need each other, and what to do when one of them is away.', size: 3 }],
     modules: [
       {
         name: 'Classes with one job', about: 'Find the classes in a story, and give each of them one job.', build: ['The car park', 'One class each for the tickets, the prices and the places.'],
@@ -220,12 +220,10 @@ export const OUTLINE = [
         project: { name: 'Forgot something?', repo: 'station-kiosk', about: 'A kiosk for what people have left at home. A shop, a shelf, a bank and a courier work on each purchase. If one of them says no, or doesn’t answer, everybody gets back what they had.' },
         stops: [['design-pay-once', 'Pay once', 'One ticket, paid twice', 55], ['design-ask-again', 'No answer isn’t a no', 'Nine euros for nothing', 55], ['design-saga', 'Undo what you did', 'A hotel, but no boat', 55], ['design-resume', 'Where was I?', 'Four seconds without a memory', 60], ['design-order', 'In the right order', 'Sixty people on platform 4', 55], ['design-nightly', 'Count it up at night', '36 euros too few', 50]],
       },
-    ],
-    soon: [
       {
-        name: 'Microservices', modules: [
-          ['The interview', 'From an empty board to a system you can defend.', 'A ticket platform of four services'],
-        ],
+        name: 'The interview', about: 'From an empty board to a system you can defend.', build: ['The ticket platform', 'Four services sell tickets for a big concert. Nobody gets a seat twice, and even a deleted database comes back.'],
+        project: { name: 'The Night Trains', repo: 'night-trains', about: 'A ticket platform. Services for the seats, the orders and the tickets sell a hall together, and a bank takes the money. Each part can go down in the middle of it, and the tickets can even be made again from what has happened.' },
+        stops: [['design-trace', 'Follow one request', 'A second, and nobody did it', 55], ['design-health', 'Are you there? Are you ready?', 'One minute to ten', 55], ['design-token', 'A ticket nobody can forge', 'Two thousand people in the rain', 60], ['design-waiting', 'A waiting room', 'A million people, 20,000 seats', 60], ['design-sale', 'An empty board', 'Friday at ten', 60], ['design-interview', 'You’re the one who’s asked', 'The other side of the table', 60]],
       },
     ],
   },

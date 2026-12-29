@@ -11,7 +11,7 @@ let bad = 0
 const say = (...a) => { bad++; console.log(...a) }
 const show = r => r.error ? JSON.stringify(r.error) : r.tests.filter(t => !t.ok).map(t => `${t.name}: ${t.message}${process.env.TRACE ? '\n' + JSON.stringify(t.trace) + '\n' + JSON.stringify(t.talk) : ''}`).join('\n    ')
 for (const [id, raw] of Object.entries(lessons)) {
-  if (!id.includes(only) || raw.kind === 'traffic' || raw.kind === 'sql') continue
+  if (!id.includes(only) || ['traffic', 'interview', 'sql'].includes(raw.kind)) continue
   for (const language of ['java', 'js']) {
     if (process.env.LANG1 && process.env.LANG1 !== language) continue
     const engine = engines[language]

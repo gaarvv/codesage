@@ -104,7 +104,7 @@ const KINDS = { java: 'spring', js: 'node', json: 'node', sql: 'sql' }
 export const reindentFiles = (files, step) => Object.fromEntries(Object.entries(files).map(([name, code]) => { const kind = KINDS[name.split('.').at(-1)]; return [name, kind ? reindent(code, step, kind) : code] }))
 /** A lesson, a build or a task with everything the learner begins with, or could have written, in this step. */
 export function inStep(item, step) {
-  if (item.kind === 'traffic') return item
+  if (['traffic', 'interview'].includes(item.kind)) return item
   const all = v => (typeof v === 'string' ? reindent(v, step, item.kind) : v && reindentFiles(v, step))
   return { ...item, ...Object.fromEntries(['starter', 'solution', 'before', 'adds'].filter(k => item[k]).map(k => [k, all(item[k])])) }
 }

@@ -74,10 +74,11 @@ async function allJs() {
   const { Client } = require('pg')
   const admin = new Client(postgres.url('postgres'))
   await admin.connect()
+  const empty = async name => { await admin.query(`DROP DATABASE IF EXISTS "js_${name}" WITH (FORCE)`); await admin.query(`CREATE DATABASE "js_${name}"`) }
   for (const job of jobs.js) {
     await Promise.all([kafka.fresh(), redis.fresh()])
-    for (const name of job.names) await admin.query(`DROP DATABASE IF EXISTS "js_${name}" WITH (FORCE)`).then(() => admin.query(`CREATE DATABASE "js_${name}"`))
-    await check(job, { kind: 'js', kafka, postgres, redis: { ...redis, own }, folder: join(here, 'run', String(process.pid), 'app'), lane: 'js' })
+    for (const name of job.names) await empty(name)
+    await check(job, { kind: 'js', kafka, postgres, empty, redis: { ...redis, own }, folder: join(here, 'run', String(process.pid), 'app'), lane: 'js' })
   }
   await admin.end()
   await kafka.stop()

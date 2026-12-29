@@ -45,6 +45,8 @@ const KAFKA = `  # Keeps every event, so that nobody misses one
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Kafka usually throws away what's older than a week. Here, everything stays.
+      KAFKA_LOG_RETENTION_MS: -1
     volumes:
       - events:/var/lib/kafka/data
     healthcheck:
@@ -80,14 +82,16 @@ function needsOf(files, names) {
     asks: names.filter(n => new RegExp(`\\b${n.toUpperCase()}_URL\\b`).test(text)),
     kafka: /process\.env\.KAFKA\b|\$\{KAFKA:/.test(text),
     stores: /process\.env\.DATABASE_URL\b|@Entity\b/.test(text),
+    secrets: [...new Set(text.match(/\b[A-Z]+_SECRET\b/g))],
     says: [...new Set(topicsIn(text, SAYS))], hears: [...new Set(topicsIn(text, HEARS))],
   }
 }
 
-const inCompose = (name, { asks, kafka, stores }, java, ports) => {
+const inCompose = (name, { asks, kafka, stores, secrets }, java, ports) => {
   const settings = [
     ...asks.map(n => `${n.toUpperCase()}_URL: http://${n}:${ports[n]}`),
     kafka && 'KAFKA: kafka:9092',
+    ...secrets.map(s => `${s}: \${${s}:-only-for-trying-out}`),
     ...(!stores ? [] : java
       ? [`SPRING_DATASOURCE_URL: jdbc:postgresql://database:5432/${name}`, 'SPRING_DATASOURCE_USERNAME: postgres', 'SPRING_DATASOURCE_PASSWORD: postgres', 'SPRING_JPA_HIBERNATE_DDL_AUTO: update']
       : [`DATABASE_URL: postgres://postgres:postgres@database:5432/${name}`]),
@@ -139,11 +143,13 @@ export function servicesProject({ files, given, build, project, stage, site, pag
     const inside = java
       ? springFiles({ all: { ...parts[name], 'application.properties': `server.port=\${PORT:${build.ports[name]}}\n${settings}` }, project: { repo: `${project.repo}-${name}`, about: `${name}, a service of ${project.name}` }, page: front, home, service: true }).files
       : { ...nodeService(parts[name], project, name), ...(front && { 'public/index.html': page }) }
-    Object.assign(out, Object.fromEntries(Object.entries({ Dockerfile: java ? JAVA_IMAGE : NODE_IMAGE, '.dockerignore': java ? 'target/\n' : 'node_modules/\n', ...inside }).map(([f, t]) => [`${name}/${f}`, t])))
+    const scripts = Object.fromEntries(Object.entries(parts[name]).filter(([f]) => f.endsWith('.sh')))
+    Object.assign(out, Object.fromEntries(Object.entries({ ...scripts, Dockerfile: java ? JAVA_IMAGE : NODE_IMAGE, '.dockerignore': java ? 'target/\n' : 'node_modules/\n', ...inside }).map(([f, t]) => [`${name}/${f}`, t])))
   }
   const answers = n => (java ? springRoutes : nodeRoutes)(parts[n]).map(r => `\`${r.verb} ${r.path}\``).join(', ')
   const [away, tested] = [build.services.findLast(n => needs[n]?.hears.length) ?? names.at(-1), names.filter(n => Object.keys(out).some(f => f.startsWith(`${n}/`) && /Test\.java$|\.test\.js$/.test(f)))]
   const topic = names.flatMap(n => needs[n].says)[0]
+  const secrets = names.flatMap(n => needs[n].secrets)
   return {
     'README.md': readme({
       project, stage, site,
@@ -153,6 +159,8 @@ export function servicesProject({ files, given, build, project, stage, site, pag
         'Then open http://localhost:8080 in your browser. Each service needs a few seconds until it’s there.',
         '### Switch one off', `They don’t all have to be there. Stop one, use the page, and start it again:`, code(`docker compose stop ${away}`), code(`docker compose start ${away}`),
         ...(topic ? ['### Listen in', `This shows every event in \`${topic}\`, from the beginning:`, code(`docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ${topic} --from-beginning`)] : []),
+        ...secrets.flatMap(s => ['### Before you show it to anybody', `\`${s}\` is only there for trying out, and everybody can read it here. Put one of your own into a file with the name \`.env\`. Git leaves that file out.`, code(`echo "${s}=$(openssl rand -hex 32)" >> .env`)]),
+        ...given.filter(g => g.readme).flatMap(g => [`### ${g.readme[0]}`, g.readme[1], code(`sh ${g.name}`)]),
         '### Clean up', 'This stops everything. With `-v`, it also deletes the data:', code('docker compose down'),
       ],
       test: tested.map(n => `(cd ${n} && ${java ? 'mvn test' : 'npm install && npm test'})`).join('\n'),

@@ -26,6 +26,7 @@ import { loadCourse } from '../content/load.js'
 import { TABLES } from '../content/railway.js'
 import { readDrawing, wordsOf } from '../traffic/drawing.js'
 import { VISUALS } from '../content/visuals.js'
+import { wordsOf as wordsSaid } from '../engine/interviewEngine.js'
 import { useGrader, waiting } from '../engine/useGrader.js'
 import { dailyLevel, shuffle, starsFor } from '../game/rules.js'
 import { play } from '../game/sound.js'
@@ -37,6 +38,8 @@ import '../styles/design.css'
 const Board = lazy(() => import('../components/traffic/Board.jsx'))
 const System = lazy(() => import('../components/traffic/System.jsx'))
 const Wanted = lazy(() => import('../components/traffic/Wanted.jsx'))
+// And one of them is a conversation.
+const Dialogue = lazy(() => import('../components/Dialogue.jsx'))
 
 export default function Play() {
   const { id } = useParams()
@@ -83,12 +86,15 @@ function Help({ level, code, problem, help, setHelp, onReveal }) {
           ? <button className="btn btn-line" onClick={() => setHelp(h => ({ ...h, hints: h.hints + 1 }))}>{hints === 0 ? 'Show a hint' : 'Show another hint'}</button>
           : !revealed && <button className="btn btn-quiet" onClick={onReveal}>Show the answer</button>}
       </div>
-      {revealed && (level.kind === 'traffic' ? <Suspense fallback={null}><System text={level.solution} scene={level.scene} label="The answer" /></Suspense> : <CodeBlock kind={level.kind}>{pretty(level)}</CodeBlock>)}
+      {revealed && (level.moments ? <GoodAnswers moments={level.moments} /> : level.kind === 'traffic' ? <Suspense fallback={null}><System text={level.solution} scene={level.scene} label="The answer" /></Suspense> : <CodeBlock kind={level.kind}>{pretty(level)}</CodeBlock>)}
       {level.kind === 'spring' && <p className="quiet">You don’t need to write imports. They’re added for you.</p>}
       <AskSage level={level} code={code} problem={problem} onAsked={() => setHelp(h => ({ ...h, asked: true }))} />
     </section>
   )
 }
+
+/** What somebody would like to hear in an interview, and why. */
+const GoodAnswers = ({ moments }) => <dl className="said-well">{moments.map(({ asks, replies }) => <div key={asks}><dt><Rich>{asks}</Rich></dt><dd><Rich>{replies.find(r => !r.why).say}</Rich></dd></div>)}</dl>
 
 /** Sage's one-line verdict, above the details. */
 const verdict = result => {
@@ -111,18 +117,20 @@ function Level({ level }) {
   const [params] = useSearchParams()
   const isDaily = params.has('daily') && dailyLevel(DAILY_POOL).id === level.id
   const drawn = level.kind === 'traffic'
+  const spoken = level.kind === 'interview'
+  const byHand = drawn || spoken // Neither code nor tiles: the drawing or the conversation is all there is.
   const halves = drawn ? 'board' : 'lesson' // A drawing needs more room, so its halves have sizes of their own.
   // Some lessons begin with tiles, which were made by hand and stand in one row. The others get theirs from the solution.
   const building = level.mode === 'build'
   const typing = useTyping() ?? !building
   const step = useStep()
-  const gaps = useMemo(() => (drawn || building ? null : gapsFor(level, step)), [level, step, drawn, building])
+  const gaps = useMemo(() => (byHand || building ? null : gapsFor(level, step)), [level, step, byHand, building])
   const [part, setPart] = useState('learn')
   // In system design, the language can change at any time. Each one keeps its own code and result.
   const key = workKey(level)
   const [work, setWork] = useState({})
   // What you wrote before gets the same step as everything else.
-  const begin = useMemo(() => { const draft = getProgress().drafts[key]; return draft === undefined || drawn ? draft : reindent(draft, step, level.kind) }, [key, drawn, step, level.kind])
+  const begin = useMemo(() => { const draft = getProgress().drafts[key]; return draft === undefined || byHand ? draft : reindent(draft, step, level.kind) }, [key, byHand, step, level.kind])
   const { code = begin ?? level.starter ?? '', placed = {}, result = null, reward = null } = work[key] ?? {}
   const update = useCallback(change => setWork(all => ({ ...all, [key]: { ...all[key], ...change } })), [key])
   const [picked, setPicked] = useState([])
@@ -137,7 +145,7 @@ function Level({ level }) {
   const brief = useRef(null)
   const next = after(level)
 
-  const source = typing || drawn ? code : building ? picked.map(i => level.tiles[i]).join(level.joiner ?? ' ') : fillGaps(gaps, placed)
+  const source = typing || byHand ? code : building ? picked.map(i => level.tiles[i]).join(level.joiner ?? ' ') : fillGaps(gaps, placed)
   const schema = useMemo(() => Object.fromEntries(
     [...Object.entries(level.extraTables ?? {}), ...(level.tables ?? []).map(t => [t, TABLES[t]])].map(([n, t]) => [n, t.columns.map(c => c[0])]),
   ), [level])
@@ -162,7 +170,7 @@ function Level({ level }) {
   const run = async () => {
     if (busy || !source.trim()) return
     setFolded('result', null)
-    const left = typing || building ? 0 : gaps.gaps - Object.keys(placed).length
+    const left = typing || building || byHand ? 0 : gaps.gaps - Object.keys(placed).length
     const outcome = left ? { ok: false, failure: gapsLeft(left), early: true } : await check(level.id, source)
     if (!outcome) return
     mark(outcome)
@@ -194,7 +202,8 @@ function Level({ level }) {
   }
 
   const startAgain = () => {
-    if (typing || drawn) { clearDraft(key); update({ code: level.starter ?? '' }) } else { setPicked([]); update({ placed: {} }); setRound(n => n + 1) }
+    if (typing || byHand) { clearDraft(key); update({ code: level.starter ?? '' }) } else { setPicked([]); update({ placed: {} }) }
+    setRound(n => n + 1)
     update({ result: null, reward: null })
   }
   const answerBy = way => { setTyping(way); update({ result: null }) }
@@ -205,9 +214,9 @@ function Level({ level }) {
   return (
     <div className={`play${drawn ? ' is-traffic' : ''}`} data-line={level.line}>
       <WorkBar item={level} title={level.title} arrived={Boolean(reward) && !evenings.playing} parts={PARTS} part={part} onPart={show} onRun={drawn ? undefined : run}>
-        {!drawn && <button className="btn btn-main tool-run" onClick={run} disabled={busy || !source.trim()} title="Ctrl or ⌘ + Enter"><Go size={17} />{busy ? 'Running…' : 'Run'}</button>}
+        {!drawn && <button className="btn btn-main tool-run" onClick={run} disabled={busy || !source.trim() || (spoken && source.includes('-'))} title="Ctrl or ⌘ + Enter"><Go size={17} />{spoken ? 'How did I do?' : busy ? 'Running…' : 'Run'}</button>}
         <button className="btn tool-again" onClick={startAgain} title="Start again"><Again size={19} /><span>Start again</span></button>
-        {!drawn && <Modes typing={typing} onChange={answerBy} />}
+        {!byHand && <Modes typing={typing} onChange={answerBy} />}
         {level.language && <LanguageSwitch language={level.language} />}
         <span className="workbar-end"><Stars count={starsFor(effort)} size={19} /><span className="play-xp">{level.xp} XP{isDaily && <span>, plus today’s bonus</span>}</span></span>
       </WorkBar>
@@ -218,9 +227,9 @@ function Level({ level }) {
         {part !== 'learn' && <PartHead name={PARTS.find(([id]) => id === part)[1]} back="Back to the lesson" onBack={() => show('learn')} />}
         {part === 'data' && <DataPeek tables={level.tables} extra={level.extraTables} collections={level.collections} data={level.data} />}
         {part === 'files' && <GivenFiles files={level.given} services={level.services} kind={level.kind} />}
-        <div className="lesson-part" hidden={part !== 'help'}><Help level={level} code={drawn ? wordsOf(code, level.scene) : source} problem={problem} help={help} setHelp={setHelp} onReveal={() => setHelp(h => ({ ...h, revealed: true }))} /></div>
+        <div className="lesson-part" hidden={part !== 'help'}><Help level={level} code={drawn ? wordsOf(code, level.scene) : spoken ? wordsSaid(level, code) : source} problem={problem} help={help} setHelp={setHelp} onReveal={() => setHelp(h => ({ ...h, revealed: true }))} /></div>
       </article>
-      <Divider name={halves} left="Lesson" right={drawn ? 'Drawing' : 'Code'} />
+      <Divider name={halves} left="Lesson" right={drawn ? 'Drawing' : spoken ? 'Interview' : 'Code'} />
 
       <div className="bench" ref={bench}>
         <section className="goal" tabIndex={-1}>
@@ -236,7 +245,12 @@ function Level({ level }) {
             </Board>
           </Suspense>
         )}
-        {!drawn && (
+        {spoken && (
+          <Suspense fallback={<div className="bench-code" />}>
+            <Dialogue key={`${key} ${round}`} item={level} value={source} onChange={value => { edit(value); if (result) update({ result: null }) }} marks={result?.tests} />
+          </Suspense>
+        )}
+        {!byHand && (
           <section className="bench-code" aria-label="Your code">
             {typing ? <Editor key={key} kind={level.kind} schema={schema} value={code} onChange={edit} onRun={run} placeholder="Write your code here" label="Code editor. Press Escape then Tab to leave." />
               : building ? <Tiles tiles={level.tiles} order={order} picked={picked} onChange={setPicked} stacked={level.joiner === '\n'} guide={nextTile(level, picked)} />
@@ -246,13 +260,13 @@ function Level({ level }) {
         {!drawn && (
           <Result
             title={level.tests ? 'Test cases' : 'Result'} busy={busy} fresh={!result}
-            says={slow ? { mood: 'thinking', text: waiting(status, level.kind) } : result ? verdict(result) : { mood: 'calm', text: level.tests ? 'Press Run to see which ones pass.' : 'Press Run to see what your code gives back.' }}
+            says={slow ? { mood: 'thinking', text: waiting(status, level.kind) } : result ? verdict(result) : spoken ? { mood: 'calm', text: 'Say what you think. You can change it as often as you like.' } : { mood: 'calm', text: level.tests ? 'Press Run to see which ones pass.' : 'Press Run to see what your code gives back.' }}
             picture={!busy && result?.ok && <Rails line={level.line} state={party ? 'here' : 'go'} />}
             tools={onward || (!busy && result && !result.ok && part !== 'help' && <button className="btn btn-quiet" onClick={() => show('help')}>Get a hint</button>)}
           >
             <div className="details">
               {result ? <Details level={level} result={result} /> : level.tests ? <Upcoming checks={level.tests} /> : <p className="quiet">Your output will stand here, next to the expected one.</p>}
-              {reward && <SageReview language={level.language ?? level.kind} code={source} />}
+              {reward && !spoken && <SageReview language={level.language ?? level.kind} code={source} />}
             </div>
           </Result>
         )}

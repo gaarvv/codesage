@@ -5,6 +5,7 @@ import * as mongo from '../../src/engine/mongoEngine.js'
 import * as node from '../../src/engine/nodeEngine.js'
 import * as spring from '../../src/engine/springEngine.js'
 import * as traffic from '../../src/engine/trafficEngine.js'
+import * as interview from '../../src/engine/interviewEngine.js'
 import { LINES } from '../../src/content/lines.js'
 import { VISUALS } from '../../src/content/visuals.js'
 import { LANGUAGES, speakIn } from '../../src/content/language.js'
@@ -17,13 +18,14 @@ import { USUAL } from '../../src/game/rules.js'
 import { readDrawing } from '../../src/traffic/drawing.js'
 import { runExample } from './example.js'
 
-const engines = { sql, mongo, node, spring, traffic }
+const engines = { sql, mongo, node, spring, traffic, interview }
+const codeless = ['traffic', 'interview'] // a drawing, or a conversation
 const show = r => JSON.stringify(r, (k, v) => (k === 'trace' ? undefined : v), 1)
 const STEP = Number(process.env.STEP ?? USUAL) // the learner's choice: 2, 4 or 8 spaces
 const START = level => level.starter ?? ''
 
 /** The code in a lesson's words, so that a typo in a hint can't slip through. */
-const words = x => [x.story, x.task, x.intro, x.takeaway, x.rule?.story, ...(x.learn ?? []), ...(x.hints ?? []), ...(x.steps ?? []), ...(x.interview ?? []).flat(), ...(x.visual?.frames ?? []).map(f => f.say)].filter(Boolean)
+const words = x => [x.story, x.task, x.intro, x.takeaway, x.rule?.story, ...(x.learn ?? []), ...(x.hints ?? []), ...(x.steps ?? []), ...(x.interview ?? []).flat(), ...(x.visual?.frames ?? []).map(f => f.say), ...(x.moments ?? []).flatMap(m => [m.asks, ...m.replies.flatMap(r => [r.say, r.then, r.why])])].filter(Boolean)
 const paired = text => text.replace(/``.+?``/g, '').split('`').length % 2 === 1
 
 /** Checks one course, or some of its modules. Each file next to this one is one part, so that they can run side by side. */
@@ -53,7 +55,7 @@ function checkItems(line, course, wanted, fits = () => true) {
       expect((await engine.grade({ level, code: START(level) })).ok).toBe(false)
     })
 
-    it.skipIf(level.kind === 'traffic' || level.mode === 'build')('can be done with tiles', async () => {
+    it.skipIf(codeless.includes(level.kind) || level.mode === 'build')('can be done with tiles', async () => {
       const gaps = gapsFor(level, STEP)
       expect(gaps.gaps).toBeGreaterThanOrEqual(3)
       expect(gaps.gaps).toBeLessThanOrEqual(12)
@@ -66,7 +68,7 @@ function checkItems(line, course, wanted, fits = () => true) {
 
     it('has complete teaching material', () => {
       expect(level.hints).toHaveLength(3)
-      for (const field of ['title', 'story', level.kind !== 'traffic' && 'example', 'task', 'takeaway'].filter(Boolean)) expect(level[field], field).toBeTruthy()
+      for (const field of ['title', 'story', !codeless.includes(level.kind) && 'example', 'task', 'takeaway'].filter(Boolean)) expect(level[field], field).toBeTruthy()
       if (level.mode === 'write') expect(level.starter).toBeTruthy()
       for (const text of words(level)) expect(paired(text), text).toBe(true)
     })
@@ -87,6 +89,22 @@ function checkItems(line, course, wanted, fits = () => true) {
       }
     })
 
+    if (level.moments) {
+      it('has one good reply for each moment, and says what the others lack', () => {
+        expect(level.moments.length).toBeGreaterThanOrEqual(6)
+        for (const { name, asks, replies } of level.moments) {
+          expect(name && asks).toBeTruthy()
+          expect(replies).toHaveLength(3)
+          expect(replies.filter(r => !r.why), asks).toHaveLength(1)
+          for (const r of replies) expect(r.say && r.then, r.say).toBeTruthy()
+          // Nobody should find the good one with a ruler.
+          const [good] = replies.filter(r => !r.why).map(r => r.say.length)
+          expect(good, asks).toBeLessThan(1.45 * Math.max(...replies.filter(r => r.why).map(r => r.say.length)))
+        }
+        expect(new Set(level.solution).size).toBe(3)
+      })
+    }
+
     if (level.mode === 'build') {
       it('is solved by tapping its tiles', async () => {
         const tapped = []
@@ -104,7 +122,7 @@ function checkItems(line, course, wanted, fits = () => true) {
       })
     }
 
-    if (level.kind !== 'traffic' && !/^node-\d+$/.test(level.id)) { // the first ten show parts of a program
+    if (!codeless.includes(level.kind) && !/^node-\d+$/.test(level.id)) { // the first ten show parts of a program
       it('has an example that runs', async () => {
         if (level.id === 'pg-3' || level.exampleOnly) return // uses something that only exists in the example
         const result = level.exampleIn ? await runExample(level) : await engine.run({ code: level.example, setup: level.setup, level: { ...level, given: level.exampleGiven } })

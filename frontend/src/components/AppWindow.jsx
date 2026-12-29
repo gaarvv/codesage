@@ -99,7 +99,7 @@ export default function AppWindow({ build, files, active }) {
   return (
     <div className="window" data-services={services ? true : undefined}>
       <div className="window-bar">
-        {services && app?.state === 'open' && app.states ? <Switches states={app.states} onFlip={flip} /> : <span className="window-address">localhost:{services ? 8080 : PORTS[build.kind]}</span>}
+        {services && app?.state === 'open' && app.states ? <Switches states={app.states} loses={build.loses} onFlip={flip} /> : <span className="window-address">localhost:{services ? 8080 : PORTS[build.kind]}</span>}
         <button className={`btn ${old ? 'btn-main' : 'btn-quiet'}`} onClick={start} disabled={app?.state === 'starting'}>{old ? 'Start with your new code' : 'Start again'}</button>
       </div>
       {app?.state === 'broken' ? <div className="window-broken"><p>Your app doesn’t start yet. Here’s why.</p><Problem error={app.error} /></div>

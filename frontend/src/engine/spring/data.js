@@ -183,8 +183,10 @@ export function createDatabase(rt) {
     if (isNew && !generated) rt.raise('DataAccessException', `${cls.name} has no ${id.name}`, `Set the ${id.name} before saving, or add @GeneratedValue so the database picks one.`)
     if (isNew) { obj.f[id.name] = t.next++; try { return insert(cls, obj) } catch (e) { obj.f[id.name] = current; throw e } }
     const known = load(cls, current)
+    const version = versionField(cls)
     if (known && known !== obj) {
-      const version = versionField(cls)
+      // With an empty version it counts as new, so Spring doesn't look whether it's there. It only inserts.
+      if (version && !generated && obj.f[version.name] === null) rt.raise('DataIntegrityViolationException', `Unique index or primary key violation: ${cls.name}.${id.name} is already ${rt.str(current)}`)
       if (version && obj.f[version.name] !== null && obj.f[version.name] !== known.f[version.name]) rt.raise('ObjectOptimisticLockingFailureException', `Row was updated or deleted by another transaction: [${cls.name}#${rt.str(current)}]`)
       Object.assign(known.f, obj.f)
       return known

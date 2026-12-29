@@ -6,9 +6,10 @@ const START = {
   node: () => new Worker(new URL('./node.worker.js', import.meta.url), { type: 'module' }),
   spring: () => new Worker(new URL('./spring.worker.js', import.meta.url), { type: 'module' }),
   traffic: () => new Worker(new URL('./traffic.worker.js', import.meta.url), { type: 'module' }),
+  interview: () => new Worker(new URL('./interview.worker.js', import.meta.url), { type: 'module' }),
 }
 // How long an engine may be silent. It speaks up after every check, so a build with many checks has time.
-const GRADE_LIMIT = { sql: 10000, mongo: 5000, node: 15000, spring: 8000, traffic: 20000 }
+const GRADE_LIMIT = { sql: 10000, mongo: 5000, node: 15000, spring: 8000, traffic: 20000, interview: 5000 }
 const RUN_LIMIT = { sql: 10000, mongo: 5000, node: 6000, spring: 6000, traffic: 20000 }
 const LOAD_LIMIT = 90000
 

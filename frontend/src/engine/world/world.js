@@ -49,7 +49,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
    *              handle answers with { status, headers, text }.
    */
   world.add = (name, make) => {
-    const service = { name, up: false, slow: 0, lose: 0, dies: null, inside: 0, app: null, kept: undefined, url: `http://${name}:${PORT}`, make }
+    const service = { name, up: false, slow: 0, lose: 0, dies: null, inside: 0, app: null, kept: undefined, forget: null, url: `http://${name}:${PORT}`, make }
     services.set(name, service)
     return service
   }
@@ -76,6 +76,15 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
   }
   /** Everybody stops, for good. */
   world.close = async () => { for (const s of services.values()) { pull(s); await s.leaving } }
+  /** Its database is gone. Whatever is in Kafka is still there, so it's told again from the beginning. */
+  world.wipe = async name => {
+    const s = world.find(name)
+    pull(s)
+    await s.leaving
+    await s.forget?.()
+    s.kept = undefined
+    world.kafka?.rewind(name)
+  }
   world.stop = async name => { const s = world.find(name); pull(s); await s.leaving }
 
   // ---- One question ----

@@ -113,7 +113,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   for (const f of files) {
     line = f.from ?? line
     if (f.name.endsWith('.properties')) settings = { ...readSettings(f.code), ...settings }
-    else if (!/\.(html|css|js|sql)$/.test(f.name)) java.push({ code: f.code, line })
+    else if (!/\.(html|css|js|sql|sh)$/.test(f.name)) java.push({ code: f.code, line })
     line += f.code.split('\n').length
   }
   const program = parseAll(java)

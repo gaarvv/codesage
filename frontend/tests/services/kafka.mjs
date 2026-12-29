@@ -56,7 +56,7 @@ export async function startKafka(require = createRequire(import.meta.url)) {
   const listens = (g, topic) => g.members.some(m => m.memberMetadata.includes(topic))
 
   return {
-    port, admin, producer, stop: async () => { await producer.disconnect(); await admin.disconnect(); end() },
+    port, admin, producer, topics, stop: async () => { await producer.disconnect(); await admin.disconnect(); end() },
     create: list => admin.createTopics({ topics: list.map(topic => ({ topic, numPartitions: 3 })) }),
     /** Waits until everybody has heard everything, or until nobody gets any further. @param wanted how many groups there should be: a service joins a moment after it starts */
     async settle(wanted = 0, patience = 8000) {

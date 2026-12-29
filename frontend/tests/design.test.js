@@ -34,12 +34,11 @@ const passed = (s, modules) => { for (const m of modules) { s.builds[m.build.id]
 
 describe('the outline', () => {
   it('has twelve modules, each with a project of its own', () => {
-    const coming = DESIGN.soon.flatMap(p => p.modules)
-    expect(DESIGN.modules.length + coming.length).toBe(12)
+    expect(DESIGN.modules.length).toBe(12)
+    expect(DESIGN.parts.reduce((sum, p) => sum + p.size, 0)).toBe(12)
     const repos = DESIGN.modules.map(m => m.project.repo)
     expect(new Set(repos).size).toBe(repos.length)
     for (const m of DESIGN.modules) expect(m.project, m.id).toMatchObject({ name: expect.any(String), repo: expect.stringMatching(/^[a-z-]+$/), about: expect.stringMatching(/\.$/) })
-    for (const [name, about, project] of coming) for (const text of [name, about, project]) expect(text, name).toEqual(expect.any(String))
   })
   it('stays out of the daily stop, which should suit everyone', () => {
     expect(DAILY_POOL.length).toBeGreaterThan(20)
@@ -124,9 +123,10 @@ describe('code in two languages', () => {
 describe('a line that is still being built', () => {
   it('can’t be finished yet, but its parts can', () => {
     const s = structuredClone(passed({ done: {}, builds: {}, tests: {} }, DESIGN.modules))
-    expect(courseFinished(DESIGN, s)).toBe(false)
+    expect(courseFinished({ ...DESIGN, soon: [{ name: 'More', modules: [] }] }, s)).toBe(false)
+    expect(courseFinished(DESIGN, s)).toBe(true)
     const [part] = DESIGN.parts
-    expect(partFinished(DESIGN, part, s)).toBe(DESIGN.modules.length >= part.size)
+    for (const p of DESIGN.parts) expect(partFinished(DESIGN, p, s)).toBe(true)
     const four = { ...DESIGN, modules: Array.from({ length: 4 }, (_, i) => ({ build: { id: `b${i}` }, test: { id: `t${i}` } })) }
     expect(partFinished(four, part, passed({ builds: {}, tests: {} }, four.modules))).toBe(true)
     expect(partFinished(four, part, passed({ builds: {}, tests: {} }, four.modules.slice(1)))).toBe(false)
@@ -211,7 +211,7 @@ describe('taking a module home', () => {
     }
     expect(files['databases.sql'].match(/CREATE DATABASE/g).length).toBeGreaterThan(1)
     expect(files['README.md']).toContain('```mermaid\nflowchart LR')
-    expect(files['README.md']).toMatch(/ -\. \w+ \.-> /)
+    if (files['compose.yaml'].includes('KAFKA')) expect(files['README.md']).toMatch(/ -\. \w+ \.-> /)
     expect(files['README.md']).toMatch(/It’s the project of the module “[^”]+”, in the System design course\./)
   })
   it('makes a design document from a drawing, with everything that the evening showed', () => {

@@ -2,7 +2,7 @@
 // Kafka and a real database. A small relay stands before each service, for everyone who asks it: it writes
 // down what's said, and can be slow, lose answers, or pull the plug of the one who asks.
 import { spawn } from 'node:child_process'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import { createRequire } from 'node:module'
 import net from 'node:net'
@@ -70,9 +70,10 @@ async function relay(from, to, world) {
 /**
  * @param kind   java or js. @param names  the services with a program in them. @param level  as in the course
  * @param files  every file by name. For Java, `homes` has the package of each service instead, and `jvms` a Java process.
+ * @param empty  throws away the database of a service. Java has its own in the folder.
  * @param folder where the programs are written. Errors know their place by /app at its end.
  */
-export async function realWorld({ kind, level, names, files, homes, jvms, kafka, postgres, redis, folder, lane }) {
+export async function realWorld({ kind, level, names, files, homes, jvms, kafka, postgres, redis, empty, folder, lane }) {
   const world = { services: new Map(), calls: [] }
   const peers = level.peers ?? []
   for (const name of [...names, ...peers]) world.services.set(name, { name, up: false, slow: 0, lose: 0, dies: null, port: await freePort(), relays: [] })
@@ -158,13 +159,17 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
   const settle = () => kafka.settle(names.filter(n => world.services.get(n).up && Object.entries(files).some(([f, text]) => f.startsWith(`${n}/`) && !f.endsWith('/events.js') && /@KafkaListener|(?<!\.)\blisten\(/.test(text))).length)
   /** Java answers a request first, and sends its event a moment later. So this looks until nothing new comes. */
   const heardIn = async topic => { for (let last = -1; ;) { const all = await kafka.read(topic); if (all.length === last) return all; last = all.length; await wait(200) } }
-  /** Others may hear the topic as well. The groups of this service are the ones that end with it. */
-  const rewind = async (name, topic, count) => {
-    const ids = await hearing(name, topic)
+  /** Others may hear the topics as well. The groups of this service are the ones that end with it. `offline` happens while it's off. */
+  const rewind = async (name, topics, count, offline) => {
+    const heard = []
+    for (const topic of topics) heard.push([topic, await hearing(name, topic)])
     await stop(name)
-    let left = []
-    await until(async () => { left = (await kafka.groups(topic)).filter(g => g.empty && ids.includes(g.id)); return left.length || !ids.length }, `The end of ${name}`)
-    for (const { id } of left) await kafka.back(id, topic, count)
+    await offline?.()
+    for (const [topic, ids] of heard) {
+      let left = []
+      await until(async () => { left = (await kafka.groups(topic)).filter(g => g.empty && ids.includes(g.id)); return left.length || !ids.length }, `The end of ${name}`)
+      for (const { id } of left) await kafka.back(id, topic, count)
+    }
     await start(name)
     await settle()
   }
@@ -176,7 +181,11 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
     dies: (n, plan) => (plan.telling ? skip('dying before an event') : void (world.services.get(n).dies = plan)),
     calls: (to, wanted = '') => world.calls.filter(c => c.to === to && `${c.method} ${c.path}`.startsWith(wanted)), get talk() { return skip('the drawing') },
     settle, events: heardIn, tell: (topic, k, value) => kafka.send(topic, k === null ? null : String(k), typeof value === 'string' ? value : JSON.stringify(value)),
-    again: (name, topic, count = 1) => rewind(name, topic, count), replay: (name, topic) => rewind(name, topic, Infinity),
+    again: (name, topic, count = 1) => rewind(name, [topic], count), replay: (name, topic) => rewind(name, [topic], Infinity),
+    wipe: async name => rewind(name, await kafka.topics(), Infinity, async () => {
+      if (kind === 'java') for (const f of readdirSync(join(folder, name))) rmSync(join(folder, name, f), { recursive: true })
+      else await empty(name)
+    }),
     async service(name, routes) {
       if (!world.services.has(name)) throw new Error(`Add ${name} to the peers of the level`)
       await stop(name)

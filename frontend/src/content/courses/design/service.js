@@ -1,5 +1,5 @@
 // What the services of a build are made of: a door that everybody comes in through, a way to
-// say no, and the end of each app.js.
+// say no, a database, and the end of each app.js.
 import { either } from '../../language.js'
 import { settingsFile } from './kafka.js'
 import { file } from './parts.js'
@@ -41,6 +41,35 @@ function refusals(err, req, res, next) {
 
 module.exports = { Refusal, refusals }
 `)
+/** A database, and all or nothing. Services share nothing, so each has its own. */
+export const database = service => either(undefined, { name: `${service}/db.js`, code: `const fs = require('node:fs')
+const path = require('node:path')
+const { Pool } = require('pg')
+
+const db = new Pool({ connectionString: process.env.DATABASE_URL })
+
+/** Creates the tables, if they aren’t there yet. */
+const prepare = () => db.query(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'))
+
+/** Does all of it or nothing: transaction(async one => { await one.query('…'); await one.query('…') }) */
+async function transaction(work) {
+  const one = await db.connect()
+  try {
+    await one.query('BEGIN')
+    const answer = await work(one)
+    await one.query('COMMIT')
+    return answer
+  } catch (error) {
+    await one.query('ROLLBACK')
+    throw error
+  } finally {
+    one.release()
+  }
+}
+
+module.exports = { db, prepare, transaction }
+` })
+
 /** The end of every app.js: it starts everything, and then takes requests. */
 export const start = (port, steps) => `/** Starts everything this service needs, and then takes requests. */
 async function start() {
