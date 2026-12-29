@@ -32,9 +32,10 @@ export const asks = (name, ...calls) => ({
       const { send, as, status = 200, that, keep } = want
       const headers = { ...(typeof want.headers === 'function' ? want.headers(kept) : want.headers), ...(as && { Authorization: `Basic ${btoa(as.join(':'))}` }) }
       const reply = await http(method, url, { ...(send !== undefined && (typeof send === 'string' ? { rawBody: send } : { body: send })), headers })
-      if (Array.isArray(status) ? !status.includes(reply.status) : reply.status !== status) throw new Error(`${method} ${url} should answer ${[status].flat().join(' or ')}, but answered ${reply.status}`)
+      const fine = [status].flat()
+      assert.compared(fine.includes(reply.status), `the status of ${method} ${url}`, reply.status, fine.length > 1 && fine.includes(reply.status) ? reply.status : fine[0], `${method} ${url} should answer ${fine.join(' or ')}, but answered ${reply.status}`)
       if ('body' in want) assert.equal(reply.body, want.body, `the answer to ${method} ${url}`)
-      if ('has' in want && !contains(reply.body, want.has)) throw new Error(`The answer to ${method} ${url} should contain ${show(want.has)}, but it was ${reply.body === undefined ? 'empty' : show(reply.body)}`)
+      if ('has' in want) assert.compared(contains(reply.body, want.has), `the answer to ${method} ${url}`, reply.body, want.has, `The answer to ${method} ${url} should contain ${show(want.has)}, but it was ${reply.body === undefined ? 'empty' : show(reply.body)}`, true)
       const complaint = that?.(reply)
       if (complaint) throw new Error(complaint)
       keep?.(kept, reply)

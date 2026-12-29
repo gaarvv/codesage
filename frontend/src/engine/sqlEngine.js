@@ -1,7 +1,7 @@
 // Real PostgreSQL, compiled to WebAssembly (PGlite). Nothing leaves the browser.
 import { PGlite } from '@electric-sql/pglite'
 import { seedSql } from '../content/railway.js'
-import { checkRules, compareTables, normalise } from './compare.js'
+import { checkRules, compareTables, forget, mustEqual, normalise, withSides } from './compare.js'
 import { bare, halfway, look } from './sources.js'
 
 let ready
@@ -76,15 +76,15 @@ async function compare(level, code) {
       if (level.verify) out.state = (await execute(db, level.verify)).table
       return out
     }
+    const target = level.verify ? 'state' : 'table'
     let mine, inspected
     try {
       mine = await attempt(code)
       if (level.inspect) inspected = await level.inspect(sql => execute(db, sql).then(r => r.table))
     } catch (e) {
-      return { ok: false, error: explain(e) }
+      return { ok: false, error: explain(e), expected: printable((await attempt(level.solution))[target]) }
     }
     const model = await attempt(level.solution)
-    const target = level.verify ? 'state' : 'table'
     if (!change) { shown = mine[target]; affected = mine.affected; expected = model[target] }
     const checks = [
       checkRules(code, level.rules),
@@ -109,7 +109,7 @@ const SQL_COMMENT = /--.*$/gm
 export const isEmpty = text => !text?.replace(SQL_COMMENT, '').replace(/\/\*[\s\S]*?\*\//g, '').trim()
 
 const assert = {
-  equal(actual, expected, what = 'the result') { if (JSON.stringify(normalise(actual)) !== JSON.stringify(normalise(expected))) throw new Error(`Expected ${what} to be ${show(expected)}, but got ${show(actual)}`) },
+  equal(actual, expected, what = 'the result') { mustEqual(actual, expected, what, show) },
   ok(value, message) { if (!value) throw new Error(message) },
 }
 
@@ -183,10 +183,11 @@ async function judge(level, code, files, beat) {
     }
     try {
       await start(test.before)
+      forget()
       await test.run(t)
-      tests.push({ name, group, ok: true })
+      tests.push(withSides({ name, group, ok: true }))
     } catch (e) {
-      tests.push({ name, group, ok: false, message: `${e.message}${e.hint && !(e instanceof FileProblem) ? ` (${e.hint})` : ''}`, ...(tables.length && { tables }) })
+      tests.push(withSides({ name, group, ok: false, message: `${e.message}${e.hint && !(e instanceof FileProblem) ? ` (${e.hint})` : ''}`, ...(tables.length && { tables }) }))
     }
   }
   await db.exec('rollback').catch(() => {})
@@ -196,7 +197,7 @@ async function judge(level, code, files, beat) {
   const rule = checkRules(code ?? '', level.rules)
   return {
     ok: failed.length === 0 && rule.ok,
-    message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null,
+    message: failed.length ? `${failed.length} of ${tests.length} test cases failed.` : rule.message ?? null,
     tests, ...(files ? { outputs } : { table: printable(shown) }),
   }
 }

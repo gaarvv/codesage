@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { lineOf } from '../content/lines.js'
+import { setFolded, useFolded } from '../game/store.js'
 import { Bullet } from './Bits.jsx'
-import { Bars, Book, Bulb, Chat, Check, Cross, Files, Key, Table } from './Icons.jsx'
+import { Bars, Book, Bulb, Chat, Check, Chevron, Cross, Files, Key, Table } from './Icons.jsx'
 import Grip from './Grip.jsx'
 import { Strip } from './Lesson.jsx'
 import Owl from './Owl.jsx'
@@ -91,17 +92,25 @@ export function Modes({ typing, onChange }) {
   )
 }
 
-/** What a run brought, below the code: as tall as it needs to be, or as you drag it, and it can be put away. */
-export function Result({ says, picture, busy, tools, onClose, children }) {
-  const close = () => { onClose(); document.querySelector('.tool-run')?.focus({ preventScroll: true }) }
+/**
+ * Below the code, and always there: what will be checked, and after a run what came of it. It's as tall as it
+ * needs to be, or as you drag it. Folded away, its head stays. `fresh` means that nothing has run yet.
+ */
+export function Result({ title, says, picture, busy, fresh, tools, children }) {
+  const shut = useFolded('result')
+  const name = useId()
   return (
     <>
-      <Grip name="result" label="the result" />
-      <div className="bench-out" data-busy={busy || undefined}>
-        {picture}
-        <div className="result-line"><Owl size={44} mood={says.mood} /><p role="status">{says.text}</p>{tools}<button className="icon-btn" onClick={close} aria-label="Close the result"><Cross /></button></div>
-        {children}
-      </div>
+      <Grip name="result" label={title.toLowerCase()} folds />
+      <section className="bench-out" aria-labelledby={name} data-busy={busy || undefined} data-fresh={fresh || undefined} data-shut={shut || undefined}>
+        <div className="result-line">
+          <Owl size={44} mood={says.mood} />
+          <div><h2 id={name}>{title}</h2><p role="status">{says.text}</p></div>
+          {tools}
+          <button className="icon-btn result-fold" onClick={() => setFolded('result', shut ? null : 'after')} aria-expanded={!shut} aria-label={shut ? `Show the ${title.toLowerCase()}` : `Fold the ${title.toLowerCase()} away`}><Chevron /></button>
+        </div>
+        <div className="result-body">{picture}{children}</div>
+      </section>
     </>
   )
 }

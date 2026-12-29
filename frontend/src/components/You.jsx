@@ -4,7 +4,7 @@ import { canSignIn, useAccount } from '../game/account.js'
 import { dayKey, rankFor } from '../game/rules.js'
 import { setTheme, summary, todaysJobs, toggleSound, useProgress } from '../game/store.js'
 import { Meter } from './Bits.jsx'
-import { Book, Code, Coin, Flame, Gift, MapIcon, Moon, Pad, Person, SoundOff, SoundOn, Sun } from './Icons.jsx'
+import { Book, Code, Coin, Flame, Gift, Leave, MapIcon, Moon, Pad, Person, SoundOff, SoundOn, Sun } from './Icons.jsx'
 import { openSignIn, SAVE_STATUS } from './SignIn.jsx'
 
 export const days = n => `${n} ${n === 1 ? 'day' : 'days'}`
@@ -57,8 +57,9 @@ export function Profile() {
         {canSignIn && !inside && <button className="btn btn-main" onClick={() => { close(); openSignIn() }}>{signInWord(status)}</button>}
         <div className="profile-earned"><Earned /></div>
         <ul>
+          <li><Link to="/profile"><Person />Profile and settings</Link></li>
           <li><Link to="/logbook"><Book />Logbook</Link></li>
-          {inside && <li><Link to="/logbook#account"><Person />Account and sign out</Link></li>}
+          {inside && <li><Link to="/profile#account"><Leave />Sign out</Link></li>}
           <li><button onClick={toggleSound} aria-pressed={sound}>{sound ? <SoundOn /> : <SoundOff />}Sound<span>{sound ? 'On' : 'Off'}</span></button></li>
           <li><button onClick={() => setTheme(dark ? 'light' : 'dark')}>{dark ? <Sun /> : <Moon />}{dark ? 'Use light theme' : 'Use dark theme'}</button></li>
         </ul>

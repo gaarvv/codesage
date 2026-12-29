@@ -206,7 +206,7 @@ const build = {
     ),
     ...CLEAN(
       ['The database does the sums', (code, files) => !/\.reduce\(|\.filter\(|\bfor\s*\(|\.forEach\(/.test(files['stats.js'] ?? ''), 'No loops and no `reduce` here. Let stages like `$group` and `$match` do it, so only the result travels to your app.'],
-      ['Pipelines are easy to read', (code, files) => (files['stats.js'] ?? '').split('\n').every(l => l.length <= 100), 'Give each stage a line of its own, and keep lines shorter than 100 characters. You read a pipeline from top to bottom.'],
+      ['Pipelines are easy to read', (code, files) => (files['stats.js'] ?? '').split('\n').every(l => l.trim().length <= 100), 'Give each stage a line of its own, and keep lines shorter than 100 characters. You read a pipeline from top to bottom.'],
     ),
   ],
   hints: [

@@ -27,7 +27,7 @@ const sqlFiles = files => Object.entries(files).filter(([name]) => name.endsWith
 /** What every file of the project is judged on, besides doing its job. */
 export const CLEAN = (...more) => tidy(
   ['Each file says what it’s for', (code, files, raw) => sqlFiles(raw).every(([, text]) => /^\s*--\s*\S.{8,}/.test(text)), 'Start each file with a comment, like `-- The trips we sell, and the people who buy them`.'],
-  ['It’s easy to read', (code, files) => sqlFiles(files).every(([, text]) => text.split('\n').every(l => l.length <= 110)), 'Keep every line shorter than 110 characters. One column or one step on each line is easiest to read.'],
+  ['It’s easy to read', (code, files) => sqlFiles(files).every(([, text]) => text.split('\n').every(l => l.trim().length <= 110)), 'Keep every line shorter than 110 characters. One column or one step on each line is easiest to read.'],
   ['Names are plain and small', code => !/"[A-Za-z_]+"/.test(code), 'Use names like `departs_at`. If you write `"departsAt"` in double quotes, everyone has to write the quotes forever.'],
   ...more,
 )

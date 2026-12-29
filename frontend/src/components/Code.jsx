@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react'
-import CodeMirror, { EditorView, keymap, Prec } from '@uiw/react-codemirror'
+import { useMemo } from 'react'
+import CodeMirror, { EditorSelection, EditorView, keymap, Prec } from '@uiw/react-codemirror'
 import { java, javaLanguage } from '@codemirror/lang-java'
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript'
 import { PostgreSQL, SQLDialect, sql } from '@codemirror/lang-sql'
 import { acceptCompletion, autocompletion, completeFromList } from '@codemirror/autocomplete'
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { highlightCode, tagHighlighter, tags as t } from '@lezer/highlight'
+import { reindent } from '../content/indent.js'
+import { useStep } from '../game/store.js'
 
 // Postgres has hundreds of keywords, including "name" and "id". Suggesting and
 // colouring them all would confuse beginners, so only the taught ones count.
@@ -51,15 +53,24 @@ function railwayEditor(schema) {
   ]
 }
 
-const TAB = '    '
-/** Tab puts in four spaces, or moves the marked lines four spaces to the right. */
+const stepIn = state => state.facet(indentUnit).length
+const depth = line => /^ */.exec(line.text)[0].length
+/** Tab goes on to the next step, or moves the marked lines there. So the code stays in line, wherever you press it. */
 export function tab(view) {
   const { state } = view
-  if (state.selection.ranges.every(r => r.empty)) { view.dispatch(state.update(state.replaceSelection(TAB), { userEvent: 'input', scrollIntoView: true })); return true }
-  return moveLines(view, line => ({ from: line.from, insert: line.length ? TAB : '' }))
+  const step = stepIn(state)
+  if (state.selection.ranges.every(r => r.empty)) {
+    const change = state.changeByRange(({ from }) => {
+      const insert = ' '.repeat(step - ((from - state.doc.lineAt(from).from) % step))
+      return { changes: { from, insert }, range: EditorSelection.cursor(from + insert.length) }
+    })
+    view.dispatch(state.update(change, { userEvent: 'input', scrollIntoView: true }))
+    return true
+  }
+  return moveLines(view, line => ({ from: line.from, insert: line.length ? ' '.repeat(step - (depth(line) % step)) : '' }))
 }
-/** Shift and Tab takes them away again. */
-export const untab = view => moveLines(view, line => ({ from: line.from, to: line.from + /^ {0,4}/.exec(line.text)[0].length }))
+/** Shift and Tab goes back to the step before. */
+export const untab = view => moveLines(view, line => ({ from: line.from, to: line.from + (depth(line) && (depth(line) % stepIn(view.state) || stepIn(view.state))) }))
 function moveLines(view, change) {
   const { doc, selection } = view.state
   const numbers = new Set(selection.ranges.flatMap(r => {
@@ -71,27 +82,22 @@ function moveLines(view, change) {
   view.dispatch({ changes: [...numbers].map(n => change(doc.line(n))), userEvent: 'indent' })
   return true
 }
-/** How far Enter goes in after an open bracket: as far as the code that's there, or four spaces like Tab. */
-export function stepOf(doc) {
-  let step = 4
-  for (const line of doc.iterLines()) { const n = /^ *(?=[^\s*])/.exec(line)?.[0].length; if (n >= 2) step = Math.min(step, n) }
-  return ' '.repeat(step)
-}
 // Escape and then Tab still leaves the editor, for people who don’t use a mouse. CodeMirror sees to that.
 const tabKeys = Prec.highest(keymap.of([{ key: 'Tab', run: view => acceptCompletion(view) || tab(view), shift: untab }]))
 
 export function Editor({ kind, schema, value, onChange, onRun, label, placeholder }) {
+  const step = useStep()
   const extensions = useMemo(() => [
     kind === 'sql' ? railwayEditor(schema) : kind === 'spring' ? java() : javascript(),
     // Nothing is preselected, so Enter always means "new line" unless you pick a suggestion.
     autocompletion({ selectOnOpen: false, icons: false }),
     syntaxHighlighting(editorColours),
     tabKeys,
-    indentUnit.compute(['doc'], state => stepOf(state.doc)),
+    indentUnit.of(' '.repeat(step)),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' }),
     theme,
-  ], [kind, schema, label])
+  ], [kind, schema, label, step])
 
   return (
     <div className="editor" onKeyDownCapture={e => {
@@ -115,26 +121,23 @@ export function colour(kind, code) {
   return out
 }
 
-/** Coloured code that can't be edited, without the weight of an editor. `lit` lists line numbers to light up. */
-export function CodeBlock({ kind, lit, children }) {
+// In these, white space means something, so they stay as they are.
+const AS_IT_IS = /\.(ya?ml|properties|md)$|Dockerfile$/
+
+/**
+ * Coloured code that can't be edited, without the weight of an editor. It's as tall as the code, and a long line
+ * goes on below, a little further in. `lit` lists line numbers to light up. `file` is its name, if it has one.
+ */
+export function CodeBlock({ kind, lit, file, children }) {
+  const step = useStep()
   const lines = useMemo(() => {
     const out = [[]]
-    for (const [text, cls] of colour(kind, children)) text === '\n' ? out.push([]) : out.at(-1).push([text, cls])
+    for (const [text, cls] of colour(kind, AS_IT_IS.test(file) ? children : reindent(children, step, kind))) text === '\n' ? out.push([]) : out.at(-1).push([text, cls])
     return out
-  }, [kind, children])
-  // Long examples scroll to the lines being explained, without moving the page.
-  const box = useRef(null)
-  const first = lit?.[0]
-  useEffect(() => {
-    if (!first || !box.current) return
-    const line = box.current.querySelectorAll('.code-line')[first - 1]
-    const end = box.current.querySelectorAll('.code-line')[lit.at(-1) - 1]
-    const { clientHeight: h, scrollTop: top } = box.current
-    if (line.offsetTop < top || end.offsetTop + end.offsetHeight > top + h) box.current.scrollTo({ top: line.offsetTop - 24, behavior: 'smooth' })
-  }, [first, lit])
+  }, [kind, file, children, step])
   return (
-    <pre ref={box} className={`code-block${lit?.length ? ' has-lit' : ''}`} tabIndex={0}><code>
-      {lines.map((parts, i) => <span key={i} className={`code-line${lit?.includes(i + 1) ? ' is-lit' : ''}`}>{parts.map(([text, cls], j) => <span key={j} className={cls}>{text}</span>)}{'\n'}</span>)}
+    <pre className={`code-block${lit?.length ? ' has-lit' : ''}`}><code>
+      {lines.map((parts, i) => <span key={i} className={`code-line${lit?.includes(i + 1) ? ' is-lit' : ''}`} style={{ '--in': /^ */.exec(parts.map(p => p[0]).join(''))[0].length }}>{parts.map(([text, cls], j) => <span key={j} className={cls}>{text}</span>)}{'\n'}</span>)}
     </code></pre>
   )
 }

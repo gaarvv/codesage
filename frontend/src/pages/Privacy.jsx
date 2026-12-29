@@ -40,7 +40,7 @@ export default function Privacy() {
       <p>The site runs on Vercel, the tutor on Render, and accounts are in a Neon Postgres database. Like most hosts, they keep technical logs for a while, such as IP addresses.</p>
 
       <h2>Removing your data</h2>
-      <p>You can erase your progress or delete your account in the <Link to="/logbook#account">logbook</Link>. Deleting your account removes it from the database straight away. Repositories on GitHub are yours, so they stay until you delete them there. The database host’s own backups may hold a copy for a short time after that.</p>
+      <p>You can erase your progress or delete your account on <Link to="/profile#account">your profile page</Link>. Deleting your account removes it from the database straight away. Repositories on GitHub are yours, so they stay until you delete them there. The database host’s own backups may hold a copy for a short time after that.</p>
       <p>Questions? <a href="https://github.com/gaarvv/codesage/issues">Open an issue on GitHub</a>. Issues are public, so leave out anything private.</p>
     </article>
   )

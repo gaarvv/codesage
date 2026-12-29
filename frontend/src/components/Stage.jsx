@@ -6,7 +6,7 @@ import { Chevron } from './Icons.jsx'
 import Tabs from './Tabs.jsx'
 
 const byName = files => Object.fromEntries(files.map(f => [f.name, f.code]))
-const VIEWS = [['classes', 'Your classes'], ['app', 'The app'], ['checks', 'The checks']]
+const VIEWS = [['classes', 'Your classes'], ['app', 'The app'], ['checks', 'Test cases']]
 const VIEWS_OF_SERVICES = VIEWS.slice(1) // What they say to each other matters more there, and that stands beside the app.
 
 /** The learner's classes, with ours among them once the rules have changed. */
@@ -24,7 +24,7 @@ function Drawing({ build, files, known, copes }) {
 }
 
 /**
- * What stands above the editor in system design: the drawing, the app, and what the checks said.
+ * What stands above the editor in system design: the drawing, the app, and what the test cases said.
  * @param known  the rules have changed, so our class is part of the picture
  * @param copes  how the learner's code gets on with it: 'ok' or 'no', or undefined
  */
@@ -40,7 +40,7 @@ export default function Stage({ build, files, known, copes, view, onView, open, 
       <div className="stage-view" id="stage" role="tabpanel" aria-labelledby={`tab-${view}`} hidden={!open}>
         {view === 'classes' && <Drawing build={build} files={files} known={known} copes={copes} />}
         {visited && <div className="stage-app" hidden={view !== 'app'}><AppWindow build={build} files={files} active={open && view === 'app'} /></div>}
-        {view === 'checks' && <div className="stage-checks" role="group" aria-label="The checks" tabIndex={0}>{children}</div>}
+        {view === 'checks' && <div className="stage-checks" role="group" aria-label="Test cases" tabIndex={0}>{children}</div>}
       </div>
     </section>
   )

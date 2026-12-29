@@ -27,7 +27,7 @@
 .exam-language { display: grid; gap: 8px; }
 
 /* The build: drawing, app and checks above the editor */
-.build.is-design { grid-template-columns: minmax(390px, 0.55fr) minmax(0, 1fr); }
+.build.is-design { --left: minmax(390px, 0.55fr); }
 .build.is-design .bench { grid-template-rows: minmax(150px, 1fr) auto auto auto minmax(230px, 1.06fr); }
 .build.is-design .bench[data-big] { grid-template-rows: minmax(150px, 1.55fr) auto auto auto minmax(200px, 1fr); }
 .build.is-design .bench[data-split] { grid-template-rows: minmax(110px, var(--split)) auto auto auto minmax(150px, 1fr); }
@@ -54,7 +54,7 @@
 .verdict svg { flex: none; margin-top: -3px; }
 .verdict[data-tone='good'] { background: var(--good-wash); } .verdict[data-tone='good'] svg { color: var(--good); }
 .verdict[data-tone='bad'] { background: var(--bad-wash); } .verdict[data-tone='bad'] svg { color: var(--bad); }
-.checks .is-waiting { color: var(--muted); }
+.checks .is-waiting { color: var(--muted); background: none; box-shadow: inset 0 0 0 1.500px var(--rule); }
 
 /* The learner’s app, in its own small window */
 .stage-app { display: grid; min-height: 0; }

@@ -4,14 +4,14 @@ import { useSyncExternalStore } from 'react'
 import { ENGINES, LIVERIES, SPARE } from '../content/depot.js'
 import { LANGUAGES } from '../content/language.js'
 import { LINES, levelById, lineOf } from '../content/lines.js'
-import { carriages, COINS, coverGap, dailyJobs, dayKey, EMPTY_DAY, rankFor, STAMPS, starsFor, streakFor, xpGain } from './rules.js'
+import { carriages, COINS, coverGap, dailyJobs, dayKey, EMPTY_DAY, rankFor, STAMPS, starsFor, STEPS, streakFor, USUAL, xpGain } from './rules.js'
 import { courseFinished, partFinished, PASS } from './scores.js'
 
 const KEY = 'codesage.progress'
 const EMPTY = {
   xp: 0, coins: 0, done: {}, days: [], covered: [], best: { rush: 0, loop: 0, yard: 0, switch: 0 }, daily: null, drafts: {}, stamps: [],
   tests: {}, builds: {}, projects: {}, language: null,
-  train: { engine: 'puffer', livery: 'moss' }, owned: [], spares: 0, today: { day: null, claimed: [], ...EMPTY_DAY }, fullShift: false, sound: true, theme: null, typing: null, split: {},
+  train: { engine: 'puffer', livery: 'moss' }, owned: [], spares: 0, today: { day: null, claimed: [], ...EMPTY_DAY }, fullShift: false, sound: true, theme: null, typing: null, split: {}, folded: {}, step: USUAL,
 }
 const countStars = done => Object.values(done ?? {}).reduce((n, r) => n + r.stars, 0)
 
@@ -248,10 +248,20 @@ export const useTyping = () => useSyncExternalStore(subscribe, () => state.typin
 /** How the learner divided the page: the share of the height that a part gets. Null leaves it to the page. */
 export const setSplit = (name, share) => set({ split: { ...state.split, [name]: share } })
 export const useSplit = name => useSyncExternalStore(subscribe, () => state.split?.[name] ?? null)
+/** What they folded away: which side of a bar, 'before' or 'after' it, or null. */
+export const setFolded = (name, side) => { if ((state.folded?.[name] ?? null) !== side) set({ folded: { ...state.folded, [name]: side } }) }
+/** Brings back that side, if it's the one that's folded away. */
+export const unfold = (name, side) => { if (state.folded?.[name] === side) setFolded(name, null) }
+export const useFolded = name => useSyncExternalStore(subscribe, () => state.folded?.[name] ?? null)
+export const resetLayout = () => set({ split: {}, folded: {} })
+/** How many spaces one step of the code has. */
+export const setStep = step => set({ step })
+export const useStep = () => useSyncExternalStore(subscribe, () => (STEPS.includes(state.step) ? state.step : USUAL))
 export const resetProgress = () => replaceProgress({})
 
 // ---- For account.js ----
 // These belong to the device (a phone has no keyboard, and another screen), so they stay out of the saved copy.
-export const portable = ({ sound: _, theme: __, typing: ___, split: ____, ...progress } = state) => progress
-export const replaceProgress = progress => set({ ...complete(progress), sound: state.sound, theme: state.theme, typing: state.typing, split: state.split })
+const HERE = ['sound', 'theme', 'typing', 'split', 'folded', 'step']
+export const portable = (progress = state) => Object.fromEntries(Object.entries(progress).filter(([key]) => !HERE.includes(key)))
+export const replaceProgress = progress => set({ ...complete(progress), ...Object.fromEntries(HERE.map(key => [key, state[key]])) })
 export const completed = progress => portable(complete(progress))

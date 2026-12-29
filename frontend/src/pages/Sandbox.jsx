@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Editor } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
-import Grip from '../components/Grip.jsx'
+import Grip, { Divider } from '../components/Grip.jsx'
 import { Go } from '../components/Icons.jsx'
 import { DataTable, Docs, Logs, Problem, Trace } from '../components/Output.jsx'
 import { SageReview } from '../components/Sage.jsx'
+import { reindent } from '../content/indent.js'
 import { TABLES } from '../content/railway.js'
 import { run } from '../engine/client.js'
-import { countSandbox } from '../game/store.js'
+import { countSandbox, useStep } from '../game/store.js'
 
 const MODES = {
   sql: { name: 'Postgres', line: 'postgres', start: "-- The whole railway is here. Break anything you like: it resets on every run.\nSELECT s.city, COUNT(*) AS arrivals\nFROM trips t\nJOIN stations s ON s.id = t.destination_id\nGROUP BY s.city\nORDER BY arrivals DESC;\n" },
@@ -43,8 +44,9 @@ class TrainController {
 const SCHEMA = Object.fromEntries(Object.entries(TABLES).map(([n, t]) => [n, t.columns.map(c => c[0])]))
 
 export default function Sandbox() {
+  const step = useStep()
   const [mode, setMode] = useState('sql')
-  const [drafts, setDrafts] = useState(() => Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, m.start])))
+  const [drafts, setDrafts] = useState(() => Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, reindent(m.start, step, k)])))
   const [results, setResults] = useState({})
   const [busy, setBusy] = useState(false)
   const result = results[mode]
@@ -73,6 +75,7 @@ export default function Sandbox() {
         {mode === 'spring' && <p className="quiet">This is a small version of Java and Spring Boot, written for these lessons. It knows the parts taught here. Imports are added for you.</p>}
         <SageReview key={mode} language={mode} code={drafts[mode]} disabled={!drafts[mode].trim()} />
       </article>
+      <Divider name="sandbox" left="Data" right="Code" />
       <div className="bench">
         <section className="bench-code" aria-label="Your code">
           <div className="bench-bar">

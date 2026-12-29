@@ -15,12 +15,13 @@ const Build = lazy(() => import('./pages/Build.jsx'))
 const Test = lazy(() => import('./pages/Test.jsx'))
 const Project = lazy(() => import('./pages/Project.jsx'))
 const Sandbox = lazy(() => import('./pages/Sandbox.jsx'))
+const Profile = lazy(() => import('./pages/Profile.jsx'))
 const Arcade = lazy(() => import('./pages/Arcade.jsx'))
 const Rush = lazy(() => import('./pages/Rush.jsx'))
 const Switchyard = lazy(() => import('./pages/Switchyard.jsx'))
 const Ordering = lazy(() => import('./pages/Ordering.jsx'))
 
-const TITLES = { '/map': 'Map', '/arcade': 'Arcade', '/depot': 'Depot', '/sandbox': 'Sandbox', '/logbook': 'Logbook', '/privacy': 'Privacy' }
+const TITLES = { '/map': 'Map', '/arcade': 'Arcade', '/depot': 'Depot', '/sandbox': 'Sandbox', '/logbook': 'Logbook', '/profile': 'Profile', '/privacy': 'Privacy' }
 
 function PageChange() {
   const { pathname } = useLocation()
@@ -56,6 +57,7 @@ export default function App() {
             <Route path="/arcade/switch" element={<Switchyard />} />
             <Route path="/sandbox" element={<Sandbox />} />
             <Route path="/logbook" element={<Logbook />} />
+            <Route path="/profile" element={<Profile />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<NotFound />} />
           </Routes>

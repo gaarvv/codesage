@@ -105,7 +105,7 @@ button.sys-part:hover { background: #f1f5f2; }
 .wanted + .wanted { margin-top: 12px; }
 
 /* The build and the lessons */
-.play.is-traffic { grid-template-columns: minmax(380px, 0.52fr) minmax(0, 1fr); }
+.play.is-traffic { --left: minmax(380px, 0.52fr); }
 .play.is-traffic .bench { grid-template-rows: auto minmax(0, 1fr); }
 .build.is-traffic .bench { grid-template-rows: minmax(0, 1fr); }
 .is-traffic .goal { padding: 14px 20px 12px; border-bottom-color: rgb(255 255 255 / 15%); background: #10312b; color: #fff; }

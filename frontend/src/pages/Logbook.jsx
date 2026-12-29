@@ -1,5 +1,4 @@
 import { Link } from 'react-router-dom'
-import Account from '../components/Account.jsx'
 import { Bullet, Meter } from '../components/Bits.jsx'
 import { ALL_LEVELS, LINES } from '../content/lines.js'
 import { dayKey, lastDays, rankFor, RANKS, STAMPS } from '../game/rules.js'
@@ -56,7 +55,6 @@ export default function Logbook() {
         <ul className="stamps">{STAMPS.map(b => <li key={b.id} data-on={progress.stamps.includes(b.id)}><b>{b.name}</b><span>{b.how}</span></li>)}</ul>
       </section>
 
-      <Account />
       {s.finished === 0 && <p><Link to="/play/sql-1">Start with the first stop</Link></p>}
     </div>
   )

@@ -1,14 +1,17 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useMemo } from 'react'
 import { lastPart } from '../services/talk.js'
 import { Rich } from './Bits.jsx'
-import { Check, Cross, Pause } from './Icons.jsx'
+import { Check, Chevron, Cross, Pause } from './Icons.jsx'
+import { marks, offRows } from './marks.js'
 
 // Postgres averages come back with 16 decimals. Four are plenty to read.
 const LONG_DECIMAL = /^-?\d+\.\d{5,}$/
 
 const show = v => LONG_DECIMAL.test(v) ? String(Number(Number(v).toFixed(4))) : (v === null ? <i>null</i> : v === true ? 'true' : v === false ? 'false' : String(v))
 
-export function DataTable({ table, caption }) {
+/** `other` is the table it's compared with: rows that differ stand out. */
+export function DataTable({ table, caption, other }) {
+  const off = useMemo(() => (table && other ? offRows(table.rows, other.rows) : []), [table, other])
   if (!table) return null
   if (table.rows.length === 0) return <p className="quiet">No rows. The query ran, but nothing matched.</p>
   return (
@@ -16,7 +19,7 @@ export function DataTable({ table, caption }) {
       <table className="data">
         <thead><tr>{table.columns.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
         <tbody>
-          {table.rows.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j} className={typeof v === 'number' ? 'num' : ''}>{show(v)}</td>)}</tr>)}
+          {table.rows.map((r, i) => <tr key={i} data-off={off[i] || undefined}>{r.map((v, j) => <td key={j} className={typeof v === 'number' ? 'num' : ''}>{show(v)}</td>)}</tr>)}
         </tbody>
       </table>
       {table.total > table.rows.length && <p className="quiet">Showing the first {table.rows.length} of {table.total} rows.</p>}
@@ -35,11 +38,12 @@ const compact = (v, depth = 0) => {
   return `${open}\n${body.join(',\n')}\n${'  '.repeat(depth)}${close}`
 }
 
-export function Docs({ docs }) {
+export function Docs({ docs, other }) {
   if (docs === undefined) return <p className="quiet">Nothing was returned.</p>
   if (Array.isArray(docs) && docs.length === 0) return <p className="quiet">No documents matched.</p>
   const list = Array.isArray(docs) ? docs : [docs]
-  return <div className="docs">{list.slice(0, 100).map((d, i) => <pre key={i} tabIndex={0}>{compact(d)}</pre>)}</div>
+  const off = other === undefined ? [] : offRows(list, Array.isArray(other) ? other : [other])
+  return <div className="docs">{list.slice(0, 100).map((d, i) => <pre key={i} data-off={off[i] || undefined}>{compact(d)}</pre>)}</div>
 }
 
 const reply = v => (v === undefined || v === null || v === '' ? 'an empty reply' : typeof v === 'string' ? v : compact(v))
@@ -78,17 +82,68 @@ const Talk = lazy(() => import('./services/Talk.jsx'))
 /** Whether anybody but the check itself had something to say. */
 const spoke = t => !t.ok && t.talk?.some(s => s.kind === 'event' || (s.kind === 'ask' && s.from !== 'you'))
 
-export const Checks = ({ tests }) => (
-  <ul className="checks">
-    {tests.map(t => (
-      <li key={t.name} className={t.waiting ? 'is-waiting' : t.ok ? 'is-ok' : 'is-bad'}>
-        {t.waiting ? <Pause /> : t.ok ? <Check /> : <Cross />}
-        <div><b><Rich>{t.name}</Rich></b>{t.message && <p>{t.tip || t.group === 'tidy' ? <Rich>{t.message}</Rich> : t.message}</p>}{!t.ok && t.trace?.length > 0 && <Trace trace={t.trace} />}{spoke(t) && <details open={t === tests.find(spoke)}><summary>What the services said to each other</summary><Suspense fallback={null}><Talk talk={lastPart(t.talk)} /></Suspense></details>}{t.tables && <details><summary>Compare the results</summary><Tables tables={t.tables} /></details>}</div>
-        <span className="sr-only">{t.waiting ? 'not checked yet' : t.ok ? 'passed' : 'failed'}</span>
-      </li>
-    ))}
-  </ul>
-)
+const Marked = ({ pieces }) => <pre>{pieces.map(([text, off], i) => (off ? <mark key={i}>{text}</mark> : text))}</pre>
+
+/** What the learner's code gave, next to what it should have given. The difference is marked. */
+function Sides({ sides: { what, got, expected, more, part }, wrong }) {
+  const [mine, wanted] = useMemo(() => (part ? [[[got]], [[expected]]] : marks(got, expected)), [got, expected, part])
+  return (
+    <>
+      <p>Checked: <Rich>{what.replace(/,$/, '')}</Rich></p>
+      <div className="sides" data-off={wrong || undefined}>
+        <div><h4>Your output</h4><Marked pieces={mine} /></div>
+        <div><h4>{part ? 'Expected in it' : 'Expected'}</h4><Marked pieces={wanted} /></div>
+      </div>
+      {more && <p>{more}</p>}
+    </>
+  )
+}
+
+/** “X should do this, but it did that” has two sides as well. */
+const SHOULD = /^([^.]*? should (?:[^.]|\.\S)+?),? but (.+)$/s
+function Words({ children: [, wanted, happened], tip }) {
+  const say = text => (tip ? <Rich>{text}</Rich> : text)
+  return (
+    <div className="sides" data-off>
+      <div><h4>What happened</h4><p>{say(happened[0].toUpperCase() + happened.slice(1))}</p></div>
+      <div><h4>Expected</h4><p>{say(wanted)}</p></div>
+    </div>
+  )
+}
+
+/** One test case. Open it to see your output next to the expected one, and what the test did to get there. */
+function TestCase({ test: t, open }) {
+  const state = t.waiting ? 'is-waiting' : t.ok ? 'is-ok' : 'is-bad'
+  const word = t.waiting ? 'not run yet' : t.ok ? 'passed' : 'failed'
+  const head = <>{t.waiting ? <Pause /> : t.ok ? <Check /> : <Cross />}<b><Rich>{t.name}</Rich></b><span className={t.waiting ? 'sr-only' : 'check-word'}>{word}</span></>
+  const tip = t.tip || t.group === 'tidy'
+  const words = !t.ok && !t.waiting && !t.sides && SHOULD.exec(t.message)
+  const said = words ? <Words tip={tip}>{words}</Words> : t.message && !t.sides && <p>{tip ? <Rich>{t.message}</Rich> : t.message}</p>
+  if (!said && !t.sides && !t.trace?.length && !t.tables) return <li className={state}><div className="check-head">{head}</div></li>
+  return (
+    <li className={state}>
+      <details open={open}>
+        <summary className="check-head">{head}<Chevron size={20} /></summary>
+        <div className="check-body">
+          {t.sides && <Sides sides={t.sides} wrong={!t.ok} />}
+          {said}
+          {t.trace?.length > 0 && <><h4>What the test did</h4><Trace trace={t.trace} /></>}
+          {t.tables && <Tables tables={t.tables} />}
+          {spoke(t) && <details><summary>What the services said to each other</summary><Suspense fallback={null}><Talk talk={t.talk} last={lastPart(t.talk)} /></Suspense></details>}
+        </div>
+      </details>
+    </li>
+  )
+}
+
+/** The test cases. The first one that failed is open. */
+export const Checks = ({ tests }) => {
+  const first = tests.findIndex(t => !t.ok && !t.waiting)
+  return <ul className="checks">{tests.map((t, i) => <TestCase key={`${t.name} ${i === first}`} test={t} open={i === first} />)}</ul>
+}
+
+/** What will be checked, before anything has run. */
+export const Upcoming = ({ checks }) => <Checks tests={checks.map(({ name }) => ({ name, waiting: true }))} />
 
 export const Logs = ({ logs }) => logs?.length > 0 && (
   <div className="logs"><h3>Console</h3><pre tabIndex={0}>{logs.map((l, i) => <span key={i} className={`log-${l.level}`}>{l.text}{'\n'}</span>)}</pre></div>
@@ -104,16 +159,21 @@ export const Problem = ({ error }) => (
 /** What came back: tables or documents side by side, or the list of checks. */
 export function Details({ level, result }) {
   if (result.failure) return null
-  if (result.error) return <><Problem error={result.error} /><Logs logs={result.logs} /></>
+  if (result.error) return (
+    <>
+      <Problem error={result.error} /><Logs logs={result.logs} />
+      {level.tests ? <Upcoming checks={level.tests} /> : result.expected !== undefined && result.expected !== null && <div><h3>Expected</h3>{level.kind === 'sql' ? <DataTable table={result.expected} caption="Expected" /> : <Docs docs={result.expected} />}</div>}
+    </>
+  )
   if (result.tests) return <><Checks tests={result.tests} /><Logs logs={result.logs} /></>
   const wrong = !result.ok && (result.expected !== undefined && result.expected !== null)
-  const mine = level.verify ? 'The data after your code' : 'Your result'
+  const mine = level.verify ? 'The data after your code' : 'Your output'
   return (
     <div className="compare">
-      {level.kind === 'sql' && <div><h3>{mine}</h3>{result.table ? <DataTable table={result.table} caption="Your result" /> : <p className="quiet">No rows were returned.</p>}</div>}
-      {level.kind === 'sql' && wrong && <div><h3>What we need</h3><DataTable table={result.expected} caption="Expected result" /></div>}
-      {level.kind === 'mongo' && <div><h3>{mine}</h3><Docs docs={result.docs} /></div>}
-      {level.kind === 'mongo' && wrong && <div><h3>What we need</h3><Docs docs={result.expected} /></div>}
+      {level.kind === 'sql' && <div><h3>{mine}</h3>{result.table ? <DataTable table={result.table} caption={mine} other={wrong ? result.expected : undefined} /> : <p className="quiet">No rows were returned.</p>}</div>}
+      {level.kind === 'sql' && wrong && <div><h3>Expected</h3><DataTable table={result.expected} caption="Expected" other={result.table ?? undefined} /></div>}
+      {level.kind === 'mongo' && <div><h3>{mine}</h3><Docs docs={result.docs} other={wrong ? result.expected : undefined} /></div>}
+      {level.kind === 'mongo' && wrong && <div><h3>Expected</h3><Docs docs={result.expected} other={result.docs} /></div>}
     </div>
   )
 }

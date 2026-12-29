@@ -167,7 +167,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
   const rule = checkRules(sources.list.filter(f => f.mine).map(f => f.code).join('\n'), level.rules)
   return {
     ok: failed.length === 0 && rule.ok,
-    message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null,
+    message: failed.length ? `${failed.length} of ${tests.length} test cases failed.` : rule.message ?? null,
     tests, logs: said?.logs ?? logs,
   }
 }

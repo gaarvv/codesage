@@ -125,3 +125,8 @@ export function shuffle(list, random = Math.random) {
   }
   return out
 }
+
+// ---- Code ----
+/** How many spaces one step of the code can have. */
+export const STEPS = [2, 4, 8]
+export const USUAL = 4

@@ -170,7 +170,7 @@ function verdict(level, project, checks, tests, logs) {
   tests.push(...look(checks, Object.entries(project.mine).map(([name, text]) => ({ name, code: text })), undefined, level.given))
   const failed = tests.filter(t => !t.ok)
   const rule = checkRules(Object.values(project.mine).join('\n'), level.rules)
-  return { ok: failed.length === 0 && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null, tests, logs }
+  return { ok: failed.length === 0 && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} test cases failed.` : rule.message ?? null, tests, logs }
 }
 
 /** Every check gets a world of its own, with empty databases. */

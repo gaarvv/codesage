@@ -1,6 +1,6 @@
 // What the engines that run Node.js files share: the learner's files, and how
 // an error is told in plain words.
-import { normalise } from '../compare.js'
+import { compared, mustEqual } from '../compare.js'
 import { inspect } from './inspect.js'
 import { notAMethod } from '../objects.js'
 import { NodeProblem, placeOf, placesOf, readable } from './program.js'
@@ -17,11 +17,11 @@ export function withLimit(work, ms) {
 /** The helpers each test receives. Failures explain themselves in plain words. */
 export const assert = {
   equal(actual, expected, what = 'value') {
-    if (JSON.stringify(normalise(actual)) !== JSON.stringify(normalise(expected))) {
-      throw new Error(`Expected ${what} to be ${show(expected)}, but got ${show(actual)}`)
-    }
+    mustEqual(actual, expected, what, show)
   },
   ok(value, message) { if (!value) throw new Error(message) },
+  /** For a comparison of the check's own kind. */
+  compared,
   isFunction(value, name) {
     if (typeof value !== 'function') throw new Error(`Export a function called ${name}: module.exports = { ${name} }`)
   },

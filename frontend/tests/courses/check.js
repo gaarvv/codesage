@@ -12,11 +12,14 @@ import { loadCourse } from '../../src/content/load.js'
 import { readClasses } from '../../src/diagram/read.js'
 import { bare } from '../../src/engine/sources.js'
 import { fillGaps, gapsFor } from '../../src/content/gaps.js'
+import { inStep } from '../../src/content/indent.js'
+import { USUAL } from '../../src/game/rules.js'
 import { readDrawing } from '../../src/traffic/drawing.js'
 import { runExample } from './example.js'
 
 const engines = { sql, mongo, node, spring, traffic }
 const show = r => JSON.stringify(r, (k, v) => (k === 'trace' ? undefined : v), 1)
+const STEP = Number(process.env.STEP ?? USUAL) // the learner's choice: 2, 4 or 8 spaces
 const START = level => level.starter ?? ''
 
 /** The code in a lesson's words, so that a typo in a hint can't slip through. */
@@ -33,7 +36,7 @@ export async function checkCourse(id, wanted = () => true) {
 }
 
 function checkItems(line, course, wanted, fits = () => true) {
-  const all = line.modules.filter(m => wanted(m.number)).flatMap(m => [...m.levels, m.build, m.test].map(x => course.get(x.id)).filter(Boolean)).filter(fits)
+  const all = line.modules.filter(m => wanted(m.number)).flatMap(m => [...m.levels, m.build, m.test].map(x => course.get(x.id)).filter(Boolean)).filter(fits).map(x => inStep(x, STEP)) // as learners get them
   const stops = all.filter(x => x.hints && !x.checks)
   const builds = all.filter(x => x.checks)
   const tests = all.filter(x => x.questions)
@@ -51,7 +54,7 @@ function checkItems(line, course, wanted, fits = () => true) {
     })
 
     it.skipIf(level.kind === 'traffic' || level.mode === 'build')('can be done with tiles', async () => {
-      const gaps = gapsFor(level)
+      const gaps = gapsFor(level, STEP)
       expect(gaps.gaps).toBeGreaterThanOrEqual(3)
       expect(gaps.gaps).toBeLessThanOrEqual(12)
       for (const tile of gaps.tiles) expect(tile, 'a tile with nothing but brackets').toMatch(/[\p{L}\d'=<>+*/&|%?-]|\[\]/u)
@@ -160,7 +163,7 @@ function checkItems(line, course, wanted, fits = () => true) {
         for (const text of [q.question, q.why, ...q.options]) expect(paired(text), text).toBe(true)
       }
     })
-    it.each(test.tasks)('$id $name', async task => {
+    it.each(test.tasks.map(t => inStep(t, STEP)))('$id $name', async task => {
       const engine = engines[task.kind]
       const done = await engine.grade({ level: task, code: task.solution })
       expect(done.ok, show(done)).toBe(true)

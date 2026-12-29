@@ -1,5 +1,7 @@
 // Several files are read as one long text. This finds the way back from a line
 // number to the file it's in, and remembers which files the learner wrote.
+import { forget, withSides } from './compare.js'
+
 export function createSources(files) {
   let line = 1
   const list = files.map(f => { const from = line; line += f.code.split('\n').length; return { ...f, from, to: line - 1 } })
@@ -53,7 +55,7 @@ export async function inOrder(all, run, beat) {
   const out = []
   const checks = all.filter(c => !c.look)
   const isLate = c => c.group === 'rule'
-  const one = c => { beat(halfway(all, out, c)); return run(c) }
+  const one = async c => { beat(halfway(all, out, c)); forget(); return withSides(await run(c)) }
   for (const c of checks.filter(c => !isLate(c))) out.push(await one(c))
   const ready = out.every(t => t.ok || t.group !== 'works')
   for (const c of checks.filter(isLate)) out.push(ready ? await one(c) : { name: c.name, group: c.group, ok: false, waiting: true, message: 'Comes when everything under “It works” passes.' })

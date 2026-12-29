@@ -6,7 +6,7 @@ import { CodeBlock, languageOf } from './Code.jsx'
  */
 export default function GivenFiles({ files, ours = [], services, kind, children }) {
   const all = [...ours, ...files]
-  const file = (f, Name, name = f.name) => <section key={f.name} className="file" data-ours={ours.includes(f) || undefined}><Name>{name}</Name><CodeBlock kind={languageOf(f.name, kind)}>{f.code}</CodeBlock></section>
+  const file = (f, Name, name = f.name) => <section key={f.name} className="file" data-ours={ours.includes(f) || undefined}><Name>{name}</Name><CodeBlock kind={languageOf(f.name, kind)} file={f.name}>{f.code}</CodeBlock></section>
   const of = service => all.filter(f => f.name.startsWith(`${service}/`))
   return (
     <>

@@ -52,6 +52,6 @@ const each = (files, test) => Object.entries(files).filter(([name]) => name.ends
 export const NEAT = [
   ['Each file says what it’s for', (code, files, raw) => each(raw, text => /^\s*--\s*\S.{8,}/.test(text)), 'Start each file with a comment, like `-- The fast trains, for the morning sheet`. Whoever finds it next year will thank you.'],
   ['It asks for the columns it needs', code => !/select\s+(?:\w+\.)?\*/i.test(code), 'Name the columns instead of `SELECT *`. Then the report stays the same when someone adds a column to the table.'],
-  ['It’s easy to read', (code, files) => each(files, text => text.split('\n').every(l => l.length <= 100) && (!/\bfrom\b/i.test(text) || text.trim().split('\n').length > 2)), 'Start a new line for `FROM`, `WHERE`, `GROUP BY` and `ORDER BY`, and keep lines shorter than 100 characters. A query on one long line is hard to check.'],
+  ['It’s easy to read', (code, files) => each(files, text => text.split('\n').every(l => l.trim().length <= 100) && (!/\bfrom\b/i.test(text) || text.trim().split('\n').length > 2)), 'Start a new line for `FROM`, `WHERE`, `GROUP BY` and `ORDER BY`, and keep lines shorter than 100 characters. A query on one long line is hard to check.'],
 ]
 export const RAILWAY = ['stations', 'trains', 'trips', 'passengers', 'tickets']

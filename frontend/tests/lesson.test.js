@@ -1,7 +1,8 @@
 // The lesson page: code with gaps, and the Tab key.
 import { EditorSelection, EditorState } from '@codemirror/state'
 import { describe, expect, it } from 'vitest'
-import { stepOf, tab, untab } from '../src/components/Code.jsx'
+import { indentUnit } from '@codemirror/language'
+import { tab, untab } from '../src/components/Code.jsx'
 import { dropInRow, dropTile, fillGaps, gapsFor, pretty, tokens } from '../src/content/gaps.js'
 import { load, portable } from '../src/game/store.js'
 
@@ -39,43 +40,38 @@ describe('tiles', () => {
 
 describe('the Tab key', () => {
   /** What the text looks like afterwards. « and » mark what's selected, and | is the cursor. */
-  const press = (how, marked) => {
+  const press = (how, marked, step = 4) => {
     const [from, to] = marked.includes('|') ? [marked.indexOf('|'), marked.indexOf('|')] : [marked.indexOf('«'), marked.indexOf('»') - 1]
-    const view = { state: EditorState.create({ doc: marked.replace(/[«»|]/g, ''), selection: EditorSelection.single(from, to) }), dispatch(change) { this.state = (change.state ? change : this.state.update(change)).state } }
+    const view = { state: EditorState.create({ doc: marked.replace(/[«»|]/g, ''), selection: EditorSelection.single(from, to), extensions: indentUnit.of(' '.repeat(step)) }), dispatch(change) { this.state = (change.state ? change : this.state.update(change)).state } }
     expect(how(view)).toBe(true) // or the browser would move on to the next button
     return view.state.doc.toString()
   }
-  it('puts in four spaces where the cursor is', () => {
+  it('goes on to the next step, wherever the cursor is', () => {
     expect(press(tab, 'int a;\n|int b;')).toBe('int a;\n    int b;')
-    expect(press(tab, 'int| a;')).toBe('int     a;')
+    expect(press(tab, 'if (x) {\n  |a();\n}')).toBe('if (x) {\n    a();\n}')
+    expect(press(tab, 'int| a;')).toBe('int  a;')
+  })
+  it('is as wide as the learner likes it', () => {
+    expect(press(tab, '|a', 2)).toBe('  a')
+    expect(press(tab, '|a', 8)).toBe('        a')
+    expect(press(untab, '    a();|', 2)).toBe('  a();')
   })
   it('moves marked lines, but no empty ones', () => {
     expect(press(tab, 'if (x) {\n«a();\n\nb();»\n}')).toBe('if (x) {\n    a();\n\n    b();\n}')
     expect(press(tab, '«a();\n»b();')).toBe('    a();\nb();')
   })
   it('goes back with Shift', () => {
-    expect(press(untab, '«      a();\n  b();\nc();»')).toBe('  a();\nb();\nc();')
+    expect(press(untab, '«      a();\n  b();\nc();»')).toBe('    a();\nb();\nc();')
     expect(press(untab, '    a();|')).toBe('a();')
   })
 })
 
-describe('Enter after an open bracket', () => {
-  const step = text => stepOf(EditorState.create({ doc: text }).doc).length
-  it('goes in as far as Tab does, in a new file', () => {
-    expect(step('')).toBe(4)
-    expect(step('class Fares {\n\n}')).toBe(4)
-  })
-  it('keeps to the code that was given', () => {
-    expect(step('class Fares {\n  int a;\n    int b;\n}')).toBe(2)
-    expect(step('/**\n * Two stars are no step.\n */\nclass Fares {\n    int a;\n}')).toBe(4)
-  })
-})
-
-describe('the choice between tiles and writing', () => {
+describe('settings of a device', () => {
   it('stays on this device', () => {
     expect(load('{}').typing).toBeNull()
     expect(load('{"typing":true}').typing).toBe(true)
-    expect(portable({ xp: 5, typing: true })).toEqual({ xp: 5 })
+    expect(load('{}').step).toBe(4)
+    expect(portable({ xp: 5, typing: true, step: 2, folded: { lesson: 'before' }, split: { lesson: 0.4 } })).toEqual({ xp: 5 })
   })
 })
 

@@ -270,7 +270,7 @@ const build = {
     ),
     ...CLEAN(
       ['Only what the page shows leaves the database', (code, files) => (files['pages.js']?.match(/\$project/g) ?? []).length >= 2, 'End both pipelines with a `$project` that names the fields of the page. Then nobody’s email travels along by accident.'],
-      ['Pipelines are easy to read', (code, files) => (files['pages.js'] ?? '').split('\n').every(l => l.length <= 100), 'Give each stage a line of its own, and keep lines shorter than 100 characters.'],
+      ['Pipelines are easy to read', (code, files) => (files['pages.js'] ?? '').split('\n').every(l => l.trim().length <= 100), 'Give each stage a line of its own, and keep lines shorter than 100 characters.'],
     ),
   ],
   hints: [

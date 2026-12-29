@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { canUpload, connectLink, disconnect, readRepo, upload, whoAmI } from '../export/github.js'
+import { reindentFiles } from '../content/indent.js'
 import { languageById, LANGUAGES } from '../content/language.js'
 import { study } from '../engine/client.js'
 import { projectFor, takeHome } from '../export/index.js'
 import { zip } from '../export/zip.js'
 import { play } from '../game/sound.js'
-import { projectKey, projectOf, published } from '../game/store.js'
+import { projectKey, projectOf, published, useStep } from '../game/store.js'
 
 const ANSWERS = { no: 'GitHub said no, or you closed the page there. You can try again.', yes: 'Connected. Now pick a name for your repository.' }
 const link = repo => `https://github.com/${repo}`
@@ -121,13 +122,14 @@ function Uploader({ page, build, project, repo: firstName, answer, pack }) {
 export default function Publish({ line, page, build, project, done, answer }) {
   const repo = nameFor(build)
   const drawn = build.kind === 'traffic'
+  const step = useStep()
   const [packing, setPacking] = useState(false)
   const [trouble, setTrouble] = useState(null)
   /** A drawing takes a few seconds: its evening is played again, also without each of its parts. */
   const pack = async () => {
     const traffic = drawn && await Promise.all([study(build.id, project.files), import('../export/simulator.js')]).then(([facts, simulator]) => ({ facts, simulator: simulator.default }))
     if (traffic && !traffic.facts) throw new Error('This drawing can’t be read any more. Start your project again, and you get a new one.')
-    return takeHome({ line, build, files: project.files, site: location.origin, traffic })
+    return reindentFiles(await takeHome({ line, build, files: project.files, site: location.origin, traffic }), step)
   }
   const download = async () => {
     if (packing) return

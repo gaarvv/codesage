@@ -5,10 +5,11 @@ import Celebrate, { BigStars } from '../components/Celebrate.jsx'
 import { CodeBlock, Editor } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
-import { Details } from '../components/Output.jsx'
+import { Details, Upcoming } from '../components/Output.jsx'
 import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import Owl from '../components/Owl.jsx'
 import Gaps from '../components/Gaps.jsx'
+import { Divider } from '../components/Grip.jsx'
 import { Again, Go } from '../components/Icons.jsx'
 import { go } from '../components/Lesson.jsx'
 import Rails from '../components/Rails.jsx'
@@ -18,6 +19,7 @@ import { useEvenings } from '../components/traffic/useEvenings.js'
 import Visual from '../components/Visual.jsx'
 import WorkBar, { Modes, PartHead, Result, useSlow } from '../components/WorkBar.jsx'
 import { fillGaps, gapsFor, pretty } from '../content/gaps.js'
+import { inStep, reindent } from '../content/indent.js'
 import { inLanguage } from '../content/language.js'
 import { after, DAILY_POOL, levelById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
@@ -27,7 +29,7 @@ import { VISUALS } from '../content/visuals.js'
 import { useGrader, waiting } from '../engine/useGrader.js'
 import { dailyLevel, shuffle, starsFor } from '../game/rules.js'
 import { play } from '../game/sound.js'
-import { clearDraft, finishLevel, getProgress, saveDraft, setTyping, useLanguage, useTyping, workKey } from '../game/store.js'
+import { clearDraft, finishLevel, getProgress, saveDraft, setFolded, setTyping, unfold, useLanguage, useStep, useTyping, workKey } from '../game/store.js'
 import NotFound from './NotFound.jsx'
 import '../styles/design.css'
 
@@ -46,7 +48,9 @@ export default function Play() {
 /** The lesson itself arrives with its course, the first time one of its stops is opened. */
 function Fetch({ level }) {
   const language = useLanguage()
-  const lesson = inLanguage(use(loadCourse(level.line)).get(level.id), language)
+  const step = useStep()
+  const found = inLanguage(use(loadCourse(level.line)).get(level.id), language)
+  const lesson = useMemo(() => found && inStep(found, step), [found, step])
   return lesson ? <Level level={lesson} /> : <NotFound />
 }
 
@@ -107,21 +111,24 @@ function Level({ level }) {
   const [params] = useSearchParams()
   const isDaily = params.has('daily') && dailyLevel(DAILY_POOL).id === level.id
   const drawn = level.kind === 'traffic'
+  const halves = drawn ? 'board' : 'lesson' // A drawing needs more room, so its halves have sizes of their own.
   // Some lessons begin with tiles, which were made by hand and stand in one row. The others get theirs from the solution.
   const building = level.mode === 'build'
   const typing = useTyping() ?? !building
-  const gaps = useMemo(() => (drawn || building ? null : gapsFor(level)), [level, drawn, building])
+  const step = useStep()
+  const gaps = useMemo(() => (drawn || building ? null : gapsFor(level, step)), [level, step, drawn, building])
   const [part, setPart] = useState('learn')
   // In system design, the language can change at any time. Each one keeps its own code and result.
   const key = workKey(level)
   const [work, setWork] = useState({})
-  const { code = getProgress().drafts[key] ?? level.starter ?? '', placed = {}, result = null, reward = null } = work[key] ?? {}
+  // What you wrote before gets the same step as everything else.
+  const begin = useMemo(() => { const draft = getProgress().drafts[key]; return draft === undefined || drawn ? draft : reindent(draft, step, level.kind) }, [key, drawn, step, level.kind])
+  const { code = begin ?? level.starter ?? '', placed = {}, result = null, reward = null } = work[key] ?? {}
   const update = useCallback(change => setWork(all => ({ ...all, [key]: { ...all[key], ...change } })), [key])
   const [picked, setPicked] = useState([])
   const [order] = useState(() => shuffle(level.tiles?.map((_, i) => i) ?? []))
   const [help, setHelp] = useState({ hints: 0, asked: false, revealed: false })
   const [party, setParty] = useState(null) // 'now', and then 'over'
-  const [shut, setShut] = useState(false)
   const [round, setRound] = useState(0) // Goes up when you start again, so the gaps begin at the first one.
   const grader = useGrader(level.kind)
   const { status, busy, check, here } = grader
@@ -143,7 +150,7 @@ function Level({ level }) {
 
   const edit = useCallback(value => { update({ code: value }); saveDraft(key, value) }, [key, update])
 
-  const mark = outcome => { setShut(false); setParty(null); update({ result: outcome, reward: outcome.ok ? finishLevel(level.id, { ...effort, isDaily }) : null }) }
+  const mark = outcome => { setParty(null); update({ result: outcome, reward: outcome.ok ? finishLevel(level.id, { ...effort, isDaily }) : null }) }
   const tell = outcome => {
     if (outcome.ok) {
       play('depart')
@@ -154,6 +161,7 @@ function Level({ level }) {
   }
   const run = async () => {
     if (busy || !source.trim()) return
+    setFolded('result', null)
     const left = typing || building ? 0 : gaps.gaps - Object.keys(placed).length
     const outcome = left ? { ok: false, failure: gapsLeft(left), early: true } : await check(level.id, source)
     if (!outcome) return
@@ -164,6 +172,7 @@ function Level({ level }) {
 
   /** From the explainer to the job, which is further down the page on a phone. */
   const yourTurn = () => {
+    unfold(halves, 'right')
     const goal = bench.current.querySelector('.goal')
     goal.scrollIntoView({ block: 'start', behavior: 'smooth' })
     goal.focus({ preventScroll: true })
@@ -175,6 +184,7 @@ function Level({ level }) {
   // The lesson is where you left it, when you come back from the data.
   const spot = useRef(0)
   const show = id => {
+    unfold(halves, 'left')
     if (part === 'learn') spot.current = brief.current.scrollTop
     setPart(id)
     requestAnimationFrame(() => {
@@ -210,6 +220,7 @@ function Level({ level }) {
         {part === 'files' && <GivenFiles files={level.given} services={level.services} kind={level.kind} />}
         <div className="lesson-part" hidden={part !== 'help'}><Help level={level} code={drawn ? wordsOf(code, level.scene) : source} problem={problem} help={help} setHelp={setHelp} onReveal={() => setHelp(h => ({ ...h, revealed: true }))} /></div>
       </article>
+      <Divider name={halves} left="Lesson" right={drawn ? 'Drawing' : 'Code'} />
 
       <div className="bench" ref={bench}>
         <section className="goal" tabIndex={-1}>
@@ -232,14 +243,17 @@ function Level({ level }) {
               : <Gaps key={`${key} ${round}`} gaps={gaps} kind={level.kind} placed={placed} done={Boolean(reward)} onChange={now => update({ placed: now, ...(result?.early && { result: null }) })} />}
           </section>
         )}
-        {!drawn && !shut && (result || slow) && (
+        {!drawn && (
           <Result
-            busy={busy} onClose={() => setShut(true)}
-            says={slow ? { mood: 'thinking', text: waiting(status, level.kind) } : verdict(result)}
+            title={level.tests ? 'Test cases' : 'Result'} busy={busy} fresh={!result}
+            says={slow ? { mood: 'thinking', text: waiting(status, level.kind) } : result ? verdict(result) : { mood: 'calm', text: level.tests ? 'Press Run to see which ones pass.' : 'Press Run to see what your code gives back.' }}
             picture={!busy && result?.ok && <Rails line={level.line} state={party ? 'here' : 'go'} />}
-            tools={onward || (!busy && !result.ok && part !== 'help' && <button className="btn btn-quiet" onClick={() => show('help')}>Get a hint</button>)}
+            tools={onward || (!busy && result && !result.ok && part !== 'help' && <button className="btn btn-quiet" onClick={() => show('help')}>Get a hint</button>)}
           >
-            {result && <div className="details"><Details level={level} result={result} />{reward && <SageReview language={level.language ?? level.kind} code={source} />}</div>}
+            <div className="details">
+              {result ? <Details level={level} result={result} /> : level.tests ? <Upcoming checks={level.tests} /> : <p className="quiet">Your output will stand here, next to the expected one.</p>}
+              {reward && <SageReview language={level.language ?? level.kind} code={source} />}
+            </div>
           </Result>
         )}
       </div>

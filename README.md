@@ -42,6 +42,7 @@ There's also:
 - **Rush hour.** You draw a system, with servers, databases, caches and queues, and then an evening's traffic runs through it. You see where it jams, what it costs, and what's left when a part breaks.
 - **A drawing of your classes** that changes while you type, and your web app running beside the editor.
 - **A sandbox** for every engine, and a **logbook** with scores, ranks, streaks and stamps.
+- **A profile** with your settings: 2, 4 or 8 spaces for each step of the code, light or dark, tiles or writing.
 
 ![A build: the job on the left, the project's files and the checks on the right](docs/build.png)
 

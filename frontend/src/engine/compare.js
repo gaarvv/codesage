@@ -13,9 +13,57 @@ export function normalise(v) {
   return v
 }
 
+const key = v => JSON.stringify(v)
+
+// ---- What a check compared, for its message and for the page ----
+const WIDE = 60 // letters on a line, before something is laid out over several
+const LONG = 40 // lines
+
+/** A value as a person would write it down. `like` is the other side, which has its fields in a better order. */
+export function lay(v, like, pad = '') {
+  if (v === undefined) return 'nothing'
+  if (typeof v === 'string') return pad || !v.includes('\n') ? JSON.stringify(v) : v
+  if (typeof v === 'function') return `a function${v.name ? ` called ${v.name}` : ''}`
+  if (v instanceof Error) return `${v.name}: ${v.message}`
+  if (v instanceof Date) return v.toISOString()
+  if (v === null || typeof v !== 'object') return String(v)
+  const list = Array.isArray(v)
+  const names = list ? [] : [...Object.keys(like && typeof like === 'object' ? like : {}).filter(k => k in v), ...Object.keys(v).filter(k => !(like && typeof like === 'object' && k in like))]
+  const parts = list ? v.map((x, i) => lay(x, like?.[i], `${pad}  `)) : names.map(k => `${/^[\w$]+$/.test(k) ? k : JSON.stringify(k)}: ${lay(v[k], like?.[k], `${pad}  `)}`)
+  if (!parts.length) return list ? '[]' : '{}'
+  const flat = list ? `[${parts.join(', ')}]` : `{ ${parts.join(', ')} }`
+  if (flat.length <= WIDE && !flat.includes('\n')) return flat
+  const [open, close] = list ? '[]' : '{}'
+  return `${open}\n${parts.map(p => `${pad}  ${p}`).join(',\n')}\n${pad}${close}`
+}
+const cut = text => { const lines = text.split('\n'); return (lines.length > LONG ? [...lines.slice(0, LONG), '…'] : lines).join('\n').slice(0, 4000) }
+
+let last = null
+/** Remembers what was compared, and throws the message if it isn't `ok`. `part` says that what's expected is only a part of it. */
+export function compared(ok, what, actual, expected, message, part) {
+  let sides = null
+  try { sides = { what, expected: cut(lay(expected)), got: cut(lay(actual, expected)), ...(part && { part }) } } catch { /* Something that goes round in circles. The message is enough then. */ }
+  last = { ok, message, sides }
+  if (!ok) throw new Error(message)
+}
+/** Compares, and throws if they differ. `show` puts a value into the message. */
+export function mustEqual(actual, expected, what, show) {
+  compared(key(normalise(actual)) === key(normalise(expected)), what, actual, expected, `Expected ${what} to be ${show(expected)}, but got ${show(actual)}`)
+}
+/** Before a check runs. */
+export const forget = () => { last = null }
+/** Adds what the check compared last, unless something else went wrong after that. `more` is what its message says besides. */
+export function withSides(result) {
+  const { ok, message, sides } = last ?? {}
+  if (!sides || ok !== result.ok) return result
+  if (ok) return { ...result, sides }
+  const known = [message, message.replace(/but got undefined$/, 'but nothing came back')].find(m => result.message.startsWith(m))
+  const more = known ? result.message.slice(known.length).replace(/^[.\s]+/, '') : result.message
+  return { ...result, sides: { ...sides, ...(more && { more }) } }
+}
+
 // Postgres sends exact numerics as text ("42.50"), so read those as numbers.
 const cell = v => (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v) ? normalise(Number(v)) : normalise(v))
-const key = v => JSON.stringify(v)
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /** Tables are { columns: string[], rows: any[][] }. Returns { ok, message }. */

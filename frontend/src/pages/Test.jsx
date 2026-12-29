@@ -1,4 +1,4 @@
-import { lazy, Suspense, use, useEffect, useState } from 'react'
+import { lazy, Suspense, use, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Bullet, Rich } from '../components/Bits.jsx'
 import { News } from '../components/Celebrate.jsx'
@@ -12,6 +12,7 @@ import { Checks, DataTable, Docs, Logs, Problem } from '../components/Output.jsx
 import Owl from '../components/Owl.jsx'
 import Rails from '../components/Rails.jsx'
 import { useEvenings } from '../components/traffic/useEvenings.js'
+import { inStep } from '../content/indent.js'
 import { inLanguage } from '../content/language.js'
 import { after, lineOf, moduleById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
@@ -19,7 +20,7 @@ import { useGrader, waiting } from '../engine/useGrader.js'
 import { shuffle } from '../game/rules.js'
 import { draw, moduleState, PASS, QUESTIONS, scoreTest, solved, TASKS } from '../game/scores.js'
 import { play } from '../game/sound.js'
-import { finishTest, getProgress, useLanguage, useProgress } from '../game/store.js'
+import { finishTest, getProgress, useLanguage, useProgress, useStep } from '../game/store.js'
 import NotFound from './NotFound.jsx'
 import { readDrawing } from '../traffic/drawing.js'
 import '../styles/design.css'
@@ -42,7 +43,10 @@ function Fetch({ m }) {
   const chosen = useLanguage()
   // A test stays in the language it was started in, whatever is chosen on other pages.
   const [started, setStarted] = useState(() => read(m.test.id)?.language)
-  return test ? <Exam test={inLanguage(test, started ?? chosen)} m={m} onStart={setStarted} /> : <NotFound />
+  const step = useStep()
+  const spoken = inLanguage(test, started ?? chosen)
+  const exam = useMemo(() => spoken && { ...spoken, tasks: spoken.tasks.map(t => inStep(t, step)) }, [spoken, step])
+  return exam ? <Exam test={exam} m={m} onStart={setStarted} /> : <NotFound />
 }
 
 // An attempt survives a reload, but not closing the tab.
@@ -175,17 +179,17 @@ function Question({ test, drawn, chosen, onChoose }) {
   )
 }
 
-/** While the test is running, you see your result and errors, but only the first check. */
+/** While the test is running, you see your result and errors, but only the first test case. */
 function Glance({ task, result }) {
   if (result.failure) return <p>{result.failure}</p>
   if (result.error) return <Problem error={result.error} />
   return (
     <>
       {result.tests && <Checks tests={result.tests.slice(0, 1).map(t => ({ ...t, trace: t.ok ? undefined : t.trace }))} />}
-      {task.kind === 'sql' && !result.tests && (result.table ? <DataTable table={result.table} caption="Your result" /> : <p className="quiet">No rows were returned.</p>)}
+      {task.kind === 'sql' && !result.tests && (result.table ? <DataTable table={result.table} caption="Your output" /> : <p className="quiet">No rows were returned.</p>)}
       {task.kind === 'mongo' && !result.tests && <Docs docs={result.docs} />}
       <Logs logs={result.logs} />
-      <p className="quiet">{result.tests ? 'The other checks run when you hand in the test.' : 'Whether it’s right is decided when you hand in the test.'}</p>
+      <p className="quiet">{result.tests ? 'The other test cases run when you hand in the test.' : 'Whether it’s right is decided when you hand in the test.'}</p>
     </>
   )
 }

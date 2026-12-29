@@ -2,7 +2,7 @@
 // the builds like the `mongodb` package of Node.js. `npm run check:mongo` compares
 // all of it with the real thing.
 import { seedCollections } from '../content/railway.js'
-import { checkRules, compareDocs } from './compare.js'
+import { checkRules, compareDocs, forget, withSides } from './compare.js'
 import { driver } from './mongo/driver.js'
 import { Collection, Cursor, GLOBALS, shell } from './mongo/shell.js'
 import { createStore } from './mongo/store.js'
@@ -65,8 +65,8 @@ function compare(level, code) {
       return shown(level.verify ? evaluate(db, level.verify) : value)
     }
     let got
-    try { got = attempt(code) } catch (e) { return { ok: false, error: explain(e) } }
     const wanted = attempt(level.solution)
+    try { got = attempt(code) } catch (e) { return { ok: false, error: explain(e), expected: wanted } }
     if (!change) { mine = got; expected = wanted }
     const result = compareDocs(got, wanted, level.ordered)
     if (!result.ok) return change
@@ -98,16 +98,17 @@ async function judge(level, code) {
   try { docs = open().returned } catch (e) { return { ok: false, error: explain(e) } }
   const tests = []
   for (const test of level.tests.filter(c => !c.look)) {
+    forget()
     try {
       const { db, returned } = open(test.data)
       await test.run(shellHelpers({ code, returned, run: source => shown(evaluate(db, source)) }))
-      tests.push({ name: test.name, ok: true })
-    } catch (e) { tests.push({ name: test.name, ok: false, message: `${e.message}${e.hint ? ` (${e.hint})` : ''}` }) }
+      tests.push(withSides({ name: test.name, ok: true }))
+    } catch (e) { tests.push(withSides({ name: test.name, ok: false, message: `${e.message}${e.hint ? ` (${e.hint})` : ''}` })) }
   }
   tests.push(...look(level.tests, [{ name: 'code', code }]))
   const failed = tests.filter(t => !t.ok)
   const rule = checkRules(code, level.rules)
-  return { ok: failed.length === 0 && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null, tests, docs }
+  return { ok: failed.length === 0 && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} test cases failed.` : rule.message ?? null, tests, docs }
 }
 
 // ---- Files for Node.js: the builds ----
@@ -158,17 +159,18 @@ async function judgeFiles(level, project, beat) {
     const { name, group } = test
     beat(halfway(checks, tests, test))
     const opened = open(test)
+    forget()
     try {
       await withLimit(async () => test.run(helpers(opened)), 4000)
-      tests.push({ name, group, ok: true })
+      tests.push(withSides({ name, group, ok: true }))
       said ??= { ok: true, logs: opened.program.logs }
     } catch (e) {
-      tests.push({ name, group, ok: false, message: `${complaint(e, project)}${e?.hint ? ` (${e.hint})` : ''}` })
+      tests.push(withSides({ name, group, ok: false, message: `${complaint(e, project)}${e?.hint ? ` (${e.hint})` : ''}` }))
       if (said?.ok !== false) said = { ok: false, logs: opened.program.logs }
     } finally { opened.program.stop() }
   }
   tests.push(...look(checks, Object.entries(project.mine).map(([name, text]) => ({ name, code: text }))))
   const failed = tests.filter(t => !t.ok)
   const rule = checkRules(Object.values(project.mine).join('\n'), level.rules)
-  return { ok: failed.length === 0 && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} checks failed.` : rule.message ?? null, tests, logs: said?.logs.length ? said.logs : first.logs }
+  return { ok: failed.length === 0 && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} test cases failed.` : rule.message ?? null, tests, logs: said?.logs.length ? said.logs : first.logs }
 }

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { play } from '../game/sound.js'
 import { Rich } from './Bits.jsx'
 import { CodeBlock } from './Code.jsx'
@@ -105,6 +105,41 @@ const Talking = lazy(() => import('./services/TalkPicture.jsx'))
 const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes, classes: Classes, traffic: System, talk: Talking }
 const SPEAKS = ['classes', 'traffic', 'talk'] // These describe themselves. For the others, the words above are enough.
 
+const SHARE = 0.46 // of the height that the lesson has. More than that, and the picture would hide too much of the code.
+
+/** The part of the window that the lesson scrolls in: its half of the page, or on a phone everything below the tools. */
+function paneOf(box) {
+  const brief = box.closest('.brief')
+  if (brief && getComputedStyle(brief).overflowY === 'auto') { const { top, bottom } = brief.getBoundingClientRect(); return { scroller: brief, top, bottom } }
+  return { scroller: window, top: brief ? 58 : 0, bottom: innerHeight }
+}
+
+/**
+ * How far to scroll for a step. The lines it's about, from `first` to `last`, have to be between `top` and `edge`, where the
+ * words begin. And if the `end` of it all can be on the screen with them, then that comes into view too.
+ */
+export function reach({ top, bottom, edge, first, last, end }) {
+  const most = first - top
+  const rest = end - bottom
+  if (most < 0 || (rest > 0 && rest <= most)) return Math.min(most, Math.max(rest, 0))
+  return last > edge ? Math.min(most, last - edge) : 0
+}
+
+/** The words stay at the lower edge while the code goes by. So does the picture, if there's room for it: `--under` is how much of them hangs below. */
+function useStage(box, stage) {
+  useLayoutEffect(() => {
+    const fit = () => {
+      const { top, bottom } = paneOf(box.current)
+      const { offsetHeight: all, lastElementChild: picture } = stage.current
+      stage.current.style.setProperty('--under', `${all > (bottom - top) * SHARE ? -picture.offsetHeight : 0}px`)
+    }
+    const watch = new ResizeObserver(fit)
+    watch.observe(stage.current)
+    watch.observe(box.current.closest('.brief') ?? document.documentElement)
+    return () => watch.disconnect()
+  }, [box, stage])
+}
+
 /** Plays a level's example one step at a time, at the learner's own pace. */
 export default function Visual({ visual, code, kind, item, onDone }) {
   const [step, setStep] = useState(0)
@@ -112,25 +147,38 @@ export default function Visual({ visual, code, kind, item, onDone }) {
   const f = visual.frames[step]
   const last = visual.frames.length - 1
   const box = useRef(null)
+  const stage = useRef(null)
   const moved = useRef(false)
+  useStage(box, stage)
   const go = to => { play('step'); moved.current = true; setStep(to) }
-  // On a small window the picture can hang below the edge. Bring it in, so a
-  // step never changes something the learner can't see.
+  // A step never changes something the learner can't see: the lines it's about come into view, and the picture with them, if both fit.
   useEffect(() => {
-    if (moved.current) box.current.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    if (!moved.current) return
+    const { scroller, top, bottom } = paneOf(box.current)
+    const all = box.current.getBoundingClientRect()
+    const lit = [...box.current.querySelectorAll('.is-lit')].map(l => l.getBoundingClientRect())
+    const words = stage.current.getBoundingClientRect()
+    const beside = words.left > all.left + 1 // in a wide window
+    const by = reach({
+      top: top + 14, bottom, end: all.bottom, first: lit[0]?.top ?? all.top, last: lit.at(-1)?.bottom ?? all.top,
+      edge: beside ? bottom : bottom - words.height - parseFloat(stage.current.style.getPropertyValue('--under')) - 10,
+    })
+    if (Math.abs(by) > 1) scroller.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   }, [step])
   return (
     <div className="visual" ref={box}>
       {code && <CodeBlock kind={kind} lit={f.on}>{code}</CodeBlock>}
-      <div className="v-band">
-        <p className="v-say" aria-live="polite"><Rich>{f.say}</Rich></p>
-        <div className="v-steps">
-          <button onClick={() => go(step - 1)} disabled={step === 0}>Back</button>
-          <span className="v-dots" role="img" aria-label={`Step ${step + 1} of ${last + 1}`}>{visual.frames.map((_, i) => <i key={i} data-on={i <= step || undefined} />)}</span>
-          {step < last ? <button className="v-next" onClick={() => go(step + 1)}>Next step</button> : onDone ? <button className="v-next" onClick={onDone}>Your turn</button> : <button className="v-next" onClick={() => go(0)}>Watch again</button>}
+      <div className="v-stage" ref={stage}>
+        <div className="v-band">
+          <p className="v-say" aria-live="polite"><Rich>{f.say}</Rich></p>
+          <div className="v-steps">
+            <button onClick={() => go(step - 1)} disabled={step === 0}>Back</button>
+            <span className="v-dots" role="img" aria-label={`Step ${step + 1} of ${last + 1}`}>{visual.frames.map((_, i) => <i key={i} data-on={i <= step || undefined} />)}</span>
+            {step < last ? <button className="v-next" onClick={() => go(step + 1)}>Next step</button> : onDone ? <button className="v-next" onClick={onDone}>Your turn</button> : <button className="v-next" onClick={() => go(0)}>Watch again</button>}
+          </div>
         </div>
+        <div className="v-picture" data-kind={visual.kind} aria-hidden={!SPEAKS.includes(visual.kind) || undefined}><Suspense fallback={null}><Picture visual={visual} step={step} code={code} kind={kind} item={item} /></Suspense></div>
       </div>
-      <div className="v-picture" data-kind={visual.kind} aria-hidden={!SPEAKS.includes(visual.kind) || undefined}><Suspense fallback={null}><Picture visual={visual} step={step} code={code} kind={kind} item={item} /></Suspense></div>
     </div>
   )
 }

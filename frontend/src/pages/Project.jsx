@@ -36,7 +36,7 @@ function Files({ files, kind }) {
   return (
     <section className="proj-files" aria-label="Files">
       <ul>{names.map(name => <li key={name}><button aria-current={name === shown ? 'true' : undefined} onClick={() => setOpen(name)}>{name}</button></li>)}</ul>
-      <div className="file"><h2>{shown}</h2><CodeBlock kind={languageOf(shown, kind)}>{files[shown] || ' '}</CodeBlock></div>
+      <div className="file"><h2>{shown}</h2><CodeBlock kind={languageOf(shown, kind)} file={shown}>{files[shown] || ' '}</CodeBlock></div>
     </section>
   )
 }

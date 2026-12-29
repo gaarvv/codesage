@@ -42,7 +42,7 @@ const ERASED = {
   expired: 'It’s removed from this browser only. Your account keeps what it saved before you were signed out.',
 }
 
-/** The end of the logbook: where progress is kept, and how to remove it. */
+/** The end of the profile page: where progress is kept, and how to remove it. */
 export default function Account() {
   const { status, name, save } = useAccount()
   const { hash } = useLocation()
