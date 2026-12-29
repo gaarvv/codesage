@@ -53,6 +53,7 @@ export const PACKAGES = {
   'org.springframework.messaging.handler.annotation': 'Header Payload',
   'org.springframework.core': 'ParameterizedTypeReference',
   'org.springframework.orm': 'ObjectOptimisticLockingFailureException',
+  'org.springframework.scheduling.annotation': 'EnableScheduling Scheduled',
   'org.springframework.security.access': 'AccessDeniedException',
   'org.springframework.security.config': 'Customizer',
   'org.springframework.security.config.annotation.web.builders': 'HttpSecurity',

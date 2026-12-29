@@ -12,9 +12,9 @@ h1 { font: 800 clamp(1.7rem, 7vw, 2.3rem)/1.05 ui-rounded, "Arial Rounded MT Bol
 h2 { margin: 0 0 .7rem; font-size: 1.15rem; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 .kiosk { align-self: start; }
-.awning { position: relative; z-index: 1; height: 2.1rem; margin: 0 -.45rem; border-radius: .5rem .5rem 0 0; background: repeating-linear-gradient(90deg, var(--main) 0 2rem, var(--paper) 2rem 4rem); }
-.awning::after { content: ''; position: absolute; inset: 100% 0 auto; height: 1rem; background: radial-gradient(circle at 1rem 0, var(--main) .97rem, transparent 1rem) 0 0 / 4rem 1rem, radial-gradient(circle at 3rem 0, var(--paper) .97rem, transparent 1rem) 0 0 / 4rem 1rem; filter: drop-shadow(0 2px 1px rgb(20 36 59 / .25)); }
-.counter { padding: 2rem 1rem 1rem; border-radius: 0 0 .6rem .6rem; background: #f3f7fb; }
+.awning { position: relative; z-index: 1; height: 2.1rem; margin: 0 -.45rem; border-radius: .5rem .5rem 0 0; background: linear-gradient(90deg, var(--main) 50%, var(--paper) 50%) 0 0 / 4rem 100% round; }
+.awning::after { content: ''; position: absolute; inset: 100% 0 auto; height: 1rem; background: radial-gradient(25% 100% at 25% 0, var(--main) 96%, transparent) 0 0 / 4rem 1rem round, radial-gradient(25% 100% at 75% 0, var(--paper) 96%, transparent) 0 0 / 4rem 1rem round; filter: drop-shadow(0 2px 1px rgb(20 36 59 / .25)); }
+.counter { padding: 2rem 1rem .4rem; border-radius: 0 0 .6rem .6rem; background: #f3f7fb; }
 .who { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); gap: .7rem; margin: 1rem 0; }
 .who label { font-weight: 600; }
 .who select { display: block; width: 100%; margin-top: .2rem; }
@@ -40,7 +40,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .track ol { display: grid; grid-template-columns: repeat(var(--stops), minmax(0, 1fr)); }
 .track ol::before { content: ''; position: absolute; top: .5rem; right: calc(50% / var(--stops)); left: calc(50% / var(--stops)); height: .25rem; background: var(--rail); }
 .track li { position: relative; padding: 1.5rem .2rem 0; color: var(--quiet); font-size: .85rem; line-height: 1.25; text-align: center; }
-.track li::before { content: ''; position: absolute; top: .2rem; left: calc(50% - .425rem); width: .85rem; height: .85rem; border: .2rem solid var(--rail); border-radius: 50%; background: var(--paper); }
+.track li::before { content: ''; position: absolute; top: .075rem; left: calc(50% - .55rem); box-sizing: border-box; width: 1.1rem; height: 1.1rem; border: .2rem solid var(--rail); border-radius: 50%; background: var(--paper); }
 .track li.reached { color: var(--ink); font-weight: 600; }
 .track li.reached::before { border-color: var(--tone); }
 .train { position: absolute; top: 0; left: calc((var(--at) + .5) / var(--stops) * 100%); width: 2.1rem; height: 1.25rem; margin-left: -1.05rem; border-radius: .35rem .8rem .3rem .3rem; background: var(--tone); transition: left .6s ease-in-out, background .3s; }
