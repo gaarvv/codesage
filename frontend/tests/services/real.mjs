@@ -155,7 +155,7 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
   const { ready, ...own } = objects(home)
   const hearing = async (name, topic) => (await kafka.groups(topic)).filter(g => g.hears).map(g => g.id)
   /** Every service that is there and listens has to have joined. */
-  const settle = () => kafka.settle(names.filter(n => world.services.get(n).up && Object.entries(files).some(([f, text]) => f.startsWith(`${n}/`) && !f.endsWith('/events.js') && /@KafkaListener|\blisten\(/.test(text))).length)
+  const settle = () => kafka.settle(names.filter(n => world.services.get(n).up && Object.entries(files).some(([f, text]) => f.startsWith(`${n}/`) && !f.endsWith('/events.js') && /@KafkaListener|(?<!\.)\blisten\(/.test(text))).length)
   /** Java answers a request first, and sends its event a moment later. So this looks until nothing new comes. */
   const heardIn = async topic => { for (let last = -1; ;) { const all = await kafka.read(topic); if (all.length === last) return all; last = all.length; await wait(200) } }
   /** Others may hear the topic as well. The groups of this service are the ones that end with it. */

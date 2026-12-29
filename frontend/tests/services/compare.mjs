@@ -77,7 +77,7 @@ async function allJs() {
   for (const job of jobs.js) {
     await Promise.all([kafka.fresh(), redis.fresh()])
     for (const name of job.names) await admin.query(`DROP DATABASE IF EXISTS "js_${name}" WITH (FORCE)`).then(() => admin.query(`CREATE DATABASE "js_${name}"`))
-    await check(job, { kind: 'js', kafka, postgres, redis: { ...redis, own }, folder: join(here, 'run', String(process.pid)), lane: 'js' })
+    await check(job, { kind: 'js', kafka, postgres, redis: { ...redis, own }, folder: join(here, 'run', String(process.pid), 'app'), lane: 'js' })
   }
   await admin.end()
   await kafka.stop()
