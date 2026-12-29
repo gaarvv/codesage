@@ -23,6 +23,7 @@ const courses = new Map(await Promise.all(LINES.map(async l => [l.id, await load
 /** Every build, and those of system design in both languages. */
 const builds = LINES.flatMap(line => line.modules.flatMap(m => (line.languages ? LANGUAGES.map(l => l.id) : [null]).map(language => ({ line, m, build: inLanguage(courses.get(line.id).get(m.build.id), language) }))))
 const SPRING = LINES.find(l => l.id === 'spring')
+const ALL = SPRING.modules.length
 const on = '2026-03-01'
 const start = () => structuredClone(completed({}))
 const START = start()
@@ -81,28 +82,28 @@ describe('the way through a course', () => {
     expect(nextStep(SPRING, played(SPRING, 1, { test: null }))).toMatchObject({ type: 'test', id: first.test.id })
     expect(nextStep(SPRING, played(SPRING, 1, { test: PASS - 1 }))).toMatchObject({ type: 'test', id: first.test.id })
     expect(nextStep(SPRING, played(SPRING, 1))).toMatchObject({ type: 'stop', id: second.levels[0].id })
-    expect(nextStep(SPRING, played(SPRING, 8))).toBe(null)
+    expect(nextStep(SPRING, played(SPRING, ALL))).toBe(null)
     // Whoever passed the test without the build is reminded of it at the end.
-    expect(nextStep(SPRING, played(SPRING, 8, { build: null }))).toMatchObject({ type: 'build', id: first.build.id })
+    expect(nextStep(SPRING, played(SPRING, ALL, { build: null }))).toMatchObject({ type: 'build', id: first.build.id })
     expect(suggest(played(SPRING, 1))).toMatchObject({ line: 'spring' })
     expect(suggest(START)).toMatchObject({ line: LINES[0].id })
   })
   it('opens a module after the test before it, and never closes one', () => {
     const open = s => SPRING.modules.map(m => moduleState(SPRING, m, s).open)
-    expect(open(START)).toEqual([true, ...Array(7).fill(false)])
+    expect(open(START)).toEqual([true, ...Array(ALL - 1).fill(false)])
     expect(open(played(SPRING, 1, { test: PASS - 1 }))[1]).toBe(false)
     expect(open(played(SPRING, 1))[1]).toBe(true)
     // From before there were modules: they've played stops here and there.
     const old = completed({ done: { [SPRING.modules[4].levels.at(-1).id]: { stars: 2, on } } })
-    expect(open(old)).toEqual([true, false, false, false, true, false, false, false])
+    expect(open(old)).toEqual(SPRING.modules.map((_, i) => i === 0 || i === 4))
   })
   it('scores a course by its builds and tests, over all modules', () => {
     expect(courseScore(SPRING, START)).toBe(0)
-    expect(courseScore(SPRING, played(SPRING, 8, { build: 100, test: 100 }))).toBe(100)
-    expect(courseScore(SPRING, played(SPRING, 4, { build: 100, test: 100 }))).toBe(50)
-    expect(courseScore(SPRING, played(SPRING, 8, { build: 100, test: null }))).toBe(50)
-    expect(courseFinished(SPRING, played(SPRING, 8))).toBe(true)
-    expect(courseFinished(SPRING, played(SPRING, 8, { build: null }))).toBe(false)
+    expect(courseScore(SPRING, played(SPRING, ALL, { build: 100, test: 100 }))).toBe(100)
+    expect(courseScore(SPRING, played(SPRING, 4, { build: 100, test: 100 }))).toBe(Math.round(400 / ALL))
+    expect(courseScore(SPRING, played(SPRING, ALL, { build: 100, test: null }))).toBe(50)
+    expect(courseFinished(SPRING, played(SPRING, ALL))).toBe(true)
+    expect(courseFinished(SPRING, played(SPRING, ALL, { build: null }))).toBe(false)
   })
 })
 

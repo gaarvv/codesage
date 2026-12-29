@@ -139,27 +139,32 @@ export const OUTLINE = [
         stops: [['spring-1', 'First controller', 'Is the line open?', 20], ['spring-2', 'Records to JSON', 'Send a train as JSON', 30], ['spring-3', 'Paths and queries', 'What does a ticket cost?', 30], ['spring-filter', 'Filters', 'Trips to Calder', 35], ['spring-post', 'Create with POST', 'A new trip', 40], ['spring-change', 'Change and delete', 'Move it, cancel it', 40], ['spring-fault-400', 'Whose mistake is it?', 'Four warnings, one culprit', 45, 'incident']],
       },
       {
-        name: 'Services and beans', about: 'Split your code into parts, and let Spring connect them.', build: ['Split it up', 'Move the rules out of the controller and into services.'],
+        id: 'spring-objects', name: 'Objects that work together', about: 'Classes that remember, types that can only be a few things, and methods that call themselves.', build: ['Your own programming language', 'Words, a tree, a compiler, and a machine that draws what you write.'], buildId: 'spring-newt',
+        project: { name: 'Newt', repo: 'newt-language', about: 'A small programming language in plain Java: a lexer, a parser, a compiler and a stack machine, with a pen to draw pictures.' },
+        stops: [['spring-object', 'Objects that remember', 'Who’s on the ferry?', 35], ['spring-enum', 'Enums', 'Red, green, yellow', 35], ['spring-generic', 'Generics', 'One pile for everything', 40], ['spring-throw', 'Throw and catch', 'There is no 25 o’clock', 40], ['spring-read', 'Reading letter by letter', 'Find the numbers', 45], ['spring-sealed', 'Sealed types', 'Late, cancelled or moved', 45], ['spring-recursion', 'Recursion', 'A method that calls itself', 50], ['spring-fault-overflow', 'Round and round', 'The page that never ends', 55, 'incident']],
+      },
+      {
+        id: 'spring-m3', was: 3, name: 'Services and beans', about: 'Split your code into parts, and let Spring connect them.', build: ['Split it up', 'Move the rules out of the controller and into services.'],
         stops: [['spring-4', 'Services', 'Let Spring connect the parts', 40], ['spring-5', 'Optional and 404', 'No such train', 40], ['spring-interfaces', 'Interfaces', 'Two ways to pay', 45], ['spring-beans', 'Your own beans', 'What time is it?', 45], ['spring-settings', 'Settings', 'Change the price without changing code', 45]],
       },
       {
-        name: 'Validation and errors', about: 'Refuse bad requests politely, and give every error the same shape.', build: ['Refuse bad requests', 'Check every request, and explain what’s wrong with it.'],
+        id: 'spring-m4', was: 4, name: 'Validation and errors', about: 'Refuse bad requests politely, and give every error the same shape.', build: ['Refuse bad requests', 'Check every request, and explain what’s wrong with it.'],
         stops: [['spring-6', 'Post and validate', 'Sell a ticket', 50], ['spring-nested', 'Check what’s inside', 'A group booking', 45], ['spring-exceptions', 'Your own exceptions', 'Say what went wrong', 45], ['spring-8', 'Handle errors', 'One place for every error', 50], ['spring-problems', 'List every problem', 'Say it once', 50]],
       },
       {
-        name: 'Data that lasts', about: 'Save to a real database, mostly without writing SQL.', build: ['Save it for good', 'Move trips into a database, and add bookings.'],
+        id: 'spring-m5', was: 5, name: 'Data that lasts', about: 'Save to a real database, mostly without writing SQL.', build: ['Save it for good', 'Move trips into a database, and add bookings.'],
         stops: [['spring-entities', 'Entities', 'Remember it after a restart', 45], ['spring-7', 'Repositories', 'A query with no SQL', 50], ['spring-relations', 'Relationships', 'Whose ticket is it?', 50], ['spring-pages', 'Pages', 'Not all of them at once', 50], ['spring-dto', 'Hide the inside', 'Too much information', 45]],
       },
       {
-        name: 'Rules and transactions', about: 'Keep data right when things fail, and when two people click at once.', build: ['Sell seats', 'Book and cancel without ever selling a seat twice.'],
+        id: 'spring-m6', was: 6, name: 'Rules and transactions', about: 'Keep data right when things fail, and when two people click at once.', build: ['Sell seats', 'Book and cancel without ever selling a seat twice.'],
         stops: [['spring-9', 'Transactions', 'The vanishing points', 50], ['spring-states', 'Allowed steps', 'You can’t board twice', 50], ['spring-dirty', 'Changes that save themselves', 'Where did save go?', 45], ['spring-version', 'Two people, one seat', 'The last window seat', 55], ['spring-10', 'The festival', 'Open the booking office', 150, 'last']],
       },
       {
-        name: 'Logins and security', about: 'Know who is asking, and what they may do.', build: ['Accounts', 'Add logins, staff-only actions, and bookings only their owner can see.'],
+        id: 'spring-m7', was: 7, name: 'Logins and security', about: 'Know who is asking, and what they may do.', build: ['Accounts', 'Add logins, staff-only actions, and bookings only their owner can see.'],
         stops: [['spring-hash', 'Hash passwords', 'Never store a password', 50], ['spring-lock', 'Lock the doors', 'Who may come in?', 55], ['spring-users', 'Your own users', 'Log in from the database', 55], ['spring-roles', 'Roles', 'Staff only', 50], ['spring-own', 'Only your own', 'Someone else’s ticket', 50]],
       },
       {
-        name: 'Tests and production', about: 'Change code without fear, and run it where strangers can use it.', build: ['Ready to open', 'Write tests that catch the bugs we planted, then publish it.'],
+        id: 'spring-m8', was: 8, name: 'Tests and production', about: 'Change code without fear, and run it where strangers can use it.', build: ['Ready to open', 'Write tests that catch the bugs we planted, then publish it.'],
         stops: [['spring-test-first', 'A first test', 'Prove it works', 45], ['spring-test-edges', 'Test the edges', 'Catch the planted bugs', 50], ['spring-test-fake', 'Stand-ins', 'A clock you control', 50], ['spring-logs', 'Useful logs', 'What happened at 3 am?', 45], ['spring-cache', 'Caching', 'Ask once, answer often', 50]],
       },
     ],

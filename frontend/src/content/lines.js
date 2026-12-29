@@ -10,7 +10,7 @@ export const LINES = OUTLINE.map(line => {
     const id = m.id ?? `${line.id}-m${i + 1}`
     const own = { line: line.id, kind, module: id }
     return {
-      id, number: i + 1, line: line.id, name: m.name, about: m.about, project: m.project ?? line.project, own: Boolean(m.project), // `own`: this project belongs to the module alone
+      id, number: i + 1, was: m.was ?? i + 1, line: line.id, name: m.name, about: m.about, project: m.project ?? line.project, own: Boolean(m.project), // `own`: this project belongs to the module alone
       levels: m.stops.map(([stop, name, title, xp, last]) => ({ id: stop, name, title, xp, boss: last === 'last', ...(last === 'incident' && { incident: true }), ...own })),
       build: { id: m.buildId ?? `${id}-build`, name: m.build[0], about: m.build[1], ...own, kind: m.build[2] ?? kind },
       test: { id: `${id}-test`, name: `Module ${i + 1} test`, ...own },

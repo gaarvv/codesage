@@ -493,7 +493,7 @@ export function createLibrary(rt) {
     String: {
       length: s => s.length, isEmpty: s => s === '', isBlank: s => s.trim() === '',
       toUpperCase: s => s.toUpperCase(), toLowerCase: s => s.toLowerCase(), trim: s => s.trim(), strip: s => s.trim(), stripLeading: s => s.trimStart(), stripTrailing: s => s.trimEnd(),
-      contains: (s, x) => s.includes(str(x)), startsWith: (s, x) => s.startsWith(x), endsWith: (s, x) => s.endsWith(x),
+      contains: (s, x) => s.includes(str(x)), startsWith: (s, x, at = 0) => at >= 0 && s.startsWith(x, at), endsWith: (s, x) => s.endsWith(x),
       equalsIgnoreCase: (s, x) => s.toLowerCase() === x?.toLowerCase(), indexOf: (s, x, at) => s.indexOf(typeof x === 'number' ? String.fromCharCode(x) : str(x), at), lastIndexOf: (s, x) => s.lastIndexOf(typeof x === 'number' ? String.fromCharCode(x) : str(x)),
       replace: (s, a, b) => s.replaceAll(str(a), () => str(b)), replaceAll: (s, a, b) => s.replace(pattern(a, 'g'), b), replaceFirst: (s, a, b) => s.replace(pattern(a), b),
       matches: (s, x) => new RegExp(`^(?:${x})$`).test(s), repeat: (s, n) => (n < 0 ? raise('IllegalArgumentException', `count is negative: ${n}`) : s.repeat(n)), concat: (s, x) => s + x,
@@ -633,6 +633,7 @@ export function createLibrary(rt) {
     Math: {
       ...Object.fromEntries(['max', 'min'].map(n => [n, (a, b) => same([a, b], Math[n](num(a), num(b)))])), abs: a => same([a], Math.abs(num(a))), clamp: (v, low, high) => same([low, high], Math.min(num(high), Math.max(num(low), num(v)))),
       round: a => Math.floor(num(a) + 0.5), floor: a => D(Math.floor(num(a))), ceil: a => D(Math.ceil(num(a))), sqrt: a => D(Math.sqrt(num(a))), pow: (a, b) => D(num(a) ** num(b)), random: () => D(Math.random()), signum: a => D(Math.sign(num(a))), hypot: (a, b) => D(Math.hypot(num(a), num(b))), log: a => D(Math.log(num(a))), log10: a => D(Math.log10(num(a))), exp: a => D(Math.exp(num(a))),
+      ...Object.fromEntries(['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'cbrt'].map(n => [n, a => D(Math[n](num(a)))])), atan2: (y, x) => D(Math.atan2(num(y), num(x))), toRadians: a => D(num(a) * 0.017453292519943295), toDegrees: a => D(num(a) * 57.29577951308232),
       floorDiv: (a, b) => (b === 0 ? raise('ArithmeticException', '/ by zero') : Math.floor(a / b)), ceilDiv: (a, b) => (b === 0 ? raise('ArithmeticException', '/ by zero') : Math.ceil(a / b) + 0), floorMod: (a, b) => (b === 0 ? raise('ArithmeticException', '/ by zero') : ((a % b) + b) % b),
       addExact: strictly((a, b) => a + b), subtractExact: strictly((a, b) => a - b), multiplyExact: strictly((a, b) => a * b), toIntExact: a => strictly(x => x)(a, 0, false), negateExact: strictly(a => -a), incrementExact: strictly(a => a + 1n), decrementExact: strictly(a => a - 1n),
     },

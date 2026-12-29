@@ -17,8 +17,9 @@ export function joinCourse(id, { originals, modules }) {
     const content = modules[i]
     for (const level of m.levels) if (lessons[level.id]) items.set(level.id, own(lessons[level.id], level))
     if (!content) return
+    // `was`: the module's place when the project was still one for the whole course. Old files are saved under it.
     // A build starts from the files that the build before it ended with, unless each module has a project of its own.
-    if (content.build) items.set(m.build.id, { ...own(content.build, m.build), number: m.number, before: content.build.before ?? ((!m.own && modules[i - 1]?.build?.solution) || {}) })
+    if (content.build) items.set(m.build.id, { ...own(content.build, m.build), number: m.was, before: content.build.before ?? ((!m.own && modules[i - 1]?.build?.solution) || {}) })
     if (content.test) {
       const tasks = content.test.tasks.map((t, n) => ({ kind: line.kind, line: id, module: m.id, ...t, id: `${m.id}-t${n + 1}` }))
       const questions = content.test.questions.map((q, n) => ({ ...q, id: `${m.id}-q${n + 1}` }))

@@ -1,0 +1,58 @@
+// The test of module 3.
+import { ask, asks, gives, status } from '../../checks.js'
+import { desk } from './parts.js'
+
+export default {
+  questions: [
+    ask('What does this print?', ['1, then 1', '1, then 2', '2, then 2', 'It doesn’t compile'], 'Each object has its own `count`. The second counter has never heard of the first.', 'class Counter {\n  private int count = 0;\n  int next() { count++; return count; }\n}\n\nCounter a = new Counter();\nCounter b = new Counter();\nSystem.out.println(a.next());\nSystem.out.println(b.next());'),
+    ask('Why are the fields of a class nearly always `private`?', ['So that only the class’s own methods can change them', 'So that the program runs faster', 'Because Java doesn’t allow anything else', 'So that they can’t be changed at all'], 'If only the class itself can change a value, a wrong value can only come from there.'),
+    ask('What does `this.size = size;` do in a constructor?', ['It puts the value that came in into the field', 'It compares the two', 'It makes a new field', 'Nothing, they’re the same'], 'Both have the same name. `this.size` is the one that belongs to the object.'),
+    ask('An order can be NEW, PAID or SENT. Which type fits best?', ['An enum', 'A `String`', 'An `int` from 0 to 2', 'Three `boolean`s'], 'A text can hold any typing mistake, and three booleans can all be true. An enum can only be one of the three.'),
+    ask('`Pile<String> pile`. What happens with `pile.push(5)`?', ['It doesn’t compile', '5 is turned into "5"', 'It works, but `pop()` fails later', 'The pile now holds both types'], 'For this pile, `T` is String. The compiler finds the mistake before the program ever runs.'),
+    ask('You push 1, 2 and 3 on a stack, pop once, and push 4. What does the next `pop()` give?', ['4', '3', '1', '2'], 'What went on last comes off first. The 3 is gone already.'),
+    ask('What does this method return for −1?', ['Nothing. It ends with the exception', '−1', '0', '`null`'], '`throw` ends the method at once. Nothing is returned, and whoever called it has to deal with it.', 'int half(int n) {\n  if (n < 0) {\n    throw new IllegalArgumentException("Too small");\n  }\n  return n / 2;\n}'),
+    ask('Where should an exception be caught?', ['Where something sensible can be done about it', 'Always in the method that throws it', 'Never, it’s better to let the program stop', 'In every method on the way'], 'The method deep inside knows what’s wrong. The one that talks to people knows what to tell them.'),
+    ask('What’s the point of `sealed` here?', ['Java knows all the kinds, so a switch that forgets one doesn’t compile', 'Nobody can read the fields', 'The records can’t be changed', 'The program starts faster'], 'That’s the great thing about it: add a `Triangle`, and the compiler shows you every place that has to deal with it.', 'sealed interface Shape {}\nrecord Circle(int radius) implements Shape {}\nrecord Square(int side) implements Shape {}'),
+    ask('What does `f(4)` return?', ['10', '4', '24', 'It never ends'], '4 + 3 + 2 + 1 + 0. Each call adds its own number to the answer of the next one.', 'static int f(int n) {\n  if (n == 0) {\n    return 0;\n  }\n  return n + f(n - 1);\n}'),
+    ask('And what happens with `f(-1)`?', ['A `StackOverflowError`', 'It returns 0', 'It returns −1', 'It doesn’t compile'], 'From −1 it goes on to −2 and −3, and never comes to 0. The simple case is there, but it’s never reached.', 'static int f(int n) {\n  if (n == 0) {\n    return 0;\n  }\n  return n + f(n - 1);\n}'),
+    ask('A stack trace shows the same line a thousand times. What do you look for?', ['A method that calls itself and never stops', 'A loop with `while (true)`', 'A server that’s too slow', 'A list with a thousand items'], 'Every line of the trace is a call that’s still waiting. A loop doesn’t make the stack grow.'),
+    ask('What does a parser do?', ['It builds a tree out of words', 'It cuts text into words', 'It runs instructions', 'It checks the spelling'], 'The lexer makes the words, the parser the tree, the compiler the instructions, and the machine runs them.'),
+  ],
+  tasks: [
+    {
+      name: 'The lift', task: 'A `Lift` starts at floor 0 of a house. It’s made with the number of the top floor. `goTo(floor)` moves it and returns how many floors that were. If there’s no such floor, it stays where it is and returns 0. `trip()` says how many floors it has gone in its whole life.',
+      starter: 'class Lift {\n\n  Lift(int top) {\n  }\n\n  int goTo(int floor) {\n    return 0;\n  }\n\n  int trip() {\n    return 0;\n  }\n}\n',
+      solution: 'class Lift {\n  private final int top;\n  private int now = 0;\n  private int trip = 0;\n\n  Lift(int top) {\n    this.top = top;\n  }\n\n  int goTo(int floor) {\n    if (floor < 0 || floor > top) {\n      return 0;\n    }\n    int way = Math.abs(floor - now);\n    now = floor;\n    trip += way;\n    return way;\n  }\n\n  int trip() {\n    return trip;\n  }\n}\n',
+      given: desk('private final Lift lift = new Lift(9);', '', '@PostMapping("/go")', 'Map<String, Integer> go(@RequestParam int to) {', '  int way = lift.goTo(to);', '  return Map.of("way", way, "trip", lift.trip());', '}'),
+      tests: [asks('Up to 5 are five floors', ['POST /go?to=5', { body: { way: 5, trip: 5 } }]), asks('It remembers where it is, up and down', ['POST /go?to=8', { body: { way: 8, trip: 8 } }], ['POST /go?to=2', { body: { way: 6, trip: 14 } }]), asks('There’s no tenth floor, and no cellar', ['POST /go?to=3', { body: { way: 3, trip: 3 } }], ['POST /go?to=10', { body: { way: 0, trip: 3 } }], ['POST /go?to=-1', { body: { way: 0, trip: 3 } }], ['POST /go?to=9', { body: { way: 6, trip: 9 } }])],
+    },
+    {
+      name: 'The robot turns', task: 'Give `Direction` two methods: `right()` is the direction after turning right, and `opposite()` is the one behind you. If you like, use the one for the other.',
+      starter: 'enum Direction {\n  NORTH, EAST, SOUTH, WEST;\n\n  Direction right() {\n    return this;\n  }\n\n  Direction opposite() {\n    return this;\n  }\n}\n',
+      solution: 'enum Direction {\n  NORTH, EAST, SOUTH, WEST;\n\n  Direction right() {\n    return switch (this) {\n      case NORTH -> EAST;\n      case EAST -> SOUTH;\n      case SOUTH -> WEST;\n      case WEST -> NORTH;\n    };\n  }\n\n  Direction opposite() {\n    return right().right();\n  }\n}\n',
+      given: desk('@GetMapping("/directions/{d}")', 'Map<String, Direction> turn(@PathVariable Direction d) {', '  return Map.of("right", d.right(), "opposite", d.opposite());', '}'),
+      tests: [gives('From the north', 'GET /directions/NORTH', { right: 'EAST', opposite: 'SOUTH' }), gives('From the east', 'GET /directions/EAST', { right: 'SOUTH', opposite: 'WEST' }), gives('From the west', 'GET /directions/WEST', { right: 'NORTH', opposite: 'EAST' })],
+    },
+    {
+      name: 'Matching brackets', task: 'Write `fits(text)`. It’s `true` if every bracket has its partner in the right order. There are three kinds: `( )`, `[ ]` and `{ }`. So `a(b[c])` fits, but `(]` and `([)]` don’t. A stack helps.',
+      starter: 'class Brackets {\n\n  static boolean fits(String text) {\n    Deque<Character> open = new ArrayDeque<>();\n\n    return true;\n  }\n}\n',
+      solution: 'class Brackets {\n\n  static boolean fits(String text) {\n    Deque<Character> open = new ArrayDeque<>();\n    for (char c : text.toCharArray()) {\n      int kind = "([{".indexOf(c);\n      if (kind >= 0) {\n        open.push(")]}".charAt(kind));\n      } else if (")]}".indexOf(c) >= 0) {\n        if (open.isEmpty() || open.pop() != c) {\n          return false;\n        }\n      }\n    }\n    return open.isEmpty();\n  }\n}\n',
+      given: desk('record Line(String text) {}', '', '@PostMapping("/fits")', 'boolean fits(@RequestBody Line line) {', '  return Brackets.fits(line.text());', '}'),
+      tests: [asks('One pair, and one in another', ['POST /fits', { send: { text: '(a)' }, body: true }], ['POST /fits', { send: { text: 'a(b[c]{d})' }, body: true }]), asks('Partners of different kinds', ['POST /fits', { send: { text: '(]' }, body: false }], ['POST /fits', { send: { text: '([)]' }, body: false }]), asks('One was never closed', ['POST /fits', { send: { text: '((a)' }, body: false }]), asks('One was never opened', ['POST /fits', { send: { text: 'a)' }, body: false }]), asks('No brackets at all', ['POST /fits', { send: { text: 'hello' }, body: true }])],
+    },
+    {
+      name: 'Boxes in boxes', task: 'A `Box` may hold other boxes. Write `depth(box)`: an empty box is 1 deep, and one that holds others is 1 deeper than the deepest of them.',
+      starter: 'record Box(String name, List<Box> inside) {}\n\nclass Moving {\n\n  static int depth(Box box) {\n    return 1;\n  }\n}\n',
+      solution: 'record Box(String name, List<Box> inside) {}\n\nclass Moving {\n\n  static int depth(Box box) {\n    int deepest = 0;\n    for (Box inner : box.inside()) {\n      deepest = Math.max(deepest, depth(inner));\n    }\n    return deepest + 1;\n  }\n}\n',
+      given: desk('@PostMapping("/depth")', 'int depth(@RequestBody Box box) {', '  return Moving.depth(box);', '}'),
+      tests: [asks('An empty box', ['POST /depth', { send: { name: 'a', inside: [] }, body: 1 }]), asks('Two next to each other don’t make it deeper', ['POST /depth', { send: { name: 'a', inside: [{ name: 'b', inside: [] }, { name: 'c', inside: [] }] }, body: 2 }]), asks('The deepest one counts', ['POST /depth', { send: { name: 'a', inside: [{ name: 'b', inside: [] }, { name: 'c', inside: [{ name: 'd', inside: [{ name: 'e', inside: [] }] }] }, { name: 'f', inside: [] }] }, body: 4 }])],
+    },
+    {
+      name: 'What does it cost to send?', task: 'Write `price(parcel)` with a `switch`. A `Letter` costs 2. A `Parcel` costs 5, and 1 more for each kilo. A `Bike` costs 30, or 20 if it’s folded. A parcel above 30 kilos is refused: throw a `TooHeavyException`, which you write as well.',
+      starter: 'sealed interface Post {}\nrecord Letter() implements Post {}\nrecord Parcel(int kilos) implements Post {}\nrecord Bike(boolean folded) implements Post {}\n\nclass TooHeavyException extends RuntimeException {\n}\n\nclass Counter {\n\n  static int price(Post post) {\n    return 0;\n  }\n}\n',
+      solution: 'sealed interface Post {}\nrecord Letter() implements Post {}\nrecord Parcel(int kilos) implements Post {}\nrecord Bike(boolean folded) implements Post {}\n\nclass TooHeavyException extends RuntimeException {\n  TooHeavyException(int kilos) {\n    super(kilos + " kilos are too many");\n  }\n}\n\nclass Counter {\n\n  static int price(Post post) {\n    return switch (post) {\n      case Letter letter -> 2;\n      case Parcel parcel -> {\n        if (parcel.kilos() > 30) {\n          throw new TooHeavyException(parcel.kilos());\n        }\n        yield 5 + parcel.kilos();\n      }\n      case Bike bike -> bike.folded() ? 20 : 30;\n    };\n  }\n}\n',
+      given: desk('@GetMapping("/letter")', 'int letter() { return Counter.price(new Letter()); }', '', '@GetMapping("/parcel")', 'int parcel(@RequestParam int kilos) { return Counter.price(new Parcel(kilos)); }', '', '@GetMapping("/bike")', 'int bike(@RequestParam boolean folded) { return Counter.price(new Bike(folded)); }', '', '@ExceptionHandler(TooHeavyException.class)', '@ResponseStatus(HttpStatus.BAD_REQUEST)', 'void heavy() {}'),
+      tests: [gives('A letter', 'GET /letter', 2), gives('A parcel of 7 kilos', 'GET /parcel?kilos=7', 12), gives('30 kilos are still fine', 'GET /parcel?kilos=30', 35), status('31 kilos are refused', 'GET /parcel?kilos=31', 400), gives('A bike', 'GET /bike?folded=false', 30), gives('A folded one', 'GET /bike?folded=true', 20)],
+    },
+  ],
+}
