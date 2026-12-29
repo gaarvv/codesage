@@ -109,7 +109,7 @@ export function Result({ title, says, picture, busy, fresh, tools, children }) {
           {tools}
           <button className="icon-btn result-fold" onClick={() => setFolded('result', shut ? null : 'after')} aria-expanded={!shut} aria-label={shut ? `Show the ${title.toLowerCase()}` : `Fold the ${title.toLowerCase()} away`}><Chevron /></button>
         </div>
-        <div className="result-body">{picture}{children}</div>
+        <div className="result-body" role="group" aria-labelledby={name} tabIndex={0}>{picture}{children}</div>
       </section>
     </>
   )

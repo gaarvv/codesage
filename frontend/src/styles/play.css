@@ -238,6 +238,7 @@
 .sandbox .bench-out { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; max-height: none; padding: 22px 24px 40px; gap: 18px; overflow: auto; scrollbar-width: thin; }
 .bench-out .data th { background: var(--paper); }
 .bench-out .docs pre { background: var(--panel); }
+.bench-out :is(.docs, .table-scroll) { max-height: none; }
 .bench-out h3 { margin-bottom: 8px; }
 .compare { display: grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); }
 .compare > div { min-width: 0; }
@@ -260,17 +261,17 @@ details[open] > .check-head > svg:last-child { transform: rotate(180deg); }
 .is-bad .check-head > svg:first-child, .is-bad .check-word { color: var(--bad); }
 .check-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 11px; padding: 2px 16px 16px; }
 .check-body p { max-width: 76ch; overflow-wrap: anywhere; }
-.check-body h4 { margin-bottom: 5px; font-size: 0.93rem; font-weight: 700; color: var(--muted); }
+.check-label { margin-bottom: 5px; font-size: 0.93rem; font-weight: 700; color: var(--muted); }
 .check-body .trace { margin-top: -6px; }
 .check-body .trace li { background: var(--paper); }
 .check-body .compare { gap: 18px; grid-template-columns: minmax(0, 1fr); }
 /* Your output next to the expected one, or below it where it's narrow */
 .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
 .sides > div { display: grid; grid-template-rows: auto 1fr; min-width: 0; }
-.sides :is(pre, p) { padding: 11px 14px 8px; border-radius: 10px; background: var(--paper); }
+.sides > div > :last-child { padding: 11px 14px 8px; border-radius: 10px; background: var(--paper); }
 .sides pre { font-size: 0.92rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.sides[data-off] > div:first-child :is(pre, p) { background: var(--bad-wash); }
-.sides[data-off] > div:last-child :is(pre, p) { background: var(--good-wash); }
+.sides[data-off] > div:first-child > :last-child { background: var(--bad-wash); }
+.sides[data-off] > div:last-child > :last-child { background: var(--good-wash); }
 .sides mark { border-radius: 4px; padding: 1px 0; background: color-mix(in srgb, var(--bad) 30%, transparent); color: inherit; font-weight: 750; }
 .sides > div:last-child mark { background: color-mix(in srgb, var(--good) 28%, transparent); }
 .compare .data :is(th, td):first-child { padding-left: 10px; }

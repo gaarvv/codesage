@@ -76,7 +76,7 @@ export const Trace = ({ trace }) => {
 }
 
 /** Results next to each other: what the learner got, and what was asked for. */
-const Tables = ({ tables }) => <div className="compare">{tables.map(t => <div key={t.caption}><h4>{t.caption}</h4><DataTable table={t.table} caption={t.caption} /></div>)}</div>
+const Tables = ({ tables }) => <div className="compare">{tables.map(t => <div key={t.caption}><p className="check-label">{t.caption}</p><DataTable table={t.table} caption={t.caption} /></div>)}</div>
 
 const Talk = lazy(() => import('./services/Talk.jsx'))
 /** Whether anybody but the check itself had something to say. */
@@ -91,8 +91,8 @@ function Sides({ sides: { what, got, expected, more, part }, wrong }) {
     <>
       <p>Checked: <Rich>{what.replace(/,$/, '')}</Rich></p>
       <div className="sides" data-off={wrong || undefined}>
-        <div><h4>Your output</h4><Marked pieces={mine} /></div>
-        <div><h4>{part ? 'Expected in it' : 'Expected'}</h4><Marked pieces={wanted} /></div>
+        <div><p className="check-label">Your output</p><Marked pieces={mine} /></div>
+        <div><p className="check-label">{part ? 'Expected in it' : 'Expected'}</p><Marked pieces={wanted} /></div>
       </div>
       {more && <p>{more}</p>}
     </>
@@ -105,8 +105,8 @@ function Words({ children: [, wanted, happened], tip }) {
   const say = text => (tip ? <Rich>{text}</Rich> : text)
   return (
     <div className="sides" data-off>
-      <div><h4>What happened</h4><p>{say(happened[0].toUpperCase() + happened.slice(1))}</p></div>
-      <div><h4>Expected</h4><p>{say(wanted)}</p></div>
+      <div><p className="check-label">What happened</p><p>{say(happened[0].toUpperCase() + happened.slice(1))}</p></div>
+      <div><p className="check-label">Expected</p><p>{say(wanted)}</p></div>
     </div>
   )
 }
@@ -127,7 +127,7 @@ function TestCase({ test: t, open }) {
         <div className="check-body">
           {t.sides && <Sides sides={t.sides} wrong={!t.ok} />}
           {said}
-          {t.trace?.length > 0 && <><h4>What the test did</h4><Trace trace={t.trace} /></>}
+          {t.trace?.length > 0 && <><p className="check-label">What the test did</p><Trace trace={t.trace} /></>}
           {t.tables && <Tables tables={t.tables} />}
           {spoke(t) && <details><summary>What the services said to each other</summary><Suspense fallback={null}><Talk talk={t.talk} last={lastPart(t.talk)} /></Suspense></details>}
         </div>
