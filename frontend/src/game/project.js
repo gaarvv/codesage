@@ -1,4 +1,6 @@
-// The learner's project: one set of files for each course, which grows with every build.
+// The learner's project: one set of files, which grows with every build of a course. In some courses,
+// every module has a project of its own.
+import { moduleById } from '../content/lines.js'
 
 /** The files a build begins with: what was there before, plus its own new files. */
 export function setOut(build, before) {
@@ -12,6 +14,7 @@ export function setOut(build, before) {
  * project, because the project belongs to a later build, or to one much earlier.
  */
 export function openBuild(build, { files, at }) {
+  if (moduleById(build.module).own) return { files: at ? files : setOut(build, build.before), practice: null }
   if (at === build.number) return { files, practice: null }
   if (at > build.number) return { files: setOut(build, build.before), practice: 'later' }
   if (at === build.number - 1) return { files: setOut(build, at ? files : {}), practice: null }

@@ -13,7 +13,7 @@ const VIEWS_OF_SERVICES = VIEWS.slice(1) // What they say to each other matters 
 function Drawing({ build, files, known, copes }) {
   const all = useMemo(() => ({ ...byName(build.given), ...files, ...(known && byName(build.rule.files)) }), [build, files, known])
   const ours = useMemo(() => (known ? readClasses(byName(build.rule.files), build.language).classes.map(c => c.name) : []), [build, known])
-  const model = useClasses(all, build.language)
+  const model = useClasses(all, build.language ?? 'java')
   if (!model?.classes.length) return <p className="stage-empty">Your classes appear here as soon as your code can be read.</p>
   return (
     <>
@@ -24,7 +24,7 @@ function Drawing({ build, files, known, copes }) {
 }
 
 /**
- * What stands above the editor in system design: the drawing, the app, and what the test cases said.
+ * What stands above the editor of a program that has a page: the drawing, the app, and what the test cases said.
  * @param known  the rules have changed, so our class is part of the picture
  * @param copes  how the learner's code gets on with it: 'ok' or 'no', or undefined
  */

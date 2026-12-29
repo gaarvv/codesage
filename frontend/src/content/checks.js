@@ -54,6 +54,8 @@ export const works = group('works')
 export const careful = group('careful')
 /** These bring a class that the learner has never seen, and only run once the rest works. */
 export const survives = group('rule')
+/** For a build whose steps are ticked off one by one: these checks belong to step `n`. */
+export const step = (n, ...checks) => checks.map(c => ({ ...c, step: n }))
 /** [name, what to look for in the code, what to do about it]. The test gets all code without comments, and each file. */
 export const tidy = (...rules) => rules.map(([name, look, tip]) => ({ name, look, tip, group: 'tidy' }))
 

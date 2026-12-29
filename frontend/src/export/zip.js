@@ -12,6 +12,13 @@ function record(...fields) {
 }
 const UTF8 = 0x0800
 
+/** Hands a file to the browser, which puts it where downloads go. */
+export function saveAs(blob, name) {
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name })
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+}
+
 /** @param files `{ path: text }`  @param folder every file goes in here */
 export function zip(files, folder, when = new Date()) {
   const encoder = new TextEncoder()

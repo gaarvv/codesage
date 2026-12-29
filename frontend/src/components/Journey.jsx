@@ -3,7 +3,7 @@ import { REGIONS } from '../content/regions.js'
 import { levelById, stepsOf } from '../content/lines.js'
 import { summary, useProgress } from '../game/store.js'
 import { Stars } from './Bits.jsx'
-import { Spanner } from './Icons.jsx'
+import { Alarm, Spanner } from './Icons.jsx'
 import { isDone } from './Lesson.jsx'
 import { Blossom, Block, Boat, Cloud, House, Lamp, Lookout, Mushroom, Oak, Peak, Pine, Semaphore, Sheep, SignalBox, Station, WaterTower } from './Props.jsx'
 import TrainArt from './TrainArt.jsx'
@@ -70,13 +70,13 @@ export default function Journey({ line, module, next }) {
           const isNext = step.id === next?.id
           const side = x < 50 ? 'right' : 'left'
           return (
-            <li key={step.id} className={`stop is-${last ? 'boss' : side} is-${step.type}${isDone(step, progress) ? ' is-done' : ''}${isNext ? ' is-next' : ''}`} style={{ '--x': `${x}%`, top: y }}>
+            <li key={step.id} className={`stop is-${last ? 'boss' : side} is-${step.type}${isDone(step, progress) ? ' is-done' : ''}${isNext ? ' is-next' : ''}${step.incident ? ' is-incident' : ''}`} style={{ '--x': `${x}%`, top: y }}>
               {/* Beside a build there's no room: the station stands right below it. */}
               {step.type === 'stop' && <svg className="stop-prop" viewBox="-90 -130 180 134" aria-hidden="true">{PROPS[line.id][(i + module.number) % 5]}</svg>}
               {last && <svg className="stop-station" viewBox="-110 -160 220 164" aria-hidden="true"><Station s={1.5} wall={c.cream} roof={c.accent} trim={line.id === 'node' ? '#33225f' : c.ground} /></svg>}
               {isNext && <TrainArt train={{ ...train, cars: Math.min(train.cars, 2) }} className="stop-train" />}
               <Link to={step.to}>
-                <span className="stop-dot">{last ? FLAG : step.type === 'build' ? <Spanner size={34} /> : i + 1}</span>
+                <span className="stop-dot">{last ? FLAG : step.type === 'build' ? <Spanner size={34} /> : step.incident ? <Alarm size={34} /> : i + 1}</span>
                 <span className="stop-text">
                   <b>{last ? 'Module test' : step.name}</b>
                   <span>{last ? 'Five questions and two pieces of code' : step.title}</span>

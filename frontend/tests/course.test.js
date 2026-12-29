@@ -108,10 +108,10 @@ describe('the way through a course', () => {
 
 describe('the project', () => {
   it('grows from build to build', () => {
-    for (const { build, line } of builds) {
-      const before = !line.languages && builds.find(b => b.line === line && b.build.number === build.number - 1)
+    for (const { build, line, m } of builds) {
+      const before = !m.own && builds.find(b => b.line === line && b.build.number === build.number - 1)
       const mine = { ...before?.build?.solution, 'mine.txt': 'my own file' }
-      const { files, practice } = openBuild(build, { files: before ? mine : {}, at: build.number - 1 })
+      const { files, practice } = openBuild(build, { files: before ? mine : {}, at: before ? build.number - 1 : 0 })
       expect(practice).toBe(null)
       if (before) expect(files).toMatchObject(mine)
       for (const name of Object.keys(build.adds ?? {})) expect(files, build.id).toHaveProperty([name])
@@ -120,8 +120,8 @@ describe('the project', () => {
     }
   })
   it('stays as it is when an old build is practised, or one is skipped', () => {
-    const [one, two, three] = builds.filter(b => b.line === SPRING).map(b => b.build)
-    const mine = { 'Trip.java': 'record Trip() {}' }
+    const [one, two, three] = builds.filter(b => b.line.id === 'node').map(b => b.build)
+    const mine = { 'trips.js': 'const trips = []' }
     expect(openBuild(two, { files: mine, at: 2 })).toEqual({ files: mine, practice: null })
     expect(openBuild(one, { files: mine, at: 2 }).practice).toBe('later')
     expect(openBuild(three, { files: mine, at: 1 }).practice).toBe('gap')

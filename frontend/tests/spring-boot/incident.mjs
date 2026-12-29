@@ -1,0 +1,70 @@
+// Prints the log of an incident as a real Spring Boot writes it, ready to be put into the lesson.
+//
+//   node tests/spring-boot/incident.mjs spring-fault-null     (needs Java 21, and npm run check:spring once before)
+//
+// The lesson's starter runs as a project of its own. `alarm` lists the requests that go wrong, as
+// ['GET /price?type=week', body]. Line numbers are those of the editor, where nobody sees any imports.
+// With `check`, it only says whether the errors in the lesson's log are the real ones.
+import { execFile, spawn } from 'node:child_process'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { loadCourse } from '../../src/content/load.js'
+import { springFiles } from '../../src/export/spring.js'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+const [id, check] = process.argv.slice(2)
+const level = (await loadCourse('spring')).get(id)
+const home = `com.example.${level.home ?? 'tickets'}`
+const root = `${here}target/incident/${id}`
+rmSync(root, { recursive: true, force: true })
+const all = { ...Object.fromEntries((level.given ?? []).map(g => [g.name, g.code])), [level.file]: level.starter, ...level.brokenBy }
+const { files } = springFiles({ all, project: { repo: 'x', about: 'x' }, home })
+const moved = {}
+const sources = []
+for (const [path, text] of Object.entries(files)) {
+  const to = join(root, path.replaceAll(home, home.replaceAll('.', '/')))
+  mkdirSync(dirname(to), { recursive: true })
+  writeFileSync(to, text)
+  if (!path.startsWith('src/main/java')) continue
+  sources.push(to)
+  // How far the package and the imports push the learner's own first line down.
+  const name = path.split('/').pop()
+  const first = (all[name] ?? '').split('\n').find(l => l.trim() && !l.startsWith('import '))
+  moved[name] = first ? text.split('\n').findIndex(l => l === first) - all[name].split('\n').indexOf(first) : 0
+}
+const classpath = readFileSync(`${here}target/classpath`, 'utf8').trim()
+await promisify(execFile)('javac', ['-parameters', '-d', `${root}/classes`, '-cp', classpath, ...sources]).catch(e => { console.log(e.stderr.replaceAll(root, '')); process.exit(1) })
+
+const port = 21000 + Math.floor(Math.random() * 9000)
+const java = spawn('java', ['-XX:TieredStopAtLevel=1', ...(level.jvm ?? []), '-cp', `${root}/classes:${root}/src/main/resources:${classpath}`, `${home}.Application`, `--server.port=${port}`, '--spring.main.banner-mode=off'])
+let said = ''
+java.stdout.on('data', d => { said += d })
+java.stderr.on('data', d => { said += d })
+const until = async (test, ms = 20_000) => { const end = Date.now() + ms; while (!test() && Date.now() < end) await new Promise(r => setTimeout(r, 50)) }
+await until(() => /Started Application|APPLICATION FAILED|Application run failed/.test(said))
+const began = /Started Application/.test(said) && !level.wholeLog ? said.length : 0
+for (const [line, body] of level.alarm ?? []) {
+  const [method, url] = line.split(/ (.*)/)
+  const r = await fetch(`http://localhost:${port}${url}`, { method, body: body && JSON.stringify(body), headers: body && { 'content-type': 'application/json' } })
+  if (!check) console.log(`${line} -> ${r.status} ${(await r.text()).slice(0, 300)}`)
+}
+await new Promise(r => setTimeout(r, 400))
+java.kill()
+
+const own = new RegExp(`^\\s+at ${home.replaceAll('.', '\\.')}`)
+const lines = said.slice(began).split('\n').map(l => l.replace(/\((\w+\.java):(\d+)\)/, (whole, file, n) => (file in moved ? `(${file}:${n - moved[file]})` : whole)).replace(/ ~?\[.*?\.jar:.*?\]$| ~?\[classes\/:na\]$| ~?\[na:na\]$/, '').replace(/\t/g, '    ')).filter(l => !own.test(l) || !/\$\$|Application\.main/.test(l))
+if (check) {
+  const wanted = level.log.split('\n').filter(l => own.test(l) || /^(Caused by: )?[\w.]+(Exception|Error)\b/.test(l))
+  const missing = wanted.filter(l => !lines.some(x => x.trim() === l.trim()))
+  console.log(missing.length ? `✗ ${id}: a real Spring Boot doesn’t say\n${missing.join('\n')}` : `✓ ${id}: ${wanted.length} lines as in a real log`)
+  process.exit(missing.length ? 1 : 0)
+}
+// Of a long run of lines from Java, Spring and Tomcat, only the first two stay.
+const out = []
+let theirs = []
+const flush = () => { out.push(...theirs.slice(0, 2)); if (theirs.length > 2) out.push(`    ... ${theirs.length - 2} more lines of Java, Spring and Tomcat`); theirs = [] }
+for (const l of lines) { if (/^\s+at /.test(l) && !own.test(l)) theirs.push(l); else { flush(); out.push(l) } }
+flush()
+console.log(`\n${out.join('\n')}`)

@@ -24,6 +24,7 @@ export const Code = p => <Icon {...p}><path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.500 
 export const Book = p => <Icon {...p}><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4ZM5 17a3 3 0 0 1 3-3h11M9 8h6" /></Icon>
 export const Gift = p => <Icon {...p}><path d="M4 9h16v4H4zM6 13v7h12v-7M12 9v11M12 9c-2 0-5-.5-5-3s4-2.500 5 3c1-5.500 5-5.500 5-3s-3 3-5 3Z" /></Icon>
 export const Spanner = p => <Icon {...p}><path d="M14.500 6.500a4.500 4.500 0 0 1 5.700-1.300l-3 3 .3 1.900 1.900.3 2.200-2.200a4.500 4.500 0 0 1-6 5.400L9 20.200a2.300 2.300 0 0 1-3.300-3.300l6.600-6.600a4.500 4.500 0 0 1 2.200-3.800Z" /></Icon>
+export const Alarm = p => <Icon {...p}><path d="M6 18v-6a6 6 0 0 1 12 0v6M4 18h16v2.500H4zM12 12v3M12 2.500v1M4.500 5l.8.8M19.500 5l-.8.8" /></Icon>
 export const Chevron = p => <Icon {...p}><path d="m6 9.500 6 6 6-6" /></Icon>
 export const Box = p => <Icon {...p}><path d="M4 8.500 12 4l8 4.500v7L12 20l-8-4.500v-7ZM4 8.500l8 4.500 8-4.500M12 13v7" /></Icon>
 export const Bars = p => <Icon {...p}><path d="M4 7h16M4 12h16M4 17h16" /></Icon>

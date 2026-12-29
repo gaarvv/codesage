@@ -124,8 +124,9 @@ export const OUTLINE = [
     ],
   },
   {
-    id: 'spring', letter: 'B', name: 'Spring Boot', about: 'Build servers in Java the way big companies do: from your first class to a secure, tested API.',
+    id: 'spring', letter: 'B', name: 'Spring Boot', about: 'Build servers in Java the way big companies do: from your first class to a secure, tested API.', own: true,
     project: { name: 'Ticket office', repo: 'ticket-office-spring', about: 'A complete booking API in Java and Spring Boot, with a database, logins and tests.' },
+    former: { name: 'Ticket office', repo: 'ticket-office-spring', about: 'A booking API in Java and Spring Boot, with a database, logins and tests.' },
     modules: [
       {
         name: 'Java for servers', about: 'The part of Java that servers are made of. No experience needed.', build: ['Work out a fare', 'Write the class that prices every ticket.'],
@@ -162,7 +163,7 @@ export const OUTLINE = [
     ],
   },
   {
-    id: 'design', letter: 'D', name: 'System design', about: 'Decide which classes and which services a program needs, and defend it. In Java or JavaScript.', languages: true,
+    id: 'design', letter: 'D', name: 'System design', about: 'Decide which classes and which services a program needs, and defend it. In Java or JavaScript.', languages: true, own: true,
     parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }, { id: 'design-2', name: 'Big systems', about: 'From one server to millions of people, and what breaks on the way.', size: 5 }, { id: 'design-3', name: 'Microservices', about: 'Several small programs that need each other, and what to do when one of them is away.', size: 3 }],
     modules: [
       {

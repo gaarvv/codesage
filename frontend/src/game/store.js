@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import { ENGINES, LIVERIES, SPARE } from '../content/depot.js'
 import { LANGUAGES } from '../content/language.js'
-import { LINES, levelById, lineOf } from '../content/lines.js'
+import { LINES, levelById, lineOf, moduleById } from '../content/lines.js'
 import { carriages, COINS, coverGap, dailyJobs, dayKey, EMPTY_DAY, rankFor, STAMPS, starsFor, STEPS, streakFor, USUAL, xpGain } from './rules.js'
 import { courseFinished, partFinished, PASS } from './scores.js'
 
@@ -187,11 +187,11 @@ export const workKey = item => (item.language ? `${item.id}-${item.language}` : 
 // `repo` is where it is on GitHub, and `sent` lists the paths that were uploaded.
 const NO_PROJECT = { files: {}, repo: null, sent: [], at: 0, shown: [] }
 /**
- * Where the files of a build or a module are kept. A course has one project that grows, under
- * its own id. In system design each module has one, once for each language: "design-m1-java".
- * A drawing has no language: "design-m6".
+ * Where the files of a build or a module are kept. Most courses have one project that grows, under
+ * their own id. Where each module has one of its own, that is "spring-m1", and in system design once
+ * for each language: "design-m1-java". A drawing has no language: "design-m6".
  */
-export const projectKey = (item, language = item.language) => (!lineOf(item.line).languages ? item.line : `${item.module ?? item.id}${language ? `-${language}` : ''}`)
+export const projectKey = (item, language = item.language) => (!moduleById(item.module ?? item.id).own ? item.line : `${item.module ?? item.id}${language ? `-${language}` : ''}`)
 export const projectOf = (key, s = state) => ({ ...NO_PROJECT, ...s.projects[key] })
 const change = (key, part) => set({ projects: { ...state.projects, [key]: { ...projectOf(key), ...part } } })
 export const saveFiles = (key, files, at) => change(key, { files, at })

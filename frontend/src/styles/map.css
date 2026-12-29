@@ -70,6 +70,7 @@
 .is-right .stop-prop { left: calc(var(--x) + 46%); }
 .is-left .stop-prop { left: auto; right: calc(100% - var(--x) + 34%); }
 .stop-train { position: absolute; left: var(--x); top: -44px; height: 62px; transform: translate(-50%, -100%); pointer-events: none; z-index: 1; }
+.is-incident .stop-dot { border-radius: 20px; }
 .is-boss > a { transform: translate(-50%, -37px); flex-direction: column; text-align: center; gap: 14px; width: 300px; }
 .is-boss .stop-text { justify-items: center; }
 .is-boss .stop-dot { width: 92px; height: 84px; }

@@ -4,18 +4,12 @@ import { reindentFiles } from '../content/indent.js'
 import { languageById, LANGUAGES } from '../content/language.js'
 import { study } from '../engine/client.js'
 import { projectFor, takeHome } from '../export/index.js'
-import { zip } from '../export/zip.js'
+import { saveAs, zip } from '../export/zip.js'
 import { play } from '../game/sound.js'
 import { projectKey, projectOf, published, useStep } from '../game/store.js'
 
 const ANSWERS = { no: 'GitHub said no, or you closed the page there. You can try again.', yes: 'Connected. Now pick a name for your repository.' }
 const link = repo => `https://github.com/${repo}`
-
-function save(blob, name) {
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: name })
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-}
 
 /** What to call the repository. Whoever has the other language on GitHub already needs a second name. */
 function nameFor(build) {
@@ -135,7 +129,7 @@ export default function Publish({ line, page, build, project, done, answer }) {
     if (packing) return
     setPacking(true)
     setTrouble(null)
-    try { save(zip(await pack(), repo), `${repo}.zip`) } catch (error) { setTrouble(error.message) }
+    try { saveAs(zip(await pack(), repo), `${repo}.zip`) } catch (error) { setTrouble(error.message) }
     setPacking(false)
   }
   return (

@@ -15,8 +15,8 @@ const pick = (v, keys, clean) => Object.fromEntries(keys.map(k => [k, clean(isOb
 
 const GAMES = ['rush', 'loop', 'yard', 'switch']
 const TALLIES = ['stops', 'clean', 'service', ...GAMES, 'sandbox']
-/** One project for each course, and in system design one for each module and language. The drawing of module 6 has no language. */
-const PROJECT = /^(sql|postgres|mongo|node|spring|design-m([1-9]|1[0-2])-(java|js)|design-m6)$/
+/** One project for a course, or one for each module, in system design also for each language. The drawing of module 6 has none. `spring` is from before its modules had their own. */
+const PROJECT = /^(sql|postgres|mongo|node|spring|spring-(m[1-8]|objects|memory|production|background|services|events|launch)|design-m([1-9]|1[0-2])-(java|js)|design-m6)$/
 const LANGUAGES = ['java', 'js']
 const MAX_DRAFT = 10_000
 const MAX_FILE = 20_000

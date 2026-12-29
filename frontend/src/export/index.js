@@ -29,6 +29,12 @@ function designProject({ build, files, project, ...rest }) {
   return MAKERS[build.kind]({ ...own, more: drawing || [] })
 }
 
+/** The one project a course used to have, before its modules got their own. Only Spring Boot has changed so far. */
+export const formerProject = ({ line, files, site }) => springProject({ files, given: [], project: line.former, stage: 'It’s from an earlier version of the course, where one project grew over all of the modules.', site })
+
+/** A module's own project, in a course with one language. The package is named after it. */
+const ownProject = ({ build, files, project, ...rest }) => MAKERS[build.kind]({ files, given: partsOf(build), project, page: build.page, home: project.repo.replace(/\W/g, ''), tests: build.home, ...rest })
+
 /**
  * @param line    the course
  * @param build   the build the files belong to
@@ -39,9 +45,9 @@ function designProject({ build, files, project, ...rest }) {
 export function takeHome({ line, build, files, site, traffic }) {
   const total = line.modules.length
   const project = projectFor(build)
-  if (line.languages) {
+  if (moduleById(build.module).own) {
     const own = { files, build, project, site, stage: `It’s the project of the module “${moduleById(build.module).name}”, in the ${line.name} course.` }
-    return build.kind === 'traffic' ? trafficProject({ ...own, ...traffic }) : designProject(own)
+    return build.kind === 'traffic' ? trafficProject({ ...own, ...traffic }) : line.languages ? designProject(own) : ownProject(own)
   }
   const stage = build.number === total ? `It’s finished: all ${total} modules are in here.` : `So far it holds module 1${build.number > 1 ? ` to ${build.number}` : ''} of ${total}.`
   return MAKERS[line.id]({ files, given: partsOf(build), build, project, stage, site })

@@ -35,7 +35,7 @@ function Module({ line, module: m, state, next, isOpen, onToggle }) {
       <div id={`${id}-track`}>
         {isOpen && !open && (
           <div className="module-locked">
-            <p>Pass the test of module {m.number - 1} to open this one. Already know it? <Link to={`/test/${line.id}-m${m.number - 1}`}>Take that test now</Link></p>
+            <p>Pass the test of module {m.number - 1} to open this one. Already know it? <Link to={`/test/${line.modules[m.number - 2].id}`}>Take that test now</Link></p>
             <ul>{m.levels.map(l => <li key={l.id}><b>{l.name}</b> {l.title}</li>)}<li><b>Build</b> {m.build.about}</li></ul>
           </div>
         )}
@@ -140,12 +140,12 @@ export default function MapPage() {
             <div><h2>Your course score</h2><p className="quiet">{line.modules.length > 1 ? `Half comes from your ${line.modules.length} builds, half from your ${line.modules.length} module tests.` : 'Half comes from the build, half from the module test.'}</p></div>
           </section>
           <section className="card">
-            {line.languages
+            {line.own
               ? <div className="card-head"><h2>My projects</h2><p className="quiet">Each module ends with a program of its own, for you to keep and to show.</p></div>
               : <div className="card-head"><h2>{line.project.name}</h2><p className="quiet">{line.project.about}</p></div>}
             <Meter value={built / line.modules.length} label={`${built} of ${line.modules.length} builds done`} />
             <p className="quiet">{built} of {line.modules.length} builds done{project.repo ? ', and it’s on GitHub.' : '.'}</p>
-            <Link className="btn btn-line" to={`/project/${line.id}`}>{line.languages ? 'Open my projects' : 'Open my project'}</Link>
+            <Link className="btn btn-line" to={`/project/${line.id}`}>{line.own ? 'Open my projects' : 'Open my project'}</Link>
           </section>
           {line.languages && <Limits />}
           <section className="card">

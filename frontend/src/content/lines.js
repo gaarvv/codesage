@@ -7,12 +7,12 @@ export const kindOf = line => (line === 'postgres' ? 'sql' : line)
 export const LINES = OUTLINE.map(line => {
   const kind = kindOf(line.id)
   const modules = line.modules.map((m, i) => {
-    const id = `${line.id}-m${i + 1}`
+    const id = m.id ?? `${line.id}-m${i + 1}`
     const own = { line: line.id, kind, module: id }
     return {
-      id, number: i + 1, line: line.id, name: m.name, about: m.about, project: m.project ?? line.project,
-      levels: m.stops.map(([stop, name, title, xp, last]) => ({ id: stop, name, title, xp, boss: last === 'last', ...own })),
-      build: { id: `${id}-build`, name: m.build[0], about: m.build[1], ...own, kind: m.build[2] ?? kind },
+      id, number: i + 1, line: line.id, name: m.name, about: m.about, project: m.project ?? line.project, own: Boolean(m.project), // `own`: this project belongs to the module alone
+      levels: m.stops.map(([stop, name, title, xp, last]) => ({ id: stop, name, title, xp, boss: last === 'last', ...(last === 'incident' && { incident: true }), ...own })),
+      build: { id: m.buildId ?? `${id}-build`, name: m.build[0], about: m.build[1], ...own, kind: m.build[2] ?? kind },
       test: { id: `${id}-test`, name: `Module ${i + 1} test`, ...own },
     }
   })
@@ -30,7 +30,7 @@ export const levelById = id => byId.get(id)
 /** The first two modules of a line suit everyone, so the daily stop comes from there. Design needs a language first. */
 export const DAILY_POOL = LINES.filter(l => !l.languages).flatMap(l => l.modules.slice(0, 2).flatMap(m => m.levels))
 
-export const toStop = level => ({ type: 'stop', name: level.name, title: level.title, line: level.line, to: `/play/${level.id}`, id: level.id })
+export const toStop = level => ({ type: 'stop', name: level.name, title: level.title, line: level.line, to: `/play/${level.id}`, id: level.id, ...(level.incident && { incident: true }) })
 export const toBuild = m => ({ type: 'build', name: m.build.name, title: m.build.about, line: m.line, to: `/build/${m.id}`, id: m.build.id })
 export const toTest = m => ({ type: 'test', name: m.test.name, title: m.name, line: m.line, to: `/test/${m.id}`, id: m.test.id })
 

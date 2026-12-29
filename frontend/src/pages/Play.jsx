@@ -7,6 +7,7 @@ import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
 import { Details, Upcoming } from '../components/Output.jsx'
 import LanguageSwitch from '../components/LanguageSwitch.jsx'
+import Incident, { Afterwards } from '../components/Incident.jsx'
 import Owl from '../components/Owl.jsx'
 import Gaps from '../components/Gaps.jsx'
 import { Divider } from '../components/Grip.jsx'
@@ -57,18 +58,23 @@ function Fetch({ level }) {
   return lesson ? <Level level={lesson} /> : <NotFound />
 }
 
-function Learn({ level, onDone }) {
+function Learn({ level, onDone, children }) {
   return (
     <>
       <div className="sage-story">
         <Owl size={76} />
         <p className="bubble"><Rich>{level.story}</Rich></p>
       </div>
-      <Visual visual={level.visual ?? VISUALS[level.id]} code={level.example} kind={level.kind} item={level} onDone={onDone} />
-      <section className="points">
-        <h2>Worth remembering</h2>
-        <ul>{level.learn.map(p => <li key={p}><Rich>{p}</Rich></li>)}</ul>
-      </section>
+      {children ?? (
+        <>
+          <Visual visual={level.visual ?? VISUALS[level.id]} code={level.example} kind={level.kind} item={level} onDone={onDone} />
+          <section className="points">
+            <h2>Worth remembering</h2>
+            <ul>{level.learn.map(p => <li key={p}><Rich>{p}</Rich></li>)}</ul>
+          </section>
+          {level.used && <p className="big-software"><b>In big software: </b><Rich>{level.used}</Rich></p>}
+        </>
+      )}
     </>
   )
 }
@@ -111,6 +117,13 @@ function nextTile(level, picked) {
   return soFar && picked.length < wanted.length ? level.tiles.indexOf(wanted[picked.length]) : null
 }
 
+/** Makes the job flash, as it has just become the thing to do. */
+function callGoal(goal) {
+  goal.classList.remove('is-called')
+  void goal.offsetWidth // restarts the animation
+  goal.classList.add('is-called')
+}
+
 const gapsLeft = n => `There ${n === 1 ? 'is still one gap' : `are still ${n} gaps`} to fill.`
 
 function Level({ level }) {
@@ -122,9 +135,11 @@ function Level({ level }) {
   const halves = drawn ? 'board' : 'lesson' // A drawing needs more room, so its halves have sizes of their own.
   // Some lessons begin with tiles, which were made by hand and stand in one row. The others get theirs from the solution.
   const building = level.mode === 'build'
-  const typing = useTyping() ?? !building
+  const incident = level.mode === 'incident' // Broken code that somebody else wrote. There's nothing to put together.
+  const typing = (useTyping() ?? !building) || incident
+  const [found, setFound] = useState(() => incident && Boolean(getProgress().done[level.id])) // the line of the log that says where to look
   const step = useStep()
-  const gaps = useMemo(() => (byHand || building ? null : gapsFor(level, step)), [level, step, byHand, building])
+  const gaps = useMemo(() => (byHand || building || incident ? null : gapsFor(level, step)), [level, step, byHand, building, incident])
   const [part, setPart] = useState('learn')
   // In system design, the language can change at any time. Each one keeps its own code and result.
   const key = workKey(level)
@@ -152,7 +167,7 @@ function Level({ level }) {
   const effort = { hints: help.hints + (help.asked ? 1 : 0), revealed: help.revealed }
 
   const hasData = level.tables?.length || level.collections?.length || level.extraTables || level.data
-  const PARTS = [['learn', 'Learn'], hasData && ['data', 'Data'], level.given && ['files', 'Files'], ['help', 'Help']].filter(Boolean)
+  const PARTS = [['learn', incident ? 'The log' : 'Learn'], hasData && ['data', 'Data'], level.given && ['files', 'Files'], ['help', 'Help']].filter(Boolean)
 
   useEffect(() => { document.title = `${level.name} | CodeSage` }, [level])
 
@@ -184,9 +199,7 @@ function Level({ level }) {
     const goal = bench.current.querySelector('.goal')
     if (inColumn()) goal.scrollIntoView({ block: 'start', behavior: 'smooth' })
     goal.focus({ preventScroll: true })
-    goal.classList.remove('is-called')
-    void goal.offsetWidth // restarts the animation
-    goal.classList.add('is-called')
+    callGoal(goal)
   }
 
   // The lesson is where you left it, when you come back from the data.
@@ -216,15 +229,15 @@ function Level({ level }) {
       <WorkBar item={level} title={level.title} arrived={Boolean(reward) && !evenings.playing} parts={PARTS} part={part} onPart={show} onRun={drawn ? undefined : run}>
         {!drawn && <button className="btn btn-main tool-run" onClick={run} disabled={busy || !source.trim() || (spoken && source.includes('-'))} title="Ctrl or ⌘ + Enter"><Go size={17} />{spoken ? 'How did I do?' : busy ? 'Running…' : 'Run'}</button>}
         <button className="btn tool-again" onClick={startAgain} title="Start again"><Again size={19} /><span>Start again</span></button>
-        {!byHand && <Modes typing={typing} onChange={answerBy} />}
+        {!byHand && !incident && <Modes typing={typing} onChange={answerBy} />}
         {level.language && <LanguageSwitch language={level.language} />}
         <span className="workbar-end"><Stars count={starsFor(effort)} size={19} /><span className="play-xp">{level.xp} XP{isDaily && <span>, plus today’s bonus</span>}</span></span>
       </WorkBar>
 
       <article className="brief" ref={brief} tabIndex={-1} aria-label="Lesson">
         {/* Kept mounted, so the explainer stays on its step while you look at the data. */}
-        <div className="lesson-part" hidden={part !== 'learn'}><Learn level={level} onDone={yourTurn} /></div>
-        {part !== 'learn' && <PartHead name={PARTS.find(([id]) => id === part)[1]} back="Back to the lesson" onBack={() => show('learn')} />}
+        <div className="lesson-part" hidden={part !== 'learn'}><Learn level={level} onDone={yourTurn}>{incident ? <Incident level={level} found={found} onFind={() => { setFound(true); callGoal(bench.current.querySelector('.goal')) }} over={Boolean(reward)} /> : undefined}</Learn></div>
+        {part !== 'learn' && <PartHead name={PARTS.find(([id]) => id === part)[1]} back={incident ? 'Back to the log' : 'Back to the lesson'} onBack={() => show('learn')} />}
         {part === 'data' && <DataPeek tables={level.tables} extra={level.extraTables} collections={level.collections} data={level.data} />}
         {part === 'files' && <GivenFiles files={level.given} services={level.services} kind={level.kind} />}
         <div className="lesson-part" hidden={part !== 'help'}><Help level={level} code={drawn ? wordsOf(code, level.scene) : spoken ? wordsSaid(level, code) : source} problem={problem} help={help} setHelp={setHelp} onReveal={() => setHelp(h => ({ ...h, revealed: true }))} /></div>
@@ -233,8 +246,8 @@ function Level({ level }) {
 
       <div className="bench" ref={bench}>
         <section className="goal" tabIndex={-1}>
-          <h2>Your job</h2>
-          <p><Rich>{level.task}</Rich></p>
+          <h2>{incident && !found ? 'Read first, repair later' : 'Your job'}</h2>
+          <p>{incident && !found ? 'The code below is what’s running right now. Before you change anything, find the line in the log that says where to look, and click it.' : <Rich>{level.task}</Rich>}</p>
           {(hasData || level.given) && <p className="goal-more">{hasData && <button onClick={() => show('data')}>See the data</button>}{level.given && <button onClick={() => show('files')}>See the files</button>}</p>}
           {drawn && <Suspense fallback={null}><Wanted goals={level.tests} tests={result?.tests} drawing={readDrawing(code)} old={evenings.isNew} playing={evenings.playing || busy} /></Suspense>}
         </section>
@@ -266,6 +279,7 @@ function Level({ level }) {
           >
             <div className="details">
               {result ? <Details level={level} result={result} /> : level.tests ? <Upcoming checks={level.tests} /> : <p className="quiet">Your output will stand here, next to the expected one.</p>}
+              {reward && incident && <Afterwards after={level.after} />}
               {reward && !spoken && <SageReview language={level.language ?? level.kind} code={source} />}
             </div>
           </Result>

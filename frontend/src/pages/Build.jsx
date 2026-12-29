@@ -31,7 +31,7 @@ import { finishBuild, getProgress, isBuilt, markShown, projectKey, projectOf, sa
 import NotFound from './NotFound.jsx'
 import '../styles/design.css'
 
-// Only system design has one. It can read Java, so it’s not small.
+// It can read Java, so it’s not small.
 const Stage = lazy(() => import('../components/Stage.jsx'))
 const Board = lazy(() => import('../components/traffic/Board.jsx'))
 const System = lazy(() => import('../components/traffic/System.jsx'))
@@ -111,6 +111,18 @@ const Returned = ({ file, outputs }) => outputs?.[file] !== undefined && (
   </section>
 )
 
+/**
+ * How far each step is: 'done' once every check that belongs to it passes, or 'open'. Without a run, or for
+ * a step that no check belongs to, nobody knows.
+ */
+function stepsOf(build, result) {
+  const stepOf = Object.fromEntries(build.checks.map(c => [c.name, c.step]))
+  return build.steps.map((_, i) => {
+    const own = result?.tests?.filter(t => stepOf[t.name] === i + 1) ?? []
+    return own.length ? (own.every(t => t.ok) ? 'done' : 'open') : undefined
+  })
+}
+
 /** Whether the learner's code got on with our class. */
 const survives = report => report.parts.find(p => p.id === 'rule').tests.every(t => t.ok)
 
@@ -180,8 +192,10 @@ function Workshop({ build, m, tab, setTab }) {
   const report = result?.tests && scoreBuild(result.tests)
   // In system design, the rules change as soon as the build works. From then on, our class is part of it.
   const isDesign = Boolean(build.rule)
+  // A program with a page of its own has a stage above the editor, where you can try it.
+  const staged = Boolean(build.page)
   const drawn = build.kind === 'traffic'
-  const halves = drawn ? 'board' : isDesign ? 'design' : 'lesson'
+  const halves = drawn ? 'board' : staged ? 'design' : 'lesson'
 
   useEffect(() => { document.title = `${build.name} | CodeSage` }, [build])
 
@@ -228,14 +242,14 @@ function Workshop({ build, m, tab, setTab }) {
     setTold(getProgress().builds[build.id]?.best)
     play(passed ? 'depart' : 'wrong')
     if (party) setTimeout(() => { if (here()) setParty(party) }, 1100)
-    if (inColumn()) requestAnimationFrame(() => bench.current?.querySelector(drawn ? '.verdict' : isDesign ? '.stage' : '.bench-out')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    if (inColumn()) requestAnimationFrame(() => bench.current?.querySelector(drawn ? '.verdict' : staged ? '.stage' : '.bench-out')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
   const run = async () => {
     if (busy) return
     setFolded('result', null)
     unfold(halves, 'right')
     if (!start.practice) saveFiles(project, files, build.number)
-    if (isDesign) setStage({ view: 'checks', open: true })
+    if (staged) setStage({ view: 'checks', open: true })
     const outcome = await check(build.id, files)
     if (outcome) tell(mark(outcome))
   }
@@ -254,6 +268,8 @@ function Workshop({ build, m, tab, setTab }) {
   }
 
   const passed = report?.passed
+  const steps = stepsOf(build, result)
+  const nextStep = steps.findIndex(s => s === 'open')
   const problem = !result || result.ok ? '' : result.failure ?? result.error?.message ?? result.tests.filter(t => !t.ok).slice(0, 4).map(t => `${t.name}: ${t.message}`).join(' ')
   const says = !result ? { mood: 'calm', text: 'Press “Check my build” to see which ones pass.' }
     : result.failure ? { mood: 'worried', text: result.failure }
@@ -261,16 +277,17 @@ function Workshop({ build, m, tab, setTab }) {
     : result.ok ? { mood: 'happy', text: 'Every check passed. That’s a clean piece of work.' }
     : passed && copes === 'no' ? { mood: 'worried', text: 'It works, but our new class doesn’t get on with your code yet. The test cases say why.' }
     : passed ? { mood: 'happy', text: isDesign ? 'It works, and our new class fits in. The rest is about how well it’s organised.' : 'It works, so this build is done. There are still points to win below.' }
-    : { mood: 'worried', text: 'Not finished yet. Everything under “It works” has to pass.' }
+    : nextStep > 0 ? { mood: 'calm', text: `${nextStep === 1 ? 'Step 1 works' : `Steps 1 to ${nextStep} work`}. Now for step ${nextStep + 1}.` }
+    : { mood: 'worried', text: nextStep === 0 ? 'Step 1 isn’t done yet. Take the steps one at a time.' : 'Not finished yet. Everything under “It works” has to pass.' }
 
-  const PARTS = [['job', 'The job'], build.given && ['files', 'Files'], (build.tables || build.data) && ['data', 'Data'], ['help', 'Help'], known && ['interview', 'Interview'], (shown || best) && ['answer', isDesign ? 'Answer' : 'Sage’s answer']].filter(Boolean)
+  const PARTS = [['job', 'The job'], build.given && ['files', 'Files'], (build.tables || build.data) && ['data', 'Data'], ['help', 'Help'], build.interview && best !== undefined && ['interview', 'Interview'], (shown || best) && ['answer', isDesign ? 'Answer' : 'Sage’s answer']].filter(Boolean)
   const at = PARTS.some(([id]) => id === tab) ? tab : 'job' // The answer may have been seen in one language only.
   const show = id => { unfold(halves, 'left'); setTab(id); requestAnimationFrame(() => { brief.current.scrollTop = 0; if (id === 'job') brief.current.focus({ preventScroll: true }) }) }
   const celebrating = party === 'first' || party === 'again'
   const onward = reward && !celebrating && next && <Link className="btn btn-line" to={next.to}>Take the module test</Link>
   const rails = !busy && passed && <Rails line={build.line} state={party ? 'here' : 'go'} />
   const ahead = build.checks.filter(c => known || c.group !== 'rule') // The new rule stays a surprise.
-  const details = result && (!busy || !isDesign) && !result.failure && (
+  const details = result && (!busy || !staged) && !result.failure && (
     <div className="details">
       {result.error ? <><Problem error={result.error} /><Ahead checks={ahead} /></> : <><Returned file={open} outputs={result.outputs} /><Report result={result} limited={shown} /></>}
       <Logs logs={result.logs} />
@@ -278,7 +295,7 @@ function Workshop({ build, m, tab, setTab }) {
   )
 
   return (
-    <div className={`play build${isDesign ? ' is-design' : ''}${drawn ? ' is-traffic' : ''}`} data-line={build.line}>
+    <div className={`play build${staged || drawn ? ' is-design' : ''}${drawn ? ' is-traffic' : ''}`} data-line={build.line}>
       <WorkBar item={build} title={build.name} arrived={Boolean(reward) && !evenings.playing} parts={PARTS} part={at} onPart={show} onRun={drawn ? undefined : run}>
         {!drawn && <button className="btn btn-main tool-run" onClick={run} disabled={busy} title="Ctrl or ⌘ + Enter"><Go size={17} />{busy ? 'Checking…' : 'Check my build'}</button>}
         {build.language && <LanguageSwitch language={build.language} />}
@@ -288,9 +305,9 @@ function Workshop({ build, m, tab, setTab }) {
 
       <article className="brief" ref={brief} tabIndex={-1} aria-label={PARTS.find(([id]) => id === at)[1]}>
         {at === 'job'
-          ? isDesign
+          ? m.own
             ? <p className="quiet">{line.name}, module {m.number}. This is your project <Link to={`/project/${m.id}`}>{m.project.name}</Link>.</p>
-            : <p className="quiet">Build {m.number} of {line.modules.length} for <Link to={`/project/${build.line}`}>{line.project.name}</Link></p>
+            : <p className="quiet">Build {m.number} of {line.modules.length} for <Link to={`/project/${build.line}`}>{m.project.name}</Link></p>
           : <PartHead name={PARTS.find(([id]) => id === at)[1]} back="Back to the job" onBack={() => show('job')} />}
         <div className="lesson">
           {start.practice && at === 'job' && <p className="note">{PRACTICE[start.practice]}</p>}
@@ -300,7 +317,7 @@ function Workshop({ build, m, tab, setTab }) {
               {known && !drawn && <Goals report={report} />}
               <div className="sage-story"><Owl size={76} /><p className="bubble"><Rich>{build.intro}</Rich></p></div>
               {drawn && <Suspense fallback={null}><Reach build={build} report={report} known={known} drawing={readDrawing(files[FILE] ?? '')} evenings={evenings} busy={busy} /></Suspense>}
-              <ol className="steps">{build.steps.map(s => <li key={s}><Rich>{s}</Rich></li>)}</ol>
+              <ol className="steps">{build.steps.map((s, i) => <li key={s} data-state={steps[i]}>{steps[i] === 'done' && <Check size={20} />}<Rich>{s}</Rich>{steps[i] === 'done' && <span className="sr-only"> Done.</span>}</li>)}</ol>
               {!isDesign && <p className="judged">You’re judged on whether it works ({GROUPS.works.points} points), how it handles bad input ({GROUPS.careful.points}) and how well it’s organised ({GROUPS.tidy.points}).</p>}
               {isDesign && !drawn && !known && <><Goals report={report} /><p className="judged">Once it works, the rules will change. We’ll add a class that your code has never seen, and your design has to cope with it.</p></>}
               {!drawn && <p className="judged">Check as often as you like. Your files are saved while you type.</p>}
@@ -316,7 +333,7 @@ function Workshop({ build, m, tab, setTab }) {
       </article>
       <Divider name={halves} left="Job" right={drawn ? 'Drawing' : 'Code'} />
 
-      <div className="bench" ref={bench} data-result={result ? (passed ? 'go' : 'stop') : undefined} data-folded={(isDesign && !drawn && !stage.open) || undefined} data-big={(isDesign && !drawn && stage.open && (stage.view === 'app' || (known && stage.view === 'classes'))) || undefined}>
+      <div className="bench" ref={bench} data-result={result ? (passed ? 'go' : 'stop') : undefined} data-folded={(staged && !stage.open) || undefined} data-big={(staged && stage.open && (stage.view === 'app' || (best !== undefined && stage.view === 'classes'))) || undefined}>
         {drawn && (
           <Suspense fallback={<div className="board-sky" />}>
             <Board item={build} value={files[FILE] ?? ''} onChange={v => keep({ ...files, [FILE]: v })} {...evenings.board}>
@@ -324,7 +341,7 @@ function Workshop({ build, m, tab, setTab }) {
             </Board>
           </Suspense>
         )}
-        {isDesign && !drawn && (
+        {staged && (
           <>
             <Suspense fallback={<div className="stage" />}>
               <Stage build={build} files={files} known={known} copes={copes} view={stage.view} onView={view => setStage({ view, open: true })} open={stage.open} onOpen={open => setStage({ ...stage, open })}>
@@ -340,7 +357,7 @@ function Workshop({ build, m, tab, setTab }) {
         {!drawn && <section className="bench-code" aria-label={open}>
           <Editor key={open} kind={languageOf(open, build.kind)} schema={SCHEMA} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} label={`${open}. Press Escape then Tab to leave the editor.`} />
         </section>}
-        {!isDesign && (
+        {!staged && !drawn && (
           <Result title="Test cases" busy={busy} fresh={!result} says={slow ? { mood: 'thinking', text: waiting(status, build.kind) } : says} picture={rails} tools={!busy && result && !passed && at !== 'help' && <button className="btn btn-quiet" onClick={() => show('help')}>Get a hint</button>}>
             {details || <div className="details"><Ahead checks={ahead} /></div>}
           </Result>
