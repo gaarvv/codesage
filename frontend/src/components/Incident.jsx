@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { play } from '../game/sound.js'
 import { Rich } from './Bits.jsx'
 import { Check, Chevron, Cross } from './Icons.jsx'
@@ -62,14 +63,15 @@ export const Errors = ({ errors }) => (
   </ul>
 )
 
-/** What comes after the repair: at work, that's half of it. */
-export const Afterwards = ({ after }) => (
+/** What comes after the repair: at work, that's half of it. `errors` is how many went into the error book. */
+export const Afterwards = ({ after, errors }) => (
   <section className="afterwards" aria-labelledby="after">
     <h2 id="after">When it happens at work</h2>
     <dl>
       <dt>First, for the people who are waiting</dt><dd><Rich>{after.first}</Rich></dd>
       <dt>So that it never comes back</dt><dd><Rich>{after.never}</Rich></dd>
     </dl>
+    {errors > 0 && <p className="book-new">{errors} errors from this incident are in <Link to="/errors">your error book</Link> now.</p>}
   </section>
 )
 
@@ -78,7 +80,7 @@ export default function Incident({ level, found, onFind, over }) {
   return (
     <>
       <Log log={level.log} find={level.find} found={found} onFind={onFind} />
-      {over && <Afterwards after={level.after} />}
+      {over && <Afterwards after={level.after} errors={level.errors.length} />}
       <section className="points">
         <h2>How to read it</h2>
         <ul>{level.learn.map(p => <li key={p}><Rich>{p}</Rich></li>)}</ul>

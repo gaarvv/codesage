@@ -14,6 +14,7 @@ const Play = lazy(() => import('./pages/Play.jsx'))
 const Build = lazy(() => import('./pages/Build.jsx'))
 const Test = lazy(() => import('./pages/Test.jsx'))
 const Project = lazy(() => import('./pages/Project.jsx'))
+const ErrorBook = lazy(() => import('./pages/ErrorBook.jsx'))
 const Sandbox = lazy(() => import('./pages/Sandbox.jsx'))
 const Profile = lazy(() => import('./pages/Profile.jsx'))
 const Arcade = lazy(() => import('./pages/Arcade.jsx'))
@@ -21,7 +22,7 @@ const Rush = lazy(() => import('./pages/Rush.jsx'))
 const Switchyard = lazy(() => import('./pages/Switchyard.jsx'))
 const Ordering = lazy(() => import('./pages/Ordering.jsx'))
 
-const TITLES = { '/map': 'Map', '/arcade': 'Arcade', '/depot': 'Depot', '/sandbox': 'Sandbox', '/logbook': 'Logbook', '/profile': 'Profile', '/privacy': 'Privacy' }
+const TITLES = { '/map': 'Map', '/arcade': 'Arcade', '/depot': 'Depot', '/sandbox': 'Sandbox', '/logbook': 'Logbook', '/errors': 'Error book', '/profile': 'Profile', '/privacy': 'Privacy' }
 
 function PageChange() {
   const { pathname } = useLocation()
@@ -50,6 +51,7 @@ export default function App() {
             <Route path="/build/:module" element={<Build />} />
             <Route path="/test/:module" element={<Test />} />
             <Route path="/project/:line" element={<Project />} />
+            <Route path="/errors" element={<ErrorBook />} />
             <Route path="/arcade" element={<Arcade />} />
             <Route path="/arcade/rush" element={<Rush />} />
             <Route path="/arcade/loop" element={<Ordering key="loop" game="loop" />} />

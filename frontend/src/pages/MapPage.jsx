@@ -9,6 +9,7 @@ import { Crossing } from '../components/Rails.jsx'
 import TrainArt from '../components/TrainArt.jsx'
 import { DAILY_POOL, LINES, lineOf } from '../content/lines.js'
 import { REGIONS } from '../content/regions.js'
+import { FAULTY, incidentsOf, solvedIn } from '../game/errors.js'
 import { COINS, dailyLevel, dayKey } from '../game/rules.js'
 import { courseScore, moduleState, nextStep, partModules, suggest } from '../game/scores.js'
 import { DAILY_BONUS, projectOf, summary, todaysJobs, useLanguage, useProgress } from '../game/store.js'
@@ -91,6 +92,18 @@ const Limits = () => (
   </section>
 )
 
+const Book = ({ line, progress }) => {
+  const [solved, all] = [solvedIn(line, progress), incidentsOf(line).length]
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Your error book</h2><p className="quiet">Every module has an incident: a broken server and its log. What you solve goes into your book.</p></div>
+      <Meter value={solved / all} label={`${solved} of ${all} incidents solved`} />
+      <p className="quiet">{solved} of {all} incidents solved.</p>
+      <Link className="btn btn-line" to="/errors">Open my error book</Link>
+    </section>
+  )
+}
+
 export default function MapPage() {
   const { line: chosen } = useParams()
   const progress = useProgress()
@@ -147,6 +160,7 @@ export default function MapPage() {
             <p className="quiet">{built} of {line.modules.length} builds done{project.repo ? ', and it’s on GitHub.' : '.'}</p>
             <Link className="btn btn-line" to={`/project/${line.id}`}>{line.own ? 'Open my projects' : 'Open my project'}</Link>
           </section>
+          {FAULTY.includes(line) && <Book line={line} progress={progress} />}
           {line.languages && <Limits />}
           <section className="card">
             <div className="card-head"><h2>Today’s jobs</h2><p className="quiet">{jobs.every(j => j.claimed) ? 'All done. New jobs arrive tomorrow.' : <>Finish all three for <Coin size={16} /> {COINS.allJobs} extra.</>}</p></div>

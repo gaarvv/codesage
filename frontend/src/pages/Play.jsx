@@ -279,7 +279,7 @@ function Level({ level }) {
           >
             <div className="details">
               {result ? <Details level={level} result={result} /> : level.tests ? <Upcoming checks={level.tests} /> : <p className="quiet">Your output will stand here, next to the expected one.</p>}
-              {reward && incident && <Afterwards after={level.after} />}
+              {reward && incident && <Afterwards after={level.after} errors={level.errors.length} />}
               {reward && !spoken && <SageReview language={level.language ?? level.kind} code={source} />}
             </div>
           </Result>
