@@ -1,5 +1,5 @@
 // Runs an example that needs other services around it. `exampleIn` says which:
-// { file, given, peers: { name: routes }, slow: { name: ms } }. Lines like
+// { file, given, peers: { name: routes }, slow: { name: ms }, lose: { name: count } }. Lines like
 // `// POST /orders {"dish": "Soup"}` are sent as requests once it's up.
 import { openDatabase } from '../../src/engine/node/pg.js'
 import { startServices as startNode } from '../../src/engine/node/services.js'
@@ -10,7 +10,7 @@ import { worldTools } from '../../src/engine/world/tools.js'
 const REQUEST = /^\s*\/\/\s*(GET|POST|PUT|PATCH|DELETE)\s+(\/\S*)[ \t]*(.*)$/gm
 
 /** Gives back what it printed, and the answers to the requests. */
-export async function runExample({ language, kind, example, exampleIn: { file, given = [], peers = {}, slow = {}, database } }) {
+export async function runExample({ language, kind, example, exampleIn: { file, given = [], peers = {}, slow = {}, lose = {}, database } }) {
   const [home, ...rest] = file.split('/')
   const all = [{ name: file, code: example }, ...given]
   const names = [...new Set(all.map(f => f.name.split('/')[0]))]
@@ -22,6 +22,7 @@ export async function runExample({ language, kind, example, exampleIn: { file, g
   const t = worldTools(world, trace)
   for (const [name, routes] of Object.entries(peers)) await t.service(name, routes)
   for (const [name, ms] of Object.entries(slow)) t.slow(name, ms)
+  for (const [name, count] of Object.entries(lose)) t.lose(name, count)
   const { app, program } = world.find(home).app
   if (/static void main/.test(example)) await world.run(() => app.main())
   else if (program && rest[0] !== 'app.js') { await world.run(() => program.load(rest.join('/'))); await world.forward(20_000) }
