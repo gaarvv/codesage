@@ -268,7 +268,7 @@ const stateOf = async (t, id) => (await t.http('GET', `/purchases/${id}`)).body?
 
 const moves = async (t, ...events) => { for (const [train, track, version] of events) await t.tell('moved', train, { train, track, version }); await t.settle() }
 const signOf = async (t, train) => (await t.http('GET', `/signs/${encodeURIComponent(train)}`)).body?.track ?? null
-const announced = t => t.events('announce').map(e => [e.key, e.value])
+const announced = async t => (await t.events('announce')).map(e => [e.key, e.value])
 
 const NIGHT = together(
   own('payments', 'What our shop has written down', [['id', 'int primary key'], ['guest', 'text not null'], ['cents', 'int not null'], ['state', 'text not null']], [
@@ -859,9 +859,9 @@ module.exports = { Cashier }
       check('Nobody knows', async t => {
         const { cashier, service } = await bank(t, [500, 500, 500])
         t.assert.equal(await cashier.pay(17, 'Ann', 900), 'UNKNOWN', 'what pay says after three times 500')
+        t.assert.equal(sent(t).length, 3, 'how often pay has tried, when each answer was a 500,')
         await service.stop()
         t.assert.equal(await cashier.pay(18, 'Ann', 900), 'UNKNOWN', 'what pay says when the bank is off')
-        t.assert.equal(sent(t).length, 6, 'how many tries there were for two payments, three for each,')
       }),
       check('It doesn’t wait for ever', async t => {
         const { cashier, service } = await bank(t)
@@ -1829,29 +1829,29 @@ module.exports = { Signs }
       check('Too late', async t => {
         await moves(t, ['Train 12', 7, 2], ['Train 12', 4, 1])
         t.assert.equal(await signOf(t, 'Train 12'), 7, 'the sign, when version 2 says track 7, and then version 1 comes and says 4,')
-        t.assert.equal(announced(t), [['Train 12', { train: 'Train 12', track: 7 }]], 'what the loudspeakers got to hear')
+        t.assert.equal(await announced(t), [['Train 12', { train: 'Train 12', track: 7 }]], 'what the loudspeakers got to hear')
       }),
       check('Each change is announced once', async t => {
         await moves(t, ['Train 12', 4, 1], ['Train 12', 7, 2])
-        t.assert.equal(announced(t), [['Train 12', { train: 'Train 12', track: 4 }], ['Train 12', { train: 'Train 12', track: 7 }]], 'what was announced')
-        await t.again('signs', 'moved')
-        t.assert.equal(announced(t).length, 2, 'how much was announced, after the last event came once more,')
+        t.assert.equal(await announced(t), [['Train 12', { train: 'Train 12', track: 4 }], ['Train 12', { train: 'Train 12', track: 7 }]], 'what was announced')
+        await moves(t, ['Train 12', 7, 2])
+        t.assert.equal((await announced(t)).length, 2, 'how much was announced, after the last event came once more,')
       }),
       check('The same track isn’t news', async t => {
         await moves(t, ['Train 12', 4, 1], ['Train 12', 4, 3], ['Train 12', 9, 2])
         t.assert.equal(await signOf(t, 'Train 12'), 4, 'the sign after version 1 (track 4), version 3 (track 4) and then version 2 (track 9)')
-        t.assert.equal(announced(t).length, 1, 'how often it was announced')
+        t.assert.equal((await announced(t)).length, 1, 'how often it was announced')
       }),
       check('A cancelled train doesn’t come back', async t => {
         await moves(t, ['Train 12', 4, 1], ['Train 12', null, 3], ['Train 12', 7, 2])
         t.assert.equal(await signOf(t, 'Train 12'), null, 'the sign, when version 3 cancels the train, and then version 2 comes and says track 7,')
-        t.assert.equal(announced(t).map(([, { track }]) => track), [4, null], 'the tracks that were announced')
+        t.assert.equal((await announced(t)).map(([, { track }]) => track), [4, null], 'the tracks that were announced')
         await moves(t, ['Train 12', 5, 4])
         t.assert.equal(await signOf(t, 'Train 12'), 5, 'the sign, when version 4 says that it runs after all,')
       }),
       check('A train that was never there', async t => {
         await moves(t, ['Train 12', null, 1])
-        t.assert.equal(announced(t), [], 'what was announced for a train that was cancelled before it had a track')
+        t.assert.equal(await announced(t), [], 'what was announced for a train that was cancelled before it had a track')
       }),
     ],
     takeaway: 'The key keeps the order as long as nothing goes wrong. The version does it also when something does.',

@@ -136,7 +136,7 @@ async function showBank() {
   try {
     for (const { name, cents } of await call('GET', '/api/bank/cards')) {
       const option = [...$('card').options].find(o => o.value === name)
-      option.textContent = name + ' has ' + euro(cents)
+      option.textContent = name + ', ' + euro(cents)
       option.value = name
     }
     const payments = await call('GET', '/api/bank/payments')
