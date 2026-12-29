@@ -29,6 +29,11 @@
 .steps { display: grid; gap: 14px; counter-reset: step; }
 .steps li { counter-increment: step; position: relative; padding: 14px 18px 11px 58px; border-radius: 16px; background: var(--panel); }
 .steps li::before { content: counter(step); position: absolute; left: 14px; top: 11px; display: grid; place-items: center; width: 32px; height: 32px; padding-top: 3px; border-radius: 50%; background: var(--line); color: var(--on-line); font-weight: 850; }
+.steps li[data-state='done']::before { content: ''; background: var(--good); }
+.steps li[data-state='done'] > svg { position: absolute; left: 20px; top: 17px; color: var(--panel); }
+.step-tip { margin-top: 6px; }
+.step-tip summary { width: fit-content; padding: 4px 0 2px; font-weight: 650; text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; }
+.step-tip p { padding-top: 4px; }
 .steps code, .judged code { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .judged { color: var(--muted); }
 .note { padding: 13px 18px 10px; border-radius: 14px; background: var(--code-lit); }

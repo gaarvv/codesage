@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { loadCourse } from '../../src/content/load.js'
 import { springFiles } from '../../src/export/spring.js'
+import { NO_SECURITY } from './host.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const [id, check] = process.argv.slice(2)
@@ -38,7 +39,7 @@ const classpath = readFileSync(`${here}target/classpath`, 'utf8').trim()
 await promisify(execFile)('javac', ['-parameters', '-d', `${root}/classes`, '-cp', classpath, ...sources]).catch(e => { console.log(e.stderr.replaceAll(root, '')); process.exit(1) })
 
 const port = 21000 + Math.floor(Math.random() * 9000)
-const java = spawn('java', ['-XX:TieredStopAtLevel=1', ...(level.jvm ?? []), '-cp', `${root}/classes:${root}/src/main/resources:${classpath}`, `${home}.Application`, `--server.port=${port}`, '--spring.main.banner-mode=off'])
+const java = spawn('java', ['-XX:TieredStopAtLevel=1', ...(level.jvm ?? []), '-cp', `${root}/classes:${root}/src/main/resources:${classpath}`, `${home}.Application`, `--server.port=${port}`, '--spring.main.banner-mode=off', ...(Object.values(all).some(t => t.includes('SecurityFilterChain')) ? [] : [NO_SECURITY])])
 let said = ''
 java.stdout.on('data', d => { said += d })
 java.stderr.on('data', d => { said += d })

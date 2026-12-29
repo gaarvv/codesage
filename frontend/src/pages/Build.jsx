@@ -179,7 +179,7 @@ function Workshop({ build, m, tab, setTab }) {
   const [result, setResult] = useState(null)
   const [reward, setReward] = useState(null)
   const [party, setParty] = useState(null) // 'first' or 'again', and then 'over'
-  const front = build.services ? 'app' : 'classes' // what the stage shows first
+  const front = build.services || !build.language ? 'app' : 'classes' // What the stage shows first. In system design, that's the classes.
   const [stage, setStage] = useState({ view: front, open: true })
   const grader = useGrader(build.kind)
   const { status, busy, check, here } = grader
@@ -317,7 +317,8 @@ function Workshop({ build, m, tab, setTab }) {
               {known && !drawn && <Goals report={report} />}
               <div className="sage-story"><Owl size={76} /><p className="bubble"><Rich>{build.intro}</Rich></p></div>
               {drawn && <Suspense fallback={null}><Reach build={build} report={report} known={known} drawing={readDrawing(files[FILE] ?? '')} evenings={evenings} busy={busy} /></Suspense>}
-              <ol className="steps">{build.steps.map((s, i) => <li key={s} data-state={steps[i]}>{steps[i] === 'done' && <Check size={20} />}<Rich>{s}</Rich>{steps[i] === 'done' && <span className="sr-only"> Done.</span>}</li>)}</ol>
+              <ol className="steps">{build.steps.map((s, i) => <li key={s} data-state={steps[i]}>{steps[i] === 'done' && <Check size={20} />}<Rich>{s}</Rich>{steps[i] === 'done' && <span className="sr-only"> Done.</span>}{build.tips?.[i] && steps[i] !== 'done' && <details className="step-tip"><summary>How do I start?</summary><p><Rich>{build.tips[i]}</Rich></p></details>}</li>)}</ol>
+              {best !== undefined && build.ideas && <section className="points"><h2>Make it yours</h2><p>It works, and it’s your code now. Here’s what people add next:</p><ul>{build.ideas.map(x => <li key={x}><Rich>{x}</Rich></li>)}</ul></section>}
               {!isDesign && <p className="judged">You’re judged on whether it works ({GROUPS.works.points} points), how it handles bad input ({GROUPS.careful.points}) and how well it’s organised ({GROUPS.tidy.points}).</p>}
               {isDesign && !drawn && !known && <><Goals report={report} /><p className="judged">Once it works, the rules will change. We’ll add a class that your code has never seen, and your design has to cope with it.</p></>}
               {!drawn && <p className="judged">Check as often as you like. Your files are saved while you type.</p>}

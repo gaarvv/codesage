@@ -1,9 +1,9 @@
 // Module 1: the Java that servers are made of. A given controller calls the
 // learner's plain classes, so every check can still be a real request.
-import { ask, careful, gives, status, tidy, works } from '../../checks.js'
+import { ask, gives } from '../../checks.js'
 import { watch } from '../../film.js'
 import { desk } from './parts.js'
-
+import build from './search/build.js'
 
 const lessons = {
   'spring-values': {
@@ -28,6 +28,7 @@ const lessons = {
     given: desk('@GetMapping("/fare")', 'int fare(@RequestParam int zones) {', '  return Fares.fare(zones);', '}'),
     tests: [gives('1 zone costs 6', 'GET /fare?zones=1', 6), gives('3 zones cost 14', 'GET /fare?zones=3', 14)],
     hints: ['Start with the class, then the method inside it.', 'The fare is a whole number, so the method starts with `static int`.', '`zones * 4` is for the zones. Add `booking` to that.'],
+    used: 'Every price in a shop, every distance in a map and every score in a game comes out of a method like this one.',
     takeaway: 'A method is a small machine: typed values go in, one typed value comes out. Java checks the types before your program ever runs.',
   },
 
@@ -52,6 +53,7 @@ const lessons = {
     given: desk('@GetMapping("/fare")', 'int fare(@RequestParam int zones, @RequestParam int age) {', '  return Fares.fare(zones, age);', '}'),
     tests: [gives('An adult pays the full fare', 'GET /fare?zones=2&age=30', 10), gives('A 5-year-old travels for free', 'GET /fare?zones=2&age=5', 0), gives('A 6-year-old pays half', 'GET /fare?zones=2&age=6', 5), gives('A 15-year-old pays half', 'GET /fare?zones=1&age=15', 3), gives('A 16-year-old pays the full fare', 'GET /fare?zones=1&age=16', 6)],
     hints: ['Put the two tests between the `full` line and the last `return`.', 'Start with the youngest: `if (age < 6) { return 0; }`.', 'Then `if (age < 16) { return full / 2; }`. Anyone left pays `full`.'],
+    used: 'Rules like these decide who gets a discount, who may read a file, and when a bank asks for a second signature.',
     takeaway: 'Bugs love edges. “Under 16” means `< 16`, so always try the numbers right at the border: 15 and 16.',
   },
 
@@ -77,6 +79,7 @@ const lessons = {
     given: desk('@GetMapping("/ticket")', 'Ticket ticket() {', '  return new Ticket("Calder", "Westry", 14);', '}', '', '@GetMapping("/label")', 'String label(@RequestParam String from, @RequestParam String to, @RequestParam int price) {', '  return new Ticket(from, to, price).label();', '}'),
     tests: [gives('A ticket keeps its facts', 'GET /ticket', { from: 'Calder', to: 'Westry', price: 14 }), gives('label() describes it', 'GET /label?from=Calder&to=Westry&price=14', 'Calder to Westry, 14'), gives('It works for any ticket', 'GET /label?from=Northam&to=Lakeside&price=6', 'Northam to Lakeside, 6')],
     hints: ['The parts go in the brackets, with their types: `(String from, String to, int price)`.', 'The method starts with `String label() {`.', 'Glue the pieces: `from + " to " + to + ", " + price`. Mind the spaces.'],
+    used: 'A message in WhatsApp, a song in Spotify and a payment at Stripe are records: a few facts that belong together.',
     takeaway: 'Records are how modern Java carries data around. In the next module, Spring turns them into JSON for you.',
   },
 
@@ -102,7 +105,35 @@ const lessons = {
     given: desk('@GetMapping("/total")', 'int total(@RequestParam List<Integer> prices) {', '  return Basket.total(prices);', '}'),
     tests: [gives('Two tickets are added up', 'GET /total?prices=6,14', 20), gives('Four tickets get nothing off', 'GET /total?prices=10,10,10,10', 40), gives('Five tickets get 10 off', 'GET /total?prices=10,10,10,10,10', 40), gives('So do six', 'GET /total?prices=6,6,6,6,6,6', 26)],
     hints: ['Loop with `for (int price : prices) { … }` and do `total += price;` inside.', '`prices.size()` says how many items the list has.', 'After the loop: `if (prices.size() >= 5) { total -= 10; }`.'],
+    used: 'Your shopping basket, your step count and your bank balance are loops that add something up.',
     takeaway: 'Start a box, loop, change the box. Totals, counts, the biggest and the smallest are all that same pattern.',
+  },
+
+  'spring-text': {
+    mode: 'write',
+    story: 'People type their names in every way there is: “  ada   LOVELACE ”. On the ticket it should say Ada Lovelace. So you need tools for text.',
+    learn: [
+      'A `String` never changes. `text.toLowerCase()` and `text.toUpperCase()` give you a new one, and so does `text.strip()`, which takes the spaces off both ends.',
+      '`text.split(",")` cuts a text at every comma. The text in brackets is a small pattern: `" +"` means one or more spaces, and `"[^a-z]+"` means anything that isn’t a letter from a to z.',
+      '`word.substring(0, 1)` is the first letter, and `word.substring(1)` is all the rest. Counting starts at 0.',
+      '`String.join(" ", words)` glues a list of words together again.',
+    ],
+    example: 'class Luggage {\n\n  static String label(String owner) {\n    List<String> letters = new ArrayList<>();\n    for (String word : owner.toUpperCase().split(" +")) {\n      letters.add(word.substring(0, 1));\n    }\n    return String.join(".", letters);\n  }\n}',
+    visual: watch(
+      [3, 'Somebody hands in a suitcase. The label should have two letters.', { owner: '"Ida van Dam"' }],
+      [5, 'The text turns into capital letters, and is cut at the spaces.', { words: '["IDA", "VAN", "DAM"]' }],
+      [6, 'From the first word, take the letter at place 0, up to 1.', { word: '"IDA"', letters: '["I"]' }],
+      [6, 'The same for the other two.', { word: '"DAM"', letters: '["I", "V", "D"]' }],
+      [8, '`join` puts a full stop between the letters.', { word: undefined, words: undefined, answer: '"I.V.D"' }],
+    ),
+    task: 'Finish `tidy`. It takes a name as somebody typed it, and gives every word a capital letter at the front and small letters after it, with one space in between.',
+    starter: 'class Names {\n\n  static String tidy(String typed) {\n    List<String> parts = new ArrayList<>();\n\n    return String.join(" ", parts);\n  }\n}\n',
+    solution: 'class Names {\n\n  static String tidy(String typed) {\n    List<String> parts = new ArrayList<>();\n    for (String word : typed.strip().toLowerCase().split(" +")) {\n      parts.add(word.substring(0, 1).toUpperCase() + word.substring(1));\n    }\n    return String.join(" ", parts);\n  }\n}\n',
+    given: desk('@GetMapping("/tidy")', 'Map<String, String> tidy(@RequestParam String name) {', '  return Map.of("name", Names.tidy(name));', '}'),
+    tests: [gives('Small letters get a capital in front', 'GET /tidy?name=ada%20lovelace', { name: 'Ada Lovelace' }), gives('Capitals in the wrong place disappear', 'GET /tidy?name=gRACE%20HOPPER', { name: 'Grace Hopper' }), gives('Extra spaces go away', 'GET /tidy?name=%20%20alan%20%20%20turing%20', { name: 'Alan Turing' })],
+    hints: ['Loop over `typed.strip().toLowerCase().split(" +")`.', 'The first letter is `word.substring(0, 1).toUpperCase()`, and the rest is `word.substring(1)`.', 'In each round: `parts.add(word.substring(0, 1).toUpperCase() + word.substring(1));`.'],
+    used: 'Every sign-up form does this to names and e-mail addresses. Cutting text into words is also how a search engine starts, and you’ll build one soon.',
+    takeaway: 'Clean up what people type once, at the door. After that, the rest of your code can trust it.',
   },
 
   'spring-maps': {
@@ -127,6 +158,7 @@ const lessons = {
     given: desk('@GetMapping("/popular")', 'Map<String, Integer> popular(@RequestParam List<String> cities) {', '  return Popular.counts(cities);', '}'),
     tests: [gives('Each city is counted', 'GET /popular?cities=Westry,Calder,Westry', { Calder: 1, Westry: 2 }), gives('Every city gets its own number', 'GET /popular?cities=A,B,C,A,A,B', { A: 3, B: 2, C: 1 }), { name: 'The cities are sorted', run: async ({ http, assert }) => assert.equal(Object.keys((await http('GET', '/popular?cities=Westry,Calder,Northam')).body), ['Calder', 'Northam', 'Westry'], 'the order') }],
     hints: ['Begin with `Map<String, Integer> counts = new TreeMap<>();` and end with `return counts;`.', 'Loop over the cities with `for (String city : cities)`.', 'In each round: `counts.put(city, counts.getOrDefault(city, 0) + 1);`.'],
+    used: 'A map stands behind every “trending now” list, and behind every cache. The database Redis is one giant map.',
     takeaway: 'Whenever a question has the words “for each” in it, think of a map. It finds a key at once, however many there are.',
   },
 
@@ -153,108 +185,69 @@ const lessons = {
     tests: [gives('Only trains with more than 200 seats, sorted', 'GET /board?extra=0', ['Kestrel', 'Wren']), gives('A bigger Heron appears in the right place', 'GET /board?extra=100', ['Heron', 'Kestrel', 'Wren'])],
     rules: [{ test: /\.stream\(\)/, message: 'That works. This stop is about streams, so do it with .stream().' }],
     hints: ['The steps go between `.stream()` and `.toList()`, each on its own line.', 'Filter first: `.filter(train -> train.seats() > 200)`.', 'Then `.map(Train::name)` and `.sorted()`.'],
+    used: 'Filters in a web shop, unread messages, search results: take a list, keep some, change them, sort them.',
     takeaway: 'A stream reads like the sentence you’d say out loud: take the trains, keep the big ones, take their names, sort them.',
   },
-}
 
-const DESK = [{ name: 'Desk.java', code: `// The counter. It passes questions to your code.
-@RestController
-class Desk {
+  'spring-fault-null': {
+    mode: 'incident',
+    story: 'It’s 8:02 on Monday. Since this morning there’s a new ticket for a whole week, and the counter can’t sell it: the screen says 500. There’s a queue, and everybody looks at you. Good news: Java has already written down what’s wrong.',
+    log: `2026-03-02T08:02:14.471Z  INFO 1 --- [nio-8080-exec-1] o.s.web.servlet.DispatcherServlet        : Completed initialization in 1 ms
+2026-03-02T08:02:14.477Z ERROR 1 --- [nio-8080-exec-1] o.a.c.c.C.[.[.[/].[dispatcherServlet]    : Servlet.service() for servlet [dispatcherServlet] in context with path [] threw exception [Request processing failed] with root cause
 
-  @GetMapping("/price")
-  int price(@RequestParam int zones, @RequestParam int age) {
-    return Fares.price(zones, age);
-  }
-
-  @GetMapping("/quote")
-  Quote quote(@RequestParam int zones, @RequestParam List<Integer> ages) {
-    return Fares.quote(zones, ages);
-  }
-
-  @ExceptionHandler(IllegalArgumentException.class)
-  ResponseEntity<String> refuse(IllegalArgumentException e) {
-    return ResponseEntity.badRequest().body(e.getMessage());
-  }
-}
-` }]
-
-const build = {
-  intro: 'This is the start of your own ticket office. By the end of the course it’s a complete server, and you can put it on GitHub. It begins with the most important question of all: what does it cost?',
-  steps: [
-    'In `Quote.java`, write a record `Quote` with three whole numbers: `zones`, `people` and `total`.',
-    'In `Fares.java`, write `static int price(int zones, int age)`. The full fare is 4 for each zone plus 2 for booking. Under 6 is free, and under 16 pays half.',
-    'Write `static Quote quote(int zones, List<Integer> ages)`. It adds up the price for every age. A group of 5 or more gets 10% off the total: `total * 90 / 100`.',
-    'Refuse nonsense. When `zones` isn’t 1 to 9, an age is below 0, or the list is empty, do `throw new IllegalArgumentException("…")` with a sentence that explains it. `Desk.java` turns that into a 400.',
-  ],
-  adds: {
-    'Quote.java': 'record Quote() {}\n',
-    'Fares.java': 'class Fares {\n\n  static int price(int zones, int age) {\n    return 0;\n  }\n\n  static Quote quote(int zones, List<Integer> ages) {\n    return null;\n  }\n}\n',
+java.lang.NullPointerException: Cannot invoke "java.lang.Integer.intValue()" because the return value of "java.util.Map.get(Object)" is null
+    at com.example.tickets.Prices.label(Prices.java:6)
+    at com.example.tickets.Desk.label(Desk.java:6)
+    at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103)
+    at java.base/java.lang.reflect.Method.invoke(Method.java:580)
+    ... 41 more lines of Java, Spring and Tomcat`,
+    find: {
+      ask: 'This is what the server wrote. Which line tells you where in your own code it went wrong? Click it.',
+      line: 5,
+      right: 'That’s the one. In `Prices.java`, line 6, inside the method `label`. Everything below it only says how Java got there.',
+      wrong: {
+        1: 'A line with `INFO` is only the server talking. Nothing went wrong here.',
+        2: 'This line says that a request failed, and when. The reason comes below it, and the place below that.',
+        4: 'This is the message, and it says **what** happened: Java needed a number and got nothing. Now find **where**. Look just below.',
+        6: 'Close. This is your code as well, but it’s the one that called `label`. The newest call is at the top.',
+        '7-9': 'This is Java’s own code. It’s nearly never wrong. Look for a line with a file that you wrote.',
+      },
+      otherwise: 'Look for a line that begins with `at` and names one of your own files.',
+    },
+    learn: [
+      'The **message** says what happened. `Cannot invoke "java.lang.Integer.intValue()"` means that Java wanted a number, and there was none. It even says who gave it nothing: `Map.get`.',
+      'The lines with `at` are the **stack trace**: who called whom, with the newest at the top. The first one with your own package says where to look. `Prices.java:6` is line 6 of that file.',
+      '`null` means “nothing”. A map gives `null` for a key it doesn’t have. Put that in an `int` and Java has to give up, because an `int` is always a number.',
+      'An `Integer` with a capital letter may be `null`, and an `int` may not. That’s why you can ask an `Integer` whether it’s there.',
+    ],
+    errors: [
+      { name: 'NullPointerException', says: 'Cannot invoke "…" because "…" is null', means: 'You used something that isn’t there. The message names it.', fix: 'Find out why it’s empty. Then either make sure that it never is, or ask first with `if (x == null)`.' },
+      { name: 'IndexOutOfBoundsException', says: 'Index 3 out of bounds for length 3', means: 'A list with 3 items has the places 0, 1 and 2. There’s no 3.', fix: 'Loops go on while `i < list.size()`, not `<=`. Better still: `for (String x : list)`, which can’t get it wrong.' },
+      { name: 'NumberFormatException', says: 'For input string: "12a"', means: '`Integer.parseInt` was given a text that isn’t a number.', fix: 'Somebody typed that. Say no politely instead of breaking. In module 5 you’ll do that for a whole request at once.' },
+      { name: 'UnsupportedOperationException', says: 'null', means: 'You tried to change a list that can’t be changed. `List.of(…)` and `toList()` give such lists.', fix: 'Make a copy that you may change: `new ArrayList<>(list)`.' },
+      { name: 'ArithmeticException', says: '/ by zero', means: 'A whole number was divided by 0. Often it’s the size of an empty list.', fix: 'Deal with the empty list first, and divide after that.' },
+    ],
+    task: 'Repair `label`. For a ticket that has no price in the map, it should return `Ask at the counter`. The others stay as they are.',
+    file: 'Prices.java',
+    starter: 'class Prices {\n\n  static final Map<String, Integer> CENTS = Map.of("single", 250, "day", 700, "month", 7900);\n\n  static String label(String type, int people) {\n    int each = CENTS.get(type);\n    return people + " x " + type + ": " + each * people + " cents";\n  }\n}\n',
+    solution: 'class Prices {\n\n  static final Map<String, Integer> CENTS = Map.of("single", 250, "day", 700, "month", 7900);\n\n  static String label(String type, int people) {\n    Integer each = CENTS.get(type);\n    if (each == null) {\n      return "Ask at the counter";\n    }\n    return people + " x " + type + ": " + each * people + " cents";\n  }\n}\n',
+    given: [{ name: 'Desk.java', code: '@RestController\nclass Desk {\n\n  @GetMapping("/label")\n  Map<String, String> label(@RequestParam String type, @RequestParam int people) {\n    return Map.of("label", Prices.label(type, people));\n  }\n}\n' }],
+    alarm: [['GET /label?type=week&people=2']],
+    tests: [gives('The request that failed gets an answer', 'GET /label?type=week&people=2', { label: 'Ask at the counter' }), gives('A day ticket still has its price', 'GET /label?type=day&people=3', { label: '3 x day: 2100 cents' }), gives('So has a single one', 'GET /label?type=single&people=1', { label: '1 x single: 250 cents' }), gives('Any other unknown ticket works as well', 'GET /label?type=moon&people=1', { label: 'Ask at the counter' })],
+    hints: ['Look at line 6 of the code. What does `CENTS.get("week")` give, when nobody ever put a week in?', 'Change `int each` to `Integer each`. An `Integer` may be empty, so you can ask it.', 'Right below: `if (each == null) { return "Ask at the counter"; }`.'],
+    takeaway: 'Read the message, then the first line with your own file in it. Two lines out of fifty, and most errors are found.',
+    after: {
+      first: 'Say what’s going on, and give people a way around it: “Week tickets are sold at the counter today.” If the trouble came with a new version, going back to the old one is quicker than any repair.',
+      never: 'Write a test that asks for a ticket nobody knows. And next time you call `get` on a map, ask yourself what should happen when there’s nothing there.',
+    },
   },
-  given: DESK,
-  solution: {
-    'Quote.java': 'record Quote(int zones, int people, int total) {}\n',
-    'Fares.java': `class Fares {
-
-  static final int PER_ZONE = 4;
-  static final int BOOKING = 2;
-  static final int GROUP_SIZE = 5;
-
-  static int price(int zones, int age) {
-    if (zones < 1 || zones > 9) {
-      throw new IllegalArgumentException("Zones must be 1 to 9.");
-    }
-    if (age < 0) {
-      throw new IllegalArgumentException("An age can't be below 0.");
-    }
-    int full = zones * PER_ZONE + BOOKING;
-    if (age < 6) {
-      return 0;
-    }
-    if (age < 16) {
-      return full / 2;
-    }
-    return full;
-  }
-
-  static Quote quote(int zones, List<Integer> ages) {
-    if (ages.isEmpty()) {
-      throw new IllegalArgumentException("Somebody has to travel.");
-    }
-    int total = 0;
-    for (int age : ages) {
-      total += price(zones, age);
-    }
-    if (ages.size() >= GROUP_SIZE) {
-      total = total * 90 / 100;
-    }
-    return new Quote(zones, ages.size(), total);
-  }
-}
-`,
-  },
-  checks: [
-    ...works(
-      gives('An adult pays 4 for each zone, plus 2', 'GET /price?zones=3&age=40', 14),
-      gives('A child of 15 pays half', 'GET /price?zones=3&age=15', 7),
-      gives('A child of 5 travels for free', 'GET /price?zones=3&age=5', 0),
-      gives('A quote adds up a family', 'GET /quote?zones=2&ages=40,38,10,3', { zones: 2, people: 4, total: 25 }),
-      gives('Five people get 10% off', 'GET /quote?zones=2&ages=30,30,30,30,30', { zones: 2, people: 5, total: 45 }),
-    ),
-    ...careful(
-      status('0 zones are refused', 'GET /price?zones=0&age=30', 400), status('10 zones are refused', 'GET /price?zones=10&age=30', 400),
-      status('An age of -1 is refused', 'GET /quote?zones=2&ages=30,-1', 400), status('A quote for nobody is refused', 'GET /quote?zones=2&ages=', 400),
-    ),
-    ...tidy(
-      ['quote() uses price()', code => /static Quote quote[\s\S]*price\(/.test(code), 'Don’t work the fare out twice. Let `quote` call `price`, so a new price changes in one place.'],
-      ['The important numbers have names', /static final int/, 'What is 4? Give it a name at the top of the class: `static final int PER_ZONE = 4;`.'],
-    ),
-  ],
-  hints: ['Write `Quote` first, since `Fares` needs it: `record Quote(int zones, int people, int total) {}`.', 'Put the checks at the top of `price`, before any sums. `quote` calls `price`, so it gets them for free.', 'In `quote`, loop over the ages and do `total += price(zones, age);`. After the loop, apply the group discount and `return new Quote(zones, ages.size(), total);`.'],
-  takeaway: 'Rules like these are the heart of every server. Keeping them in plain classes, away from the web, makes them easy to read, test and change.',
 }
 
 const test = {
   questions: [
+    ask('What does `"to  Calder".split(" +")` give?', ['Two words: `to` and `Calder`', 'Three words, one of them empty', 'The text as it was', 'Nine single letters'], '`" +"` means one or more spaces, so two spaces in a row are one cut.'),
+    ask('`prices.get("week")` on a map without that key gives …', ['`null`', '0', 'An empty text', 'An exception, right there'], 'A map answers `null`, which means “nothing here”. The exception comes later, when somebody uses that null as if it were a number.'),
+    ask('Where do you start reading?', ['At the first line that begins with `at` and names a file of yours', 'At the very last line', 'At the line with `DispatcherServlet`', 'At the time in front of the first line'], 'The message says what happened. The first line in your own code says where. Everything below is how Java got there.', 'java.lang.ArithmeticException: / by zero\n  at com.example.shop.Bill.each(Bill.java:9)\n  at com.example.shop.BillDesk.show(BillDesk.java:21)\n  at org.springframework.web.servlet.DispatcherServlet…'),
     ask('What does this return for `seats(7)`?', ['3', '3.5', '4', 'Nothing, it doesn’t compile'], 'Dividing two whole numbers gives a whole number. Java drops what comes after the point.', 'static int seats(int people) {\n  return people / 2;\n}'),
     ask('Why does Java refuse this method?', ['It can end without returning a number', '`if` needs an `else`', '`age` must be a `String`', 'A method can’t have two brackets'], 'If `age` is 18 or more, the method reaches its end and never returns the `int` it promised.', 'static int price(int age) {\n  if (age < 18) {\n    return 3;\n  }\n}'),
     ask('How do you read the name from `Train train = new Train("Wren", 90)`?', ['`train.name()`', '`train.getName()`', '`train["name"]`', '`Train.name`'], 'A record has a method for each part, with the same name as the part.', 'record Train(String name, int seats) {}'),

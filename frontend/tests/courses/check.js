@@ -25,7 +25,7 @@ const STEP = Number(process.env.STEP ?? USUAL) // the learner's choice: 2, 4 or 
 const START = level => level.starter ?? ''
 
 /** The code in a lesson's words, so that a typo in a hint can't slip through. */
-const words = x => [x.story, x.task, x.intro, x.takeaway, x.rule?.story, ...(x.learn ?? []), ...(x.hints ?? []), ...(x.steps ?? []), ...(x.interview ?? []).flat(), ...(x.visual?.frames ?? []).map(f => f.say), ...(x.moments ?? []).flatMap(m => [m.asks, ...m.replies.flatMap(r => [r.say, r.then, r.why])])].filter(Boolean)
+const words = x => [x.story, x.task, x.intro, x.takeaway, x.used, x.rule?.story, x.find?.ask, x.find?.right, x.find?.otherwise, ...Object.values(x.find?.wrong ?? {}), x.after?.first, x.after?.never, ...(x.errors ?? []).flatMap(e => [e.means, e.fix]), ...(x.tips ?? []), ...(x.ideas ?? []), ...(x.learn ?? []), ...(x.hints ?? []), ...(x.steps ?? []), ...(x.interview ?? []).flat(), ...(x.visual?.frames ?? []).map(f => f.say), ...(x.moments ?? []).flatMap(m => [m.asks, ...m.replies.flatMap(r => [r.say, r.then, r.why])])].filter(Boolean)
 const paired = text => text.replace(/``.+?``/g, '').split('`').length % 2 === 1
 
 /** Checks one course, or some of its modules. Each file next to this one is one part, so that they can run side by side. */
@@ -55,7 +55,7 @@ function checkItems(line, course, wanted, fits = () => true) {
       expect((await engine.grade({ level, code: START(level) })).ok).toBe(false)
     })
 
-    it.skipIf(codeless.includes(level.kind) || level.mode === 'build')('can be done with tiles', async () => {
+    it.skipIf(codeless.includes(level.kind) || ['build', 'incident'].includes(level.mode))('can be done with tiles', async () => {
       const gaps = gapsFor(level, STEP)
       expect(gaps.gaps).toBeGreaterThanOrEqual(3)
       expect(gaps.gaps).toBeLessThanOrEqual(12)
@@ -68,10 +68,28 @@ function checkItems(line, course, wanted, fits = () => true) {
 
     it('has complete teaching material', () => {
       expect(level.hints).toHaveLength(3)
-      for (const field of ['title', 'story', !codeless.includes(level.kind) && 'example', 'task', 'takeaway'].filter(Boolean)) expect(level[field], field).toBeTruthy()
+      for (const field of ['title', 'story', !codeless.includes(level.kind) && level.mode !== 'incident' && 'example', 'task', 'takeaway'].filter(Boolean)) expect(level[field], field).toBeTruthy()
       if (level.mode === 'write') expect(level.starter).toBeTruthy()
       for (const text of words(level)) expect(paired(text), text).toBe(true)
     })
+
+    if (level.mode === 'incident') {
+      it('has a log with a line to find, and says what the others are', () => {
+        const { find, errors, after } = level
+        const lines = level.log.split('\n')
+        const right = [find.line].flat()
+        for (const n of right) expect(lines[n - 1]?.trim()).toBeTruthy()
+        for (const key of Object.keys(find.wrong)) {
+          const [from, to = from] = key.split('-').map(Number)
+          expect(from <= to && to <= lines.length && !right.some(n => n >= from && n <= to), `${key} in wrong`).toBe(true)
+        }
+        expect(find.ask && find.right && find.otherwise && after.first && after.never).toBeTruthy()
+        expect(errors.length).toBeGreaterThanOrEqual(3)
+        for (const e of errors) expect(e.name && e.says && e.means && e.fix, e.name).toBeTruthy()
+        expect(level.incident, 'the map has to know that it is one').toBe(true)
+      })
+      return
+    }
 
     it('has a picture that follows its example', () => {
       const { frames, stations } = level.visual ?? VISUALS[level.id]
@@ -153,6 +171,18 @@ function checkItems(line, course, wanted, fits = () => true) {
       expect(new Set(build.checks.map(c => c.name)).size).toBe(build.checks.length)
       for (const text of words(build)) expect(paired(text), text).toBe(true)
     })
+    if (build.checks.some(c => c.step)) {
+      it('ticks off every step, and helps with each', () => {
+        const steps = [...new Set(build.checks.map(c => c.step).filter(Boolean))].sort((a, b) => a - b)
+        expect(steps).toEqual(build.steps.map((_, i) => i + 1).slice(0, steps.length))
+        for (const n of steps) expect(build.checks.some(c => c.step === n && c.group === 'works'), `step ${n}`).toBe(true)
+        expect(build.tips).toHaveLength(build.steps.length)
+        expect(build.page).toMatch(/^<!doctype html>/)
+        expect(build.interview.length).toBeGreaterThanOrEqual(5)
+        expect(build.ideas.length).toBeGreaterThanOrEqual(3)
+        expect(build.home.length).toBeGreaterThan(0)
+      })
+    }
     if (line.languages) {
       it('waits with the new rule until the rest works', async () => {
         const result = await engine.grade({ level: build, files: start })

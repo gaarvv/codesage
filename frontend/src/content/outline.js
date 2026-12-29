@@ -129,8 +129,9 @@ export const OUTLINE = [
     former: { name: 'Ticket office', repo: 'ticket-office-spring', about: 'A booking API in Java and Spring Boot, with a database, logins and tests.' },
     modules: [
       {
-        name: 'Java for servers', about: 'The part of Java that servers are made of. No experience needed.', build: ['Work out a fare', 'Write the class that prices every ticket.'],
-        stops: [['spring-values', 'Values and methods', 'What does it cost?', 20], ['spring-if', 'Decisions', 'Children ride for less', 25], ['spring-records', 'Records', 'One ticket, all its facts', 25], ['spring-loops', 'Lists and loops', 'Add up the basket', 30], ['spring-maps', 'Maps', 'How many of each?', 30], ['spring-streams', 'Streams', 'Say what you want', 35]],
+        name: 'Java for servers', about: 'The part of Java that servers are made of. No experience needed.', build: ['Your own search engine', 'Index a library, rank the pages, and find the right one in a blink.'], buildId: 'spring-search',
+        project: { name: 'Lantern', repo: 'lantern-search', about: 'A search engine in plain Java: it indexes a library of texts, ranks what it finds, shows where the words are, and finishes them while you type.' },
+        stops: [['spring-values', 'Values and methods', 'What does it cost?', 20], ['spring-if', 'Decisions', 'Children ride for less', 25], ['spring-records', 'Records', 'One ticket, all its facts', 25], ['spring-loops', 'Lists and loops', 'Add up the basket', 30], ['spring-text', 'Text', 'Tidy up a typed name', 30], ['spring-maps', 'Maps', 'How many of each?', 30], ['spring-streams', 'Streams', 'Say what you want', 35], ['spring-fault-null', 'Read an error', 'The counter that said 500', 40, 'incident']],
       },
       {
         name: 'Your first API', about: 'Answer requests with the right data and the right status.', build: ['The trips API', 'Open the ticket office: list, find, add and cancel trips.'],
