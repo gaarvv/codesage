@@ -70,7 +70,7 @@ function soon(fn, ...args) {
  * @param world  other services it can talk to, and their clock (see world/world.js). They know this one as `name`.
  * @param home   the folder this program lives in. The names of all files begin with it.
  */
-export function startProgram(files, { env = {}, db, modules = {}, clock: other, redis = createRedis(), world, name: called, home = '', shared } = {}) {
+export function startProgram(files, { env = {}, db, modules = {}, clock: other, redis = createRedis(), world, name: called, home = '' } = {}) {
   const BASE = home ? `${ROOT}/${home}` : ROOT
   const clock = other ?? world?.clock ?? { setTimeout: (...a) => setTimeout(...a), clearTimeout: id => clearTimeout(id) }
   const logs = []
@@ -158,7 +158,7 @@ export function startProgram(files, { env = {}, db, modules = {}, clock: other, 
     return encoding ? files[name] : Buffer.from(files[name])
   }
   const encodingOf = o => (typeof o === 'string' ? o : o?.encoding)
-  const pg = db && createPg(db, other ? { pause: () => new Promise(done => { time.setTimeout(done, 0) }), busy: other.busy } : world && { busy: world.clock.busy, timer: world.clock, shared, schema: called })
+  const pg = db && createPg(db, other ? { pause: () => new Promise(done => { time.setTimeout(done, 0) }), busy: other.busy } : world && { busy: world.clock.busy, timer: world.clock, schema: called })
   const BUILT_IN = {
     express: () => express,
     events: () => events,

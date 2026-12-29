@@ -10,7 +10,7 @@ Learn backend development by building it. You run a railway, and the trains only
 
 ## What's in it
 
-Six courses, 40 modules and 208 lessons:
+Six courses, 43 modules and 226 lessons:
 
 | Course | Modules | What you build |
 |---|---|---|
@@ -19,9 +19,9 @@ Six courses, 40 modules and 208 lessons:
 | MongoDB | 6 | The data layer of a passenger app |
 | Node.js | 8 | A ticket shop's API with Express and Postgres: accounts, bookings, tests |
 | Spring Boot | 8 | The same kind of API, in Java |
-| System design | 10 so far | Ten projects: a car park, a bill splitter, delay alerts, cinema seats, short links, the same for millions of people, a leaderboard, a news feed, a shop whose e-mails always arrive, and food orders on a train, split into four services |
+| System design | 12 | Twelve projects: a car park, a bill splitter, delay alerts, cinema seats, short links, the same for millions of people, a leaderboard, a news feed, a shop whose e-mails always arrive, food orders on a train, split into four services, a kiosk that takes money without ever taking it twice, and a ticket platform that survives the loss of a database |
 
-System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Part 2 is about big systems: APIs and tables, estimates, caches with Redis, data on many machines, queues and failures. Part 3 is about microservices, and its first module is there: where to cut, what to do when another service is away, and events with Kafka. You can switch a service off and see what breaks. Two more modules are still to come, and the map says so.
+System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Part 2 is about big systems: APIs and tables, estimates, caches with Redis, data on many machines, queues and failures. Part 3 is about microservices: where to cut, what to do when another service is away, events with Kafka, money and promises, and what a system needs so that somebody can look after it at night. You can switch a service off, or let it lose its data, and see what breaks. It ends with an interview, where you're the one who's asked.
 
 Every module has three parts:
 

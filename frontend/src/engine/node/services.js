@@ -2,14 +2,12 @@
 import { createClock } from '../world/clock.js'
 import { addresses, folder, newWorld } from '../world/make.js'
 import { PORT } from '../world/world.js'
+import { between, startOver } from './pg.js'
 import { startProgram } from './program.js'
 
 /** One database for each service. They're schemas of the same Postgres, but nobody can tell. */
 const FRESH = n => `drop schema if exists "${n}" cascade; create schema "${n}"`
-export async function emptyDatabases(db, names) {
-  await db.exec('rollback').catch(() => {})
-  await db.exec(`reset all; ${names.map(FRESH).join('; ')}`)
-}
+export const emptyDatabases = (db, names) => startOver(db, names.map(FRESH).join('; '))
 
 /**
  * @param names  the folders with a program in them. The first one shows the page and gets its requests.
@@ -19,11 +17,10 @@ export async function startServices(names, files, { env = {}, db, peers = [], to
   const world = newWorld({ clock: createClock, peers, topics })
   world.front = names[0]
   world.hear = []
-  const shared = {}
   if (db) await emptyDatabases(db, names)
   for (const name of names) {
     const service = world.add(name, async () => {
-      const program = startProgram(folder(name, files), { env: { ...env, ...addresses([...names, ...peers]), PORT: String(PORT), KAFKA: 'kafka:9092', DATABASE_URL: `postgres://localhost/${name}` }, db, redis: world.redis, world, name, home: name, shared })
+      const program = startProgram(folder(name, files), { env: { ...env, ...addresses([...names, ...peers]), PORT: String(PORT), KAFKA: 'kafka:9092', DATABASE_URL: `postgres://localhost/${name}` }, db, redis: world.redis, world, name, home: name })
       const heard = () => { world.logs.push(...program.logs.splice(0).map(l => ({ ...l, from: name }))); world.thrown.push(...program.unhandled.splice(0).map(error => ({ service: name, error }))) }
       world.hear.push(heard)
       const stop = async () => { await program.stop(); heard() }
@@ -44,7 +41,7 @@ export async function startServices(names, files, { env = {}, db, peers = [], to
         stop,
       }
     })
-    if (db) service.forget = () => db.exec(FRESH(name))
+    if (db) service.forget = () => between(db, FRESH(name))
   }
   for (const name of names) await world.start(name)
   return world

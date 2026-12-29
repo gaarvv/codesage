@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { createPg, openDatabase } from '../src/engine/node/pg.js'
+import { emptyDatabases } from '../src/engine/node/services.js'
 import * as node from '../src/engine/nodeEngine.js'
 import * as spring from '../src/engine/springEngine.js'
 import { CHECKS, java, js, level, order, wish } from './services/example.js'
@@ -111,5 +113,37 @@ describe('timers in Java', () => {
     const code = `interface Step { String name(); }\n@Component @Order(3) class C implements Step { public String name() { return "c"; } }\n@Component class Z implements Step { public String name() { return "z"; } }\n@Component @Order(1) class A implements Step { public String name() { return "a"; } }\n@Component @Order(2) class B implements Step { public String name() { return "b"; } }\n@RestController class Steps { private final List<Step> steps; Steps(List<Step> steps) { this.steps = steps; } @GetMapping("/steps") List<String> all() { return steps.stream().map(Step::name).toList(); } }`
     const out = await spring.grade({ level: { kind: 'spring', given: [], checks: [{ name: 'it', async run(t) { t.assert.equal((await t.http('GET', '/steps')).body, ['a', 'b', 'c', 'z']) } }] }, files: { 'App.java': code } })
     expect(out.error?.message ?? out.tests[0].message).toBeUndefined()
+  })
+})
+
+describe('one Postgres for all the services', () => {
+  const start = async () => {
+    const db = await openDatabase()
+    await emptyDatabases(db, ['seats', 'orders'])
+    return ['seats', 'orders'].map(schema => { const { module, stop } = createPg(db, { schema }); return { pool: new module.Pool(), stop } })
+  }
+  it('mixes nothing up, also if somebody from the last check isn’t done yet', async () => {
+    const old = await start()
+    await Promise.all(old.map(({ pool }) => pool.query('CREATE TABLE things (id int)')))
+    const late = Array.from({ length: 20 }, (_, i) => old[i % 2].pool.query('INSERT INTO things VALUES (1)'))
+    for (const s of old) s.stop()
+    const [seats, orders] = await start()
+    await seats.pool.query('CREATE TABLE seats (id int)')
+    await orders.pool.query('CREATE TABLE orders (id int)')
+    const work = Array.from({ length: 20 }, () => [seats.pool.query('INSERT INTO seats VALUES (1)'), orders.pool.query('INSERT INTO orders VALUES (1)')]).flat()
+    await Promise.all(work)
+    expect((await seats.pool.query('SELECT * FROM seats')).rowCount).toBe(20)
+    expect((await orders.pool.query('SELECT * FROM orders')).rowCount).toBe(20)
+    expect(late.length).toBe(20)
+  })
+  it('lets nobody else into a transaction', async () => {
+    const [seats, orders] = await start()
+    await Promise.all([seats.pool.query('CREATE TABLE things (id int)'), orders.pool.query('CREATE TABLE things (id int)')])
+    const one = await seats.pool.connect()
+    // They ask in the same moment. What `orders` does must not be undone together with the others.
+    const both = await Promise.allSettled([one.query('BEGIN'), orders.pool.query('INSERT INTO things VALUES (1)'), orders.pool.query('INSERT INTO things VALUES (2)')].concat([one.query('INSERT INTO things VALUES (3)').then(() => one.query('ROLLBACK'))]))
+    expect(both.map(b => b.status)).toEqual(Array(4).fill('fulfilled'))
+    expect((await orders.pool.query('SELECT * FROM things ORDER BY id')).rows).toEqual([{ id: 1 }, { id: 2 }])
+    expect((await seats.pool.query('SELECT * FROM things')).rowCount).toBe(0)
   })
 })

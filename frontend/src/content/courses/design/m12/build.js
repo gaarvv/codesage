@@ -569,6 +569,11 @@ module.exports = { TicketOffice }
         t.assert.equal([await show(t, own.A1), await show(t, own.A1), await show(t, own.A2)], [200, 409, 200], 'what the entrance says to A1, to A1 once more, and to A2,')
         t.assert.equal((await t.events('entered')).map(e => [e.key, e.value?.seat]), [['A1', 'A1'], ['A2', 'A2']], 'the events in `entered`, with their keys and seats,')
       }),
+      check('Two doors, one ticket', async t => {
+        const { own } = await withTickets(t)
+        const both = await Promise.all([show(t, own.A1), show(t, own.A1)])
+        t.assert.equal(both.sort(), [200, 409], 'what two doors say, when the same ticket is shown at both of them at the same moment,')
+      }),
       check('A forged ticket', async t => {
         const { own } = await withTickets(t)
         t.assert.equal([await show(t, forged(own.A1)), await show(t, 'let.me.in'), await list(t, '/api/tickets/inside')], [400, 400, []], 'what the entrance says to two forged tickets, and who is inside after that,')
@@ -594,10 +599,11 @@ module.exports = { TicketOffice }
       check('Sold is sold', async t => {
         await goes(t, 'Holding A1 for order 77', 'PUT', '77', { seats: ['A1'] })
         await goes(t, 'Selling it', 'POST', '77/sell')
-        await goes(t, 'Selling it again to the same order', 'POST', '77/sell')
         await goes(t, 'Letting go of what order 77 still holds', 'DELETE', '77')
         t.assert.equal(await seats(t, 'A1'), ['sold'], 'the state of A1, after it was sold, and the same order has let go of everything,')
-        await fails(t, 'Holding a seat that’s sold', 'PUT', '78', { seats: ['A1'] })
+        await goes(t, 'Selling it again to the same order', 'POST', '77/sell')
+        await t.forward(TEN + 1000)
+        await fails(t, 'Holding a seat that was sold more than ten minutes ago', 'PUT', '78', { seats: ['A1'] })
         await fails(t, 'Selling something to order 79, which holds nothing,', 'POST', '79/sell')
       }),
       ...[['bank', 'The bank’s answer gets lost'], ['seats', 'The answer of `seats` gets lost']].map(([who, name]) => check(name, async t => {
@@ -726,7 +732,7 @@ module.exports = { TicketOffice }
     ['stop bank'],
     ['POST /api/orders/orders', { basket: 'e', guest: 'Ann', seats: ['D5'] }, 201, '"state":"held"'],
     ['start bank'],
-    ['GET /api/orders/orders', undefined, 200, '"seats":["D5"],"total":4500,"state":"done"'],
+    ['GET /api/seats/hall', undefined, 200, '"seat":"D5","state":"sold"'],
     // The database of `tickets` is lost, and comes back.
     ['sh tickets/recover.sh'],
     ['GET /api/tickets/inside', undefined, 200, '["A1"]'],

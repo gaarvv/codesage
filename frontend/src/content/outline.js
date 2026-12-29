@@ -223,7 +223,7 @@ export const OUTLINE = [
       {
         name: 'The interview', about: 'From an empty board to a system you can defend.', build: ['The ticket platform', 'Four services sell tickets for a big concert. Nobody gets a seat twice, and even a deleted database comes back.'],
         project: { name: 'The Night Trains', repo: 'night-trains', about: 'A ticket platform. Services for the seats, the orders and the tickets sell a hall together, and a bank takes the money. Each part can go down in the middle of it, and the tickets can even be made again from what has happened.' },
-        stops: [['design-trace', 'Follow one request', 'A second, and nobody did it', 55], ['design-health', 'Are you there? Are you ready?', 'One minute to ten', 55], ['design-token', 'A ticket nobody can forge', 'Two thousand people in the rain', 60], ['design-waiting', 'A waiting room', 'A million people, 20,000 seats', 60], ['design-sale', 'An empty board', 'Friday at ten', 60], ['design-interview', 'You’re the one who’s asked', 'The other side of the table', 60]],
+        stops: [['design-trace', 'Follow one request', 'A second, and nobody did it', 55], ['design-health', 'Are you there? Are you ready?', 'One minute to ten', 55], ['design-token', 'A ticket nobody can forge', 'Two thousand people in the rain', 60], ['design-waiting', 'A waiting room', 'A million people, 20,000 seats', 60], ['design-sale', 'An empty board', 'Friday at ten', 60], ['design-interview', 'You’re the one who’s asked', 'The other side of the table', 60, 'last']],
       },
     ],
   },

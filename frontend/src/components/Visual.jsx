@@ -159,6 +159,7 @@ export default function Visual({ visual, code, kind, item, onDone }) {
   useEffect(() => {
     const { scroller } = paneOf(box.current)
     const look = () => {
+      if (!box.current) return // The page has scrolled because this lesson is over.
       const { top, bottom } = paneOf(box.current)
       const lit = [...box.current.querySelectorAll('.is-lit')].map(l => l.getBoundingClientRect())
       if (!lit.length) return setAway(null)
