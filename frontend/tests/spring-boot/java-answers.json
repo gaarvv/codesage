@@ -1,4 +1,21 @@
 {
+ "bytes, Base64 and signatures": [
+  "10 71 -61 [71, 114, -61, -74, -61, -97, 101, 32, 49, 50] Größe 12 2 UTF-8",
+  "R3LDtsOfZSAxMg R3LDtsOfZSAxMg== Pz8-Pn5- Pz8+Pn5+",
+  "Größe 12 2 2 0",
+  "IllegalArgumentException: Illegal base64 character 2e",
+  "IllegalArgumentException: Illegal base64 character 2b",
+  "IllegalArgumentException: Illegal base64 character 2d",
+  "IllegalArgumentException: Input byte[] should at least have 2 bytes for base64 bytes",
+  "IllegalArgumentException: Last unit does not have enough valid bits",
+  "IllegalArgumentException: Illegal base64 character 20",
+  "MAC not initialized",
+  "Vtr5GaZYqcBbC7RseMLPgYLu3ke6dNeKLOwmi_HpTPk 32 56daf919a658a9c05b0bb46c78c2cf8182eede47ba74d78a2cec268bf1e94cf9 true false true false",
+  "9fd8813032d0dcb360c5a28dcf84f73f7b0e78ffad42e2a4570418dfaadbce97 20",
+  "NoSuchAlgorithmException Algorithm HmacNope not available java.security.NoSuchAlgorithmException: Algorithm HmacNope not available",
+  "IllegalArgumentException: Empty key",
+  "nope MessageDigest not available"
+ ],
  "queues and stacks": [
   "[b, a] c c [b, a] 2 true a",
   "b",

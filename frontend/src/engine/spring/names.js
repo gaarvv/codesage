@@ -1,4 +1,5 @@
 // Which Spring names this version knows.
+import { CRYPTO_TYPES } from '../java/crypto.js'
 import { TIME_TYPES } from '../java/time.js'
 import { DATA_TYPES, REPOSITORIES } from './data.js'
 import { ASSERTIONS } from './junit.js'
@@ -45,7 +46,7 @@ export const KNOWN = {
     'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'JoinColumn', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param',
     'EnableWebSecurity', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...TIME_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation', 'FieldError', 'BindingResult']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation', 'FieldError', 'BindingResult']),
   calls: new Set(ASSERTIONS),
 }
 
@@ -64,6 +65,7 @@ export const MORE_IMPORTS = [
   [/@Order\b/, ['org.springframework.core.annotation.Order']],
   [/@(Scheduled|EnableScheduling)\b/, ['org.springframework.scheduling.annotation.*']],
   [/\bPrincipal\b/, ['java.security.Principal']],
+  [/\b(Mac|MessageDigest|StandardCharsets|\w+(Security|Algorithm|Key)Exception)\b/, ['java.nio.charset.StandardCharsets', 'java.security.*', 'javax.crypto.Mac', 'javax.crypto.spec.SecretKeySpec']],
   [/RedisTemplate|TypedTuple|\b(Value|Hash|List|Set|ZSet)Operations\b|\bRedis\w+Exception/, ['org.springframework.data.redis.*', 'org.springframework.data.redis.core.*', 'org.springframework.data.redis.core.ZSetOperations.TypedTuple']],
   [/\bRestClient|HttpClientErrorException|HttpServerErrorException|ResourceAccessException|ParameterizedTypeReference/, ['org.springframework.core.ParameterizedTypeReference', 'org.springframework.http.client.*', 'org.springframework.web.client.*']],
   [/\bKafka(Template|Listener|Headers)\b|\bConsumerRecord\b/, ['org.apache.kafka.clients.consumer.ConsumerRecord', 'org.springframework.kafka.annotation.KafkaListener', 'org.springframework.kafka.core.KafkaTemplate', 'org.springframework.kafka.support.KafkaHeaders', 'org.springframework.messaging.handler.annotation.*']],

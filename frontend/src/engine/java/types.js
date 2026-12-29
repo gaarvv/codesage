@@ -40,6 +40,7 @@ export const ABOVE = {
 /** What the library's own methods throw, if Java wants somebody to deal with it. */
 export const LIBRARY_THROWS = Object.fromEntries(Object.entries({
   'Thread.sleep': 'InterruptedException', 'Semaphore.acquire': 'InterruptedException', 'Lock.lockInterruptibly': 'InterruptedException', 'ReentrantLock.lockInterruptibly': 'InterruptedException', 'Callable.call': 'Exception',
+  'Mac.getInstance': 'NoSuchAlgorithmException', 'Mac.init': 'InvalidKeyException', 'MessageDigest.getInstance': 'NoSuchAlgorithmException',
 }).map(([what, name]) => [what, [{ name, args: [], dims: 0 }]]))
 
 /** Is ArrayList a List? */
@@ -49,7 +50,7 @@ export const under = (a, b) => a === b || (ABOVE[a] ?? []).some(x => under(x, b)
 const read = text => Object.assign(Object.create(null), Object.fromEntries(text.split(';').flatMap(part => { const [gives, ...names] = part.trim().split(/ +/); return names.map(n => [n, gives]) })))
 const GIVES = Object.fromEntries(Object.entries({
   Object: 'int hashCode; String toString; boolean equals',
-  String: 'int length indexOf lastIndexOf compareTo compareToIgnoreCase; boolean isEmpty isBlank equalsIgnoreCase contains startsWith endsWith matches; char charAt; String trim strip toUpperCase toLowerCase substring replace replaceAll replaceFirst repeat concat formatted; String[] split; char[] toCharArray; IntStream chars',
+  String: 'int length indexOf lastIndexOf compareTo compareToIgnoreCase; boolean isEmpty isBlank equalsIgnoreCase contains startsWith endsWith matches; char charAt; String trim strip toUpperCase toLowerCase substring replace replaceAll replaceFirst repeat concat formatted; String[] split; char[] toCharArray; byte[] getBytes; IntStream chars',
   StringBuilder: 'StringBuilder append insert reverse replace delete deleteCharAt; int length indexOf; char charAt; boolean isEmpty',
   Collection: 'int size; boolean isEmpty contains containsAll add addAll removeIf removeAll retainAll; Iterator<0> iterator; Stream<0> stream',
   List: '0 get set getFirst getLast removeFirst removeLast; int indexOf lastIndexOf; List<0> subList reversed',
@@ -71,6 +72,7 @@ const GIVES = Object.fromEntries(Object.entries({
   Integer: 'int intValue compareTo; long longValue; double doubleValue', Long: 'int intValue compareTo; long longValue; double doubleValue', Double: 'int intValue compareTo; long longValue; double doubleValue', Boolean: 'boolean booleanValue', Character: 'char charValue; int compareTo',
   Lock: 'boolean tryLock', ReentrantLock: 'boolean isLocked isHeldByCurrentThread; int getHoldCount', ReadWriteLock: 'Lock readLock writeLock', Semaphore: 'boolean tryAcquire; int availablePermits drainPermits',
   LocalTime: 'int getHour getMinute getSecond compareTo; boolean isBefore isAfter', LocalDate: 'int getYear getMonthValue getDayOfMonth compareTo; boolean isBefore isAfter', LocalDateTime: 'int getHour getMinute getSecond getYear getMonthValue getDayOfMonth compareTo; boolean isBefore isAfter',
+  Mac: 'byte[] doFinal', MessageDigest: 'byte[] digest', Encoder: 'String encodeToString; Encoder withoutPadding', Decoder: 'byte[] decode', HexFormat: 'String formatHex',
   Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter', Clock: 'Instant instant; long millis',
 }).map(([name, text]) => [name, read(text)]))
 const STATIC = Object.fromEntries(Object.entries({
@@ -78,6 +80,7 @@ const STATIC = Object.fromEntries(Object.entries({
   Boolean: 'boolean parseBoolean; Boolean valueOf; String toString', Character: 'boolean isDigit isLetter isLetterOrDigit isWhitespace isUpperCase isLowerCase; char toUpperCase toLowerCase; int getNumericValue compare; Character valueOf; String toString',
   String: 'String valueOf format join', System: 'long currentTimeMillis nanoTime; String lineSeparator', Objects: 'boolean equals isNull nonNull; int hash hashCode compare; String toString',
   Math: 'double sqrt pow floor ceil random log log10 exp hypot; int toIntExact', IntStream: 'IntStream range rangeClosed of iterate generate', Arrays: 'String toString; boolean equals', Collections: 'int frequency',
+  Mac: 'Mac getInstance', MessageDigest: 'MessageDigest getInstance; boolean isEqual', Base64: 'Encoder getEncoder getUrlEncoder; Decoder getDecoder getUrlDecoder', HexFormat: 'HexFormat of',
   LocalTime: 'LocalTime now of parse', LocalDate: 'LocalDate now of parse', LocalDateTime: 'LocalDateTime now of parse', Instant: 'Instant now ofEpochSecond parse', Duration: 'Duration ofSeconds ofMinutes ofHours ofDays ofMillis between', Clock: 'Clock systemUTC systemDefaultZone fixed',
 }).map(([name, text]) => [name, read(text)]))
 

@@ -74,6 +74,7 @@ export const EXCEPTIONS = {
   NegativeArraySizeException: 'RuntimeException', ArrayIndexOutOfBoundsException: 'IndexOutOfBoundsException', StringIndexOutOfBoundsException: 'IndexOutOfBoundsException',
   CloneNotSupportedException: 'Exception', TimeoutException: 'Exception',
   IOException: 'Exception', InterruptedException: 'Exception', ConnectException: 'IOException', HttpTimeoutException: 'IOException',
+  GeneralSecurityException: 'Exception', NoSuchAlgorithmException: 'GeneralSecurityException', InvalidKeyException: 'GeneralSecurityException',
   ResponseStatusException: 'RuntimeException', DataAccessException: 'RuntimeException', DataIntegrityViolationException: 'DataAccessException',
   MethodArgumentNotValidException: 'Exception', HttpMessageNotReadableException: 'RuntimeException',
   MethodArgumentTypeMismatchException: 'RuntimeException', MissingServletRequestParameterException: 'Exception',

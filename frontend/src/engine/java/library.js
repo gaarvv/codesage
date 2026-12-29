@@ -501,7 +501,7 @@ export function createLibrary(rt) {
       charAt: (s, i) => (i < 0 || i >= s.length ? text(`Index ${i} out of bounds for length ${s.length}`) : new Chr(s[i])),
       split: (s, x, most) => { const parts = s.split(pattern(x)); if (most > 0 && parts.length > most) { let rest = s; for (let i = 0; i < most - 1; i++) rest = rest.replace(pattern(x), '\0').split('\0').slice(1).join('\0'); return array([...parts.slice(0, most - 1), rest], 'String') } while (parts.length > 1 && parts.at(-1) === '') parts.pop(); return array(parts, 'String') },
       formatted: (s, ...a) => format(s, a), compareTo: (s, x) => gap(s, x), compareToIgnoreCase: (s, x) => gap(s.toLowerCase(), x.toLowerCase()), lines: s => new JStream(s.split('\n')),
-      chars: s => new JStream([...s].map(c => c.charCodeAt(0)), 'int'), toCharArray: s => array([...s].map(c => new Chr(c)), 'char'), codePointAt: (s, i) => s.codePointAt(i),
+      chars: s => new JStream([...s].map(c => c.charCodeAt(0)), 'int'), toCharArray: s => array([...s].map(c => new Chr(c)), 'char'), codePointAt: (s, i) => s.codePointAt(i), getBytes: s => rt.bytesOf(s),
     },
     number: {
       intValue: n => Math.trunc(num(n)) | 0, longValue: n => Math.trunc(num(n)), doubleValue: n => D(num(n)), compareTo: (n, x) => compare(n, x), charValue: n => n, isNaN: n => Number.isNaN(num(n)),

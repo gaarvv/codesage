@@ -15,6 +15,27 @@ ${body}
 const java = (name, body, more) => ({ name, code: says(body, more), requests: [['GET', '/']] })
 
 export const JAVA = [
+  java('bytes, Base64 and signatures', `
+    byte[] text = "Größe 12".getBytes(StandardCharsets.UTF_8);
+    say(text.length, text[0], text[2], Arrays.toString(text), new String(text, StandardCharsets.UTF_8), "ab".getBytes().length, StandardCharsets.UTF_8);
+    Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
+    say(encoder.encodeToString(text), Base64.getEncoder().encodeToString(text), Base64.getUrlEncoder().encodeToString("??>>~~".getBytes()), Base64.getEncoder().encodeToString("??>>~~".getBytes()));
+    say(new String(Base64.getUrlDecoder().decode("R3LDtsOfZSAxMg"), StandardCharsets.UTF_8), Base64.getDecoder().decode("YWI=").length, Base64.getDecoder().decode("YWI").length, Base64.getDecoder().decode("").length);
+    fails(() -> Base64.getUrlDecoder().decode("a.b")); fails(() -> Base64.getUrlDecoder().decode("a+bc")); fails(() -> Base64.getDecoder().decode("a-bc")); fails(() -> Base64.getUrlDecoder().decode("a")); fails(() -> Base64.getUrlDecoder().decode("abcde")); fails(() -> Base64.getUrlDecoder().decode("ab c"));
+    try {
+      Mac mac = Mac.getInstance("HmacSHA256");
+      try { mac.doFinal(text); } catch (IllegalStateException e) { say(e.getMessage()); }
+      mac.init(new SecretKeySpec("secret".getBytes(), "HmacSHA256"));
+      byte[] one = mac.doFinal(text);
+      mac.update("Größe ".getBytes(StandardCharsets.UTF_8));
+      byte[] two = mac.doFinal("12".getBytes());
+      say(encoder.encodeToString(one), one.length, HexFormat.of().formatHex(two), MessageDigest.isEqual(one, two), MessageDigest.isEqual(one, text), Arrays.equals(one, two), one.equals(two));
+      say(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text)), MessageDigest.getInstance("SHA-1").digest(text).length);
+      Mac.getInstance("HmacNope");
+    } catch (GeneralSecurityException e) { say(e.getClass().getSimpleName(), e.getMessage(), e); }
+    fails(() -> new SecretKeySpec(new byte[0], "HmacSHA256"));
+    try { MessageDigest.getInstance("nope"); } catch (NoSuchAlgorithmException e) { say(e.getMessage()); }`),
+
   java('queues and stacks', `
     Deque<String> stack = new ArrayDeque<>();
     stack.push("a"); stack.push("b"); stack.push("c");
