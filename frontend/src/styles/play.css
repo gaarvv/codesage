@@ -155,8 +155,14 @@
 .sage-says li::before { content: ''; position: absolute; left: 2px; top: 0.55em; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 
 
+@property --split { syntax: '<percentage>'; inherits: true; initial-value: 40%; }
 .bench { display: grid; grid-template-rows: auto minmax(150px, 1fr) auto auto; min-width: 0; min-height: 0; background: var(--panel); }
-.bench[data-split] { grid-template-rows: auto minmax(120px, 1fr) auto minmax(72px, var(--split)); }
+.bench[data-split] { grid-template-rows: auto minmax(120px, 1fr) auto minmax(0, var(--split)); transition: --split 0.22s cubic-bezier(0.3, 0.7, 0.3, 1); }
+/* Under the pointer, everything follows at once. Later it may glide. */
+.play[data-dragging] .bench, .bench[data-dragging] { transition: none; }
+.play[data-dragging] { user-select: none; cursor: col-resize; }
+.play[data-dragging='clientY'] { cursor: row-resize; }
+.play[data-dragging] :is(.brief, .bench-code, .result-body, .stage, iframe) { pointer-events: none; }
 .goal { padding: 16px 24px 14px; border-bottom: 1.500px solid var(--rule); outline: none; }
 .goal.is-called { animation: called 0.7s; }
 @keyframes called { 30% { background: var(--line); color: var(--on-line); } }
@@ -177,19 +183,15 @@
 .bench-out[data-fresh] { max-height: clamp(120px, 40dvh - 130px, 34dvh); }
 .bench:has(> .bench-code > .gaps) > .bench-out[data-fresh] { max-height: clamp(62px, 40dvh - 200px, 34dvh); }
 .result-body { flex: 0 1 auto; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; min-height: 0; overflow: auto; scrollbar-width: thin; }
-.bench-out[data-shut] > .result-body { display: none; }
-.result-fold svg { transition: transform 0.2s; }
-.bench-out[data-shut] .result-fold svg { transform: rotate(180deg); }
-/* The bar between the halves of a page, with an arrow for each of them */
-.divider { position: relative; z-index: 3; display: grid; justify-items: center; align-content: center; gap: 5px; width: 15px; background: var(--sunk); border-inline: 1.500px solid var(--rule); }
+/* Put away, nobody can get into it by accident, and it's back as soon as the bar is pulled up. */
+.bench-out[data-shut] { visibility: hidden; transition: visibility 0s 0.22s; }
+.play[data-dragging] .bench-out[data-shut] { visibility: visible; }
+/* The bar between the halves of a page */
+.divider { position: relative; z-index: 3; display: grid; justify-items: center; align-content: center; width: 15px; background: var(--sunk); border-inline: 1.500px solid var(--rule); }
 .divider-bar { display: grid; place-items: center; width: 12px; height: 58px; cursor: col-resize; touch-action: none; user-select: none; border-radius: 6px; }
 .divider-bar::before { content: ''; width: 5px; height: 46px; border-radius: 3px; background: color-mix(in srgb, var(--muted) 62%, transparent); transition: background-color 0.12s, height 0.12s; }
 .divider-bar::after { content: ''; position: absolute; inset: 0 -5px; }
 .divider:has(> .divider-bar:is(:hover, :active, :focus-visible)) .divider-bar::before { height: 56px; background: var(--line); }
-.divider-fold { position: relative; z-index: 1; justify-self: end; margin-left: -14px; display: grid; place-items: center; width: 25px; height: 34px; border-radius: 9px; background: var(--panel); color: var(--muted); box-shadow: 0 0 0 1.500px var(--rule); }
-.divider-fold:hover { color: var(--ink); box-shadow: 0 0 0 2px var(--line); }
-.divider-fold svg { transform: rotate(90deg); }
-.divider-fold[data-way='right'] svg { transform: rotate(-90deg); }
 /* What's left of a half that's folded away. A click brings it back. */
 .fold-strip { display: flex; flex-direction: column; align-items: center; gap: 14px; width: 44px; padding: 16px 0; background: var(--panel); color: var(--muted); font-weight: 800; }
 .fold-strip[data-way='left'] { border-right: 1.500px solid var(--rule); }
@@ -213,6 +215,8 @@
 .grip::after { content: ''; position: absolute; inset: -6px 0; }
 .grip:hover::before, .grip:active::before, .grip:focus-visible::before { width: 72px; background: var(--line); }
 .grip:focus-visible { outline-offset: -3px; }
+.grip[data-shut] { cursor: pointer; }
+.grip[data-shut]::before { width: 72px; }
 .bench[data-split] .bench-out { max-height: none; container: result / size; }
 /* A low result keeps its room for the words. */
 @container result (max-height: 215px) { .rails { display: none; } }
@@ -234,7 +238,7 @@
 @keyframes jolt { 25% { transform: translateX(16px); } 60% { transform: translateX(-5px); } }
 .details { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 4px 24px 24px; }
 .sandbox .bench { grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr); }
-.sandbox .bench[data-split] { grid-template-rows: minmax(120px, 1fr) auto minmax(72px, var(--split)); }
+.sandbox .bench[data-split] { grid-template-rows: minmax(120px, 1fr) auto minmax(0, var(--split)); }
 .sandbox .bench-out { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: max-content; align-content: start; max-height: none; padding: 22px 24px 40px; gap: 18px; overflow: auto; scrollbar-width: thin; }
 .bench-out .data th { background: var(--paper); }
 .bench-out .docs pre { background: var(--panel); }
@@ -383,7 +387,7 @@ details[open] > .check-head > svg:last-child { transform: rotate(180deg); }
   .workbar-tools > .langs ~ .langs { order: -1; margin-right: calc(100% - 260px); }
   .goal { scroll-margin-top: 58px; }
   .bench > .bench-out.bench-out { max-height: none; }
-  .bench-out[data-shut] > .result-body { display: grid; }
+  .bench-out[data-shut] { visibility: visible; }
   .brief { --foot: 0px; overflow: visible; padding: 22px var(--pad) 28px; }
   .bench, .sandbox .bench { display: flex; flex-direction: column; }
   .bench-out, .result-body { overflow: visible; }

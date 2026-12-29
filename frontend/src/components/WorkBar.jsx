@@ -94,7 +94,7 @@ export function Modes({ typing, onChange }) {
 
 /**
  * Below the code, and always there: what will be checked, and after a run what came of it. It's as tall as it
- * needs to be, or as you drag it. Folded away, its head stays. `fresh` means that nothing has run yet.
+ * needs to be, or as you drag it. Put away, only the bar above it stays. `fresh` means that nothing has run yet.
  */
 export function Result({ title, says, picture, busy, fresh, tools, children }) {
   const shut = useFolded('result')
@@ -107,13 +107,16 @@ export function Result({ title, says, picture, busy, fresh, tools, children }) {
           <Owl size={44} mood={says.mood} />
           <div><h2 id={name}>{title}</h2><p role="status">{says.text}</p></div>
           {tools}
-          <button className="icon-btn result-fold" onClick={() => setFolded('result', shut ? null : 'after')} aria-expanded={!shut} aria-label={shut ? `Show the ${title.toLowerCase()}` : `Fold the ${title.toLowerCase()} away`}><Chevron /></button>
+          <button className="icon-btn result-fold" onClick={e => { const bar = e.currentTarget.closest('.bench-out').previousElementSibling; setFolded('result', 'after'); bar.focus({ preventScroll: true }) }} aria-label={`Hide the ${title.toLowerCase()}`} title={`Hide the ${title.toLowerCase()}`}><Chevron /></button>
         </div>
         <div className="result-body" role="group" aria-labelledby={name} tabIndex={0}>{picture}{children}</div>
       </section>
     </>
   )
 }
+
+/** On a phone, everything stands in one column, and only there does the page go anywhere by itself. */
+export const inColumn = () => matchMedia('(max-width: 940px)').matches
 
 /** Whether something takes so long that it needs a word. */
 export function useSlow(busy) {

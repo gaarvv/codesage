@@ -13,6 +13,13 @@
   .visual > .code-block ~ .v-stage { align-self: start; top: 0; bottom: auto; min-height: 100%; }
 }
 .v-band { display: grid; gap: 10px; padding: 14px 18px 14px 20px; background: color-mix(in srgb, var(--line) 15%, var(--panel)); }
+/* Shows the way to lines that are further up or down. */
+.v-there { position: absolute; right: 18px; bottom: calc(100% + 8px); display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 5px 14px 3px 10px; border-radius: 17px; background: var(--ink); color: var(--panel); font-weight: 750; font-size: 0.94rem; box-shadow: 0 3px 12px rgb(0 0 0 / 0.25); }
+.v-there[data-up] svg { transform: rotate(180deg); }
+.v-band { position: relative; }
+.v-say { display: grid; }
+.v-say > p { grid-area: 1 / 1; }
+.v-say > [aria-hidden] { visibility: hidden; }
 .v-say { min-height: 2.84em; font-weight: 680; font-size: 1.08rem; line-height: 1.42; }
 .v-say code { background: color-mix(in srgb, var(--line) 18%, var(--panel)); border-radius: 4px; padding: 0.06em 0.3em; }
 .v-picture { padding: 18px 18px 16px; overflow: hidden; }

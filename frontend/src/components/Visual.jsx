@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState }
 import { play } from '../game/sound.js'
 import { Rich } from './Bits.jsx'
 import { CodeBlock } from './Code.jsx'
+import { Chevron } from './Icons.jsx'
 import { layRows } from './rows.js'
 
 const text = v => (v === null || v === undefined ? 'null' : Array.isArray(v) ? `[${v.map(text).join(', ')}]` : typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${k}: ${text(x)}`).join(', ')} }` : String(v))
@@ -105,6 +106,9 @@ const Talking = lazy(() => import('./services/TalkPicture.jsx'))
 const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes, classes: Classes, traffic: System, talk: Talking }
 const SPEAKS = ['classes', 'traffic', 'talk'] // These describe themselves. For the others, the words above are enough.
 
+/** What the button says that leads to them. */
+const lineName = on => (on.length > 1 ? `Lines ${Math.min(...on)} to ${Math.max(...on)}` : `Line ${on[0]}`)
+
 const SHARE = 0.46 // of the height that the lesson has. More than that, and the picture would hide too much of the code.
 
 /** The part of the window that the lesson scrolls in: its half of the page, or on a phone everything below the tools. */
@@ -148,29 +152,40 @@ export default function Visual({ visual, code, kind, item, onDone }) {
   const last = visual.frames.length - 1
   const box = useRef(null)
   const stage = useRef(null)
-  const moved = useRef(false)
   useStage(box, stage)
-  const go = to => { play('step'); moved.current = true; setStep(to) }
-  // A step never changes something the learner can't see: the lines it's about come into view, and the picture with them, if both fit.
+  const [away, setAway] = useState(null) // how far it is to the lines of this step, if they aren't on the screen
+  const go = to => { play('step'); setStep(to) }
+  // Nothing moves by itself. If the code is longer than the window, a button brings its lines into view.
   useEffect(() => {
-    if (!moved.current) return
-    const { scroller, top, bottom } = paneOf(box.current)
-    const all = box.current.getBoundingClientRect()
-    const lit = [...box.current.querySelectorAll('.is-lit')].map(l => l.getBoundingClientRect())
-    const words = stage.current.getBoundingClientRect()
-    const beside = words.left > all.left + 1 // in a wide window
-    const by = reach({
-      top: top + 14, bottom, end: all.bottom, first: lit[0]?.top ?? all.top, last: lit.at(-1)?.bottom ?? all.top,
-      edge: beside ? bottom : bottom - words.height - parseFloat(stage.current.style.getPropertyValue('--under')) - 10,
-    })
-    if (Math.abs(by) > 1) scroller.scrollBy({ top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+    const { scroller } = paneOf(box.current)
+    const look = () => {
+      const { top, bottom } = paneOf(box.current)
+      const lit = [...box.current.querySelectorAll('.is-lit')].map(l => l.getBoundingClientRect())
+      if (!lit.length) return setAway(null)
+      const all = box.current.getBoundingClientRect()
+      const words = stage.current.getBoundingClientRect()
+      const beside = words.left > all.left + 1 // in a wide window
+      const edge = beside ? bottom : Math.min(bottom, words.top)
+      const by = reach({ top: top + 14, bottom, edge: edge - 10, end: 0, first: lit[0].top, last: lit.at(-1).bottom })
+      setAway(lit[0].bottom <= top || lit[0].top >= edge ? by : null)
+    }
+    look()
+    scroller.addEventListener('scroll', look, { passive: true })
+    addEventListener('resize', look)
+    return () => { scroller.removeEventListener('scroll', look); removeEventListener('resize', look) }
   }, [step])
+  const show = () => paneOf(box.current).scroller.scrollBy({ top: away, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
   return (
     <div className="visual" ref={box}>
       {code && <CodeBlock kind={kind} lit={f.on}>{code}</CodeBlock>}
       <div className="v-stage" ref={stage}>
         <div className="v-band">
-          <p className="v-say" aria-live="polite"><Rich>{f.say}</Rich></p>
+          {away !== null && <button className="v-there" data-up={away < 0 || undefined} onClick={show}><Chevron size={17} />{lineName(f.on)}</button>}
+          {/* As tall as the longest of them, so that the buttons stay where they are. */}
+          <div className="v-say">
+            <p aria-live="polite"><Rich>{f.say}</Rich></p>
+            {visual.frames.map((other, i) => <p key={i} aria-hidden><Rich>{other.say}</Rich></p>)}
+          </div>
           <div className="v-steps">
             <button onClick={() => go(step - 1)} disabled={step === 0}>Back</button>
             <span className="v-dots" role="img" aria-label={`Step ${step + 1} of ${last + 1}`}>{visual.frames.map((_, i) => <i key={i} data-on={i <= step || undefined} />)}</span>

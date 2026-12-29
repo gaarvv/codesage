@@ -16,7 +16,7 @@ import Owl from '../components/Owl.jsx'
 import Rails from '../components/Rails.jsx'
 import { AskSage } from '../components/Sage.jsx'
 import { useEvenings } from '../components/traffic/useEvenings.js'
-import WorkBar, { PartHead, Result, useSlow } from '../components/WorkBar.jsx'
+import WorkBar, { inColumn, PartHead, Result, useSlow } from '../components/WorkBar.jsx'
 import { inStep, reindentFiles } from '../content/indent.js'
 import { inLanguage } from '../content/language.js'
 import { after, lineOf, moduleById } from '../content/lines.js'
@@ -228,7 +228,7 @@ function Workshop({ build, m, tab, setTab }) {
     setTold(getProgress().builds[build.id]?.best)
     play(passed ? 'depart' : 'wrong')
     if (party) setTimeout(() => { if (here()) setParty(party) }, 1100)
-    requestAnimationFrame(() => bench.current?.querySelector(drawn ? '.verdict' : isDesign ? '.stage' : '.bench-out')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    if (inColumn()) requestAnimationFrame(() => bench.current?.querySelector(drawn ? '.verdict' : isDesign ? '.stage' : '.bench-out')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
   const run = async () => {
     if (busy) return

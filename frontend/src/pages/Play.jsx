@@ -17,7 +17,7 @@ import { AskSage, SageReview } from '../components/Sage.jsx'
 import Tiles from '../components/Tiles.jsx'
 import { useEvenings } from '../components/traffic/useEvenings.js'
 import Visual from '../components/Visual.jsx'
-import WorkBar, { Modes, PartHead, Result, useSlow } from '../components/WorkBar.jsx'
+import WorkBar, { inColumn, Modes, PartHead, Result, useSlow } from '../components/WorkBar.jsx'
 import { fillGaps, gapsFor, pretty } from '../content/gaps.js'
 import { inStep, reindent } from '../content/indent.js'
 import { inLanguage } from '../content/language.js'
@@ -157,7 +157,7 @@ function Level({ level }) {
       // Let the train pull away before covering the scene.
       setTimeout(() => { if (here()) setParty('now') }, 1100)
     } else play('wrong')
-    requestAnimationFrame(() => bench.current?.querySelector(drawn ? '.verdict' : '.bench-out')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
+    if (inColumn()) requestAnimationFrame(() => bench.current?.querySelector(drawn ? '.verdict' : '.bench-out')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
   const run = async () => {
     if (busy || !source.trim()) return
@@ -174,7 +174,7 @@ function Level({ level }) {
   const yourTurn = () => {
     unfold(halves, 'right')
     const goal = bench.current.querySelector('.goal')
-    goal.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    if (inColumn()) goal.scrollIntoView({ block: 'start', behavior: 'smooth' })
     goal.focus({ preventScroll: true })
     goal.classList.remove('is-called')
     void goal.offsetWidth // restarts the animation
