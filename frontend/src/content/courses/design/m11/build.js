@@ -1450,8 +1450,7 @@ module.exports = { Checkout }
 `,
   }),
   hints: [
-    'The row in `taken` is what tells you that an order has been here before. «`existsById` first, then `goods.take(…)`, which gives back 0 if there aren’t enough, and then `save`. With `@Transactional` above the method, all of it is undone if you throw.¦Begin with the `INSERT … ON CONFLICT DO NOTHING`. If its `rowCount` is 0, you’re done. Then the `UPDATE goods …`, but only if there are enough. If you throw inside of `transaction`, all of it is undone.»',
-    'Never delete that row when something is put back. Mark it, with «`book.putBack(order)`¦`UPDATE taken SET back = true WHERE order_id = $1 AND NOT back RETURNING item, pieces`». If nothing was marked, there’s nothing to put back.',
+    'The row in `taken` tells you that an order has been here before. «Look with `existsById` first, then `goods.take(…)`, which gives back 0 if there aren’t enough, and then `save`. With `@Transactional` above the method, all of it is undone if you throw.¦Begin with the `INSERT … ON CONFLICT DO NOTHING`. If its `rowCount` is 0, you’re done. Then the `UPDATE goods …`, but only if there are enough. If you throw inside of `transaction`, all of it is undone.» Never delete that row. When something is put back, mark it, with «`book.putBack(order)`¦`UPDATE taken SET back = true WHERE order_id = $1 AND NOT back RETURNING item, pieces`». If nothing was marked, there’s nothing to put back.',
     'In the `PayStep`, only two answers are clear: 201 and 402. «A 402 arrives as an `HttpClientErrorException`, and `e.getStatusCode() == HttpStatus.PAYMENT_REQUIRED` tells you. Any other `RestClientException` is `NoAnswer`.¦`ask` throws `NoAnswer` by itself if nobody is there. For every other status, you throw it.»',
     'Make two methods in the `Checkout`, one forwards and one backwards. Each has a `while` that looks at `step`. `goOn` looks at the state, and calls the right one. If the way forwards ends with a `Refused`, the state is `undoing` afterwards, and the way back can begin at once.',
   ],
@@ -1619,7 +1618,391 @@ module.exports = { Checkout }
     story: 'It’s going well, but people have to come to the kiosk in the rain, to buy an umbrella. So now there’s a `courier`, who brings it to them. That’s one more step, after the money: `CourierStep`. Another team has written it, and your `Checkout` has never heard of it. And the courier is the first one who can say no when everything is already paid. Nobody goes to the lighthouse in this weather.',
     files: courier,
   },
-  home: [],
+  home: [
+    file('stock/ShelfTest.java stock/shelf.test.js', `
+@SpringBootTest
+class ShelfTest {
+  @Autowired
+  private Shelf shelf;
+  @Autowired
+  private Goods goods;
+  @Autowired
+  private TakenBook book;
+
+  @BeforeEach
+  void fiveUmbrellas() {
+    book.deleteAll();
+    goods.deleteAll();
+    goods.save(new Good("Umbrella", 5));
+  }
+
+  private int left() {
+    return goods.findById("Umbrella").orElseThrow().getPieces();
+  }
+
+  @Test
+  void theSameOrderTakesOnce() {
+    shelf.take(7, "Umbrella", 2);
+    shelf.take(7, "Umbrella", 2);
+    shelf.take(8, "Umbrella", 1);
+    assertEquals(2, left());
+  }
+
+  @Test
+  void itPutsBackOnce() {
+    shelf.take(7, "Umbrella", 2);
+    shelf.putBack(7);
+    shelf.putBack(7);
+    shelf.putBack(8);
+    assertEquals(5, left());
+  }
+
+  @Test
+  void aLateRequestTakesNothing() {
+    shelf.take(7, "Umbrella", 2);
+    shelf.putBack(7);
+    shelf.take(7, "Umbrella", 2);
+    assertEquals(5, left());
+  }
+
+  @Test
+  void nobodyTakesMoreThanThereIs() {
+    assertThrows(Refusal.class, () -> shelf.take(7, "Umbrella", 6));
+    shelf.putBack(7);
+    assertEquals(5, left());
+  }
+}
+`, `
+const { test, beforeEach } = require('node:test')
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+const { PGlite } = require('@electric-sql/pglite')
+const { Shelf } = require('./shelf')
+
+let db
+let shelf
+beforeEach(async () => {
+  db = await PGlite.create() // a Postgres of its own, only in memory
+  await db.exec(readFileSync(join(__dirname, 'schema.sql'), 'utf8'))
+  shelf = new Shelf(work => db.transaction(one => work({
+    async query(text, values) {
+      const result = await one.query(text, values)
+      return { ...result, rowCount: result.affectedRows }
+    },
+  })))
+})
+/** There are five umbrellas in the beginning. */
+const left = async () => (await db.query("SELECT pieces FROM goods WHERE item = 'Umbrella'")).rows[0].pieces
+
+test('the same order takes once', async () => {
+  await shelf.take(7, 'Umbrella', 2)
+  await shelf.take(7, 'Umbrella', 2)
+  await shelf.take(8, 'Umbrella', 1)
+  assert.equal(await left(), 2)
+})
+
+test('it puts back once', async () => {
+  await shelf.take(7, 'Umbrella', 2)
+  await shelf.putBack(7)
+  await shelf.putBack(7)
+  await shelf.putBack(8)
+  assert.equal(await left(), 5)
+})
+
+test('a late request takes nothing', async () => {
+  await shelf.take(7, 'Umbrella', 2)
+  await shelf.putBack(7)
+  await shelf.take(7, 'Umbrella', 2)
+  assert.equal(await left(), 5)
+})
+
+test('nobody takes more than there is', async () => {
+  await assert.rejects(shelf.take(7, 'Umbrella', 6), { status: 409 })
+  await shelf.putBack(7)
+  assert.equal(await left(), 5)
+})
+`),
+    file('shop/PayStepTest.java shop/pay-step.test.js', `
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.test.util.ReflectionTestUtils;
+
+/** The step alone, with a bank that does what it's told. */
+class PayStepTest {
+  private final List<String> keys = new ArrayList<>();
+  private int status = 201;
+  private HttpServer bank;
+  private PayStep step;
+  private final Purchase purchase = new Purchase("a", "Umbrella", 1, "Ann", "Platform 3", 1900);
+
+  @BeforeEach
+  void openTheBank() throws IOException {
+    ReflectionTestUtils.setField(purchase, "id", 7L);
+    bank = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+    bank.createContext("/payments", request -> {
+      keys.add(request.getRequestHeaders().getFirst("Idempotency-Key"));
+      request.getRequestBody().readAllBytes();
+      request.sendResponseHeaders(status, -1);
+      request.close();
+    });
+    bank.start();
+    step = new PayStep("http://localhost:" + bank.getAddress().getPort());
+  }
+
+  @AfterEach
+  void closeTheBank() {
+    bank.stop(0);
+  }
+
+  @Test
+  void eachTryHasTheSameKey() {
+    status = 503;
+    assertThrows(NoAnswer.class, () -> step.run(purchase));
+    status = 201;
+    step.run(purchase);
+    assertEquals(List.of("order-7", "order-7"), keys);
+  }
+
+  @Test
+  void onlyAFourOhTwoIsANo() {
+    status = 402;
+    assertThrows(Refused.class, () -> step.run(purchase));
+    status = 400;
+    assertThrows(NoAnswer.class, () -> step.run(purchase));
+  }
+
+  @Test
+  void withoutABankNobodyKnows() {
+    bank.stop(0);
+    assertThrows(NoAnswer.class, () -> step.run(purchase));
+    assertThrows(NoAnswer.class, () -> step.undo(purchase));
+  }
+}
+`, `
+const { test, before, after } = require('node:test')
+const assert = require('node:assert/strict')
+const http = require('node:http')
+const { PayStep } = require('./pay-step')
+const { NoAnswer, Refused } = require('./step')
+
+/** A bank that does what it’s told. */
+let answer = { status: 201, wait: 0 }
+const keys = []
+const bank = http.createServer((req, res) => {
+  const { status, wait } = answer
+  keys.push(req.headers['idempotency-key'])
+  setTimeout(() => {
+    res.writeHead(status, { 'Content-Type': 'application/json' })
+    res.end('{}')
+  }, wait)
+})
+const purchase = { id: 7, card: 'Ann', total: 1900 }
+let step
+before(async () => {
+  await new Promise(ready => bank.listen(0, ready))
+  step = new PayStep(\`http://localhost:\${bank.address().port}\`)
+})
+after(() => {
+  bank.close()
+  bank.closeAllConnections()
+})
+
+test('each try has the same key', async () => {
+  answer = { status: 503, wait: 0 }
+  await assert.rejects(step.run(purchase), NoAnswer)
+  answer = { status: 201, wait: 0 }
+  await step.run(purchase)
+  assert.deepEqual(keys, ['order-7', 'order-7'])
+})
+
+test('only a 402 is a no', async () => {
+  answer = { status: 402, wait: 0 }
+  await assert.rejects(step.run(purchase), Refused)
+  answer = { status: 400, wait: 0 }
+  await assert.rejects(step.run(purchase), NoAnswer)
+})
+
+test('nobody waits long for a slow bank', async () => {
+  answer = { status: 201, wait: 5000 }
+  const start = Date.now()
+  await assert.rejects(step.run(purchase), NoAnswer)
+  assert.ok(Date.now() - start < 2000)
+})
+`),
+    file('shop/CheckoutTest.java shop/checkout.test.js', `
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+/** The checkout with steps of our own. The real worker has the day off, so that nobody gets in the way. */
+@SpringBootTest
+class CheckoutTest {
+  static class TestStep implements Step {
+    private final String name;
+    private final List<String> diary;
+    RuntimeException problem = null;
+    RuntimeException stuck = null;
+
+    TestStep(String name, List<String> diary) {
+      this.name = name;
+      this.diary = diary;
+    }
+
+    @Override
+    public String name() {
+      return name;
+    }
+
+    @Override
+    public void run(Purchase purchase) {
+      if (problem != null) throw problem;
+      diary.add("do " + name);
+    }
+
+    @Override
+    public void undo(Purchase purchase) {
+      if (stuck != null) throw stuck;
+      diary.add("undo " + name);
+    }
+  }
+
+  @MockitoBean
+  private Worker worker;
+  @Autowired
+  private Purchases purchases;
+
+  private final List<String> diary = new ArrayList<>();
+  private final TestStep one = new TestStep("one", diary);
+  private final TestStep two = new TestStep("two", diary);
+  private final TestStep three = new TestStep("three", diary);
+  private Checkout checkout;
+  private long id;
+
+  @BeforeEach
+  void somebodyBuysAnUmbrella() {
+    checkout = new Checkout(List.of(one, two, three), purchases);
+    id = purchases.save(new Purchase(UUID.randomUUID().toString(), "Umbrella", 1, "Ann", "Platform 3", 1900)).getId();
+  }
+
+  /** As the worker does it. If nobody answers, it comes again later. */
+  private String goOn() {
+    try {
+      checkout.goOn(purchases.findById(id).orElseThrow());
+    } catch (NoAnswer e) {
+      diary.add("wait");
+    }
+    return purchases.findById(id).orElseThrow().getState();
+  }
+
+  @Test
+  void allTheWay() {
+    assertEquals("done", goOn());
+    assertEquals("done", goOn());
+    assertEquals(List.of("do one", "do two", "do three"), diary);
+  }
+
+  @Test
+  void aNoAtTheEndGoesBackInReverse() {
+    three.problem = new Refused("Nobody goes there");
+    assertEquals("refused", goOn());
+    assertEquals(List.of("do one", "do two", "undo two", "undo one"), diary);
+    assertEquals("Nobody goes there", purchases.findById(id).orElseThrow().getWhy());
+  }
+
+  @Test
+  void withoutAnAnswerItGoesOnLater() {
+    two.problem = new NoAnswer("Nobody there");
+    assertEquals("open", goOn());
+    two.problem = null;
+    assertEquals("done", goOn());
+    assertEquals(List.of("do one", "wait", "do two", "do three"), diary);
+  }
+
+  @Test
+  void theWayBackGoesOnLaterAsWell() {
+    three.problem = new Refused("Nobody goes there");
+    one.stuck = new NoAnswer("Nobody there");
+    assertEquals("undoing", goOn());
+    one.stuck = null;
+    assertEquals("refused", goOn());
+    assertEquals(List.of("do one", "do two", "undo two", "wait", "undo one"), diary);
+  }
+}
+`, `
+const { test, beforeEach } = require('node:test')
+const assert = require('node:assert/strict')
+const { Checkout } = require('./checkout')
+const { NoAnswer, Refused } = require('./step')
+
+let diary
+let steps
+let checkout
+let saved
+beforeEach(() => {
+  diary = []
+  steps = ['one', 'two', 'three'].map(name => {
+    const step = {
+      name,
+      problem: null,
+      stuck: null,
+      async run() {
+        if (step.problem) throw step.problem
+        diary.push(\`do \${name}\`)
+      },
+      async undo() {
+        if (step.stuck) throw step.stuck
+        diary.push(\`undo \${name}\`)
+      },
+    }
+    return step
+  })
+  saved = { id: 7, step: 0, state: 'open', why: null }
+  // Think of a table: only what was saved is still there next time.
+  checkout = new Checkout(steps, { save: async purchase => { saved = { ...purchase } } })
+})
+
+/** As the worker does it. If nobody answers, it comes again later. */
+async function goOn() {
+  try {
+    await checkout.goOn({ ...saved })
+  } catch (error) {
+    if (!(error instanceof NoAnswer)) throw error
+    diary.push('wait')
+  }
+  return saved.state
+}
+
+test('all the way', async () => {
+  assert.equal(await goOn(), 'done')
+  assert.equal(await goOn(), 'done')
+  assert.deepEqual(diary, ['do one', 'do two', 'do three'])
+})
+
+test('a no at the end goes back in reverse', async () => {
+  steps[2].problem = new Refused('Nobody goes there')
+  assert.equal(await goOn(), 'refused')
+  assert.deepEqual(diary, ['do one', 'do two', 'undo two', 'undo one'])
+  assert.equal(saved.why, 'Nobody goes there')
+})
+
+test('without an answer, it goes on later', async () => {
+  steps[1].problem = new NoAnswer('Nobody there')
+  assert.equal(await goOn(), 'open')
+  steps[1].problem = null
+  assert.equal(await goOn(), 'done')
+  assert.deepEqual(diary, ['do one', 'wait', 'do two', 'do three'])
+})
+
+test('the way back goes on later as well', async () => {
+  steps[2].problem = new Refused('Nobody goes there')
+  steps[0].stuck = new NoAnswer('Nobody there')
+  assert.equal(await goOn(), 'undoing')
+  steps[0].stuck = null
+  assert.equal(await goOn(), 'refused')
+  assert.deepEqual(diary, ['do one', 'do two', 'undo two', 'wait', 'undo one'])
+})
+`),
+  ],
   // What's asked when it runs with Docker. A GET may need a moment, as a purchase can take one more round.
   live: [
     ['GET /api/shop/offers', undefined, 200, 'Neck pillow'],

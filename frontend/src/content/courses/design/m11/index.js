@@ -5,6 +5,8 @@ import { talk } from '../../../talk.js'
 import { own, together } from '../../sql/parts.js'
 import { kafkaFiles, settingsFile } from '../kafka.js'
 import { check, code, file, lit } from '../parts.js'
+import build from './build.js'
+import test from './test.js'
 
 // ---- Our own classes, for the checks ----
 const TEST_CARDS = file('TestCards.java test-cards.js', `
@@ -1174,7 +1176,7 @@ module.exports = { Saga }
 
   'design-resume': {
     mode: 'write', file: either('shop/Checkout.java', 'shop/checkout.js'), services: ['shop'], peers: ['stock', 'bank', 'packers'], database: true,
-    story: 'At 12:14, the shop got an update, and started again. That took four seconds. At 12:14, it had also just taken Ann’s money. When it came back, it didn’t remember a thing. Her umbrella is still on the shelf, with her name on it.',
+    story: 'At 12:14, the shop got an update, and started again. That took four seconds. Just before that, it had taken Ann’s money. When it came back, it didn’t remember a thing. Her umbrella is still on the shelf, with her name on it.',
     learn: [
       'A program can stop between any two lines: an update, no more memory, a cable. Whatever was only in a variable is gone. So everything that has to go on needs a place in the **database**.',
       'Write down **how far** each order is, after every step: `new`, `taken`, `paid`, `sent`. At the start, look for all that aren’t finished, and go on from there. You don’t need a second program for that. It’s the same code as the first time.',
@@ -1921,4 +1923,4 @@ ORDER BY id;`,
   },
 }
 
-export default { lessons }
+export default { lessons, build, test }

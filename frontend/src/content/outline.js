@@ -163,7 +163,7 @@ export const OUTLINE = [
   },
   {
     id: 'design', letter: 'D', name: 'System design', about: 'Decide which classes and which services a program needs, and defend it. In Java or JavaScript.', languages: true,
-    parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }, { id: 'design-2', name: 'Big systems', about: 'From one server to millions of people, and what breaks on the way.', size: 5 }, { id: 'design-3', name: 'Microservices', about: 'Several small programs that need each other, and what to do when one of them is away.', size: 1 }],
+    parts: [{ id: 'design-1', name: 'Code design', about: 'How to split a program into classes, so that the next wish isn’t a disaster.', size: 4 }, { id: 'design-2', name: 'Big systems', about: 'From one server to millions of people, and what breaks on the way.', size: 5 }, { id: 'design-3', name: 'Microservices', about: 'Several small programs that need each other, and what to do when one of them is away.', size: 2 }],
     modules: [
       {
         name: 'Classes with one job', about: 'Find the classes in a story, and give each of them one job.', build: ['The car park', 'One class each for the tickets, the prices and the places.'],
@@ -215,11 +215,15 @@ export const OUTLINE = [
         project: { name: 'The station kitchen', repo: 'station-kitchen', about: 'People on the train order food, and the kitchen at the next station cooks it. Each service has its own data, and they tell each other what has happened.' },
         stops: [['design-cut', 'Where to cut', 'The price that changed overnight', 50], ['design-client', 'Ask another service', 'How much is a soup?', 50], ['design-alone', 'And if nobody answers?', 'Half a minute for one line', 55], ['design-contract', 'Don’t break the others', 'One field fewer', 50], ['design-door', 'One door', 'Which counter was it?', 55], ['design-events', 'Tell it to everyone', 'Three calls after every order', 55]],
       },
+      {
+        name: 'Money and promises', about: 'Keep an order right when half of it fails.', build: ['A checkout', 'A kiosk where nobody pays for nothing, even if the power goes out in the middle.'],
+        project: { name: 'Forgot something?', repo: 'station-kiosk', about: 'A kiosk for what people have left at home. A shop, a shelf, a bank and a courier work on each purchase. If one of them says no, or doesn’t answer, everybody gets back what they had.' },
+        stops: [['design-pay-once', 'Pay once', 'One ticket, paid twice', 55], ['design-ask-again', 'No answer isn’t a no', 'Nine euros for nothing', 55], ['design-saga', 'Undo what you did', 'A hotel, but no boat', 55], ['design-resume', 'Where was I?', 'Four seconds without a memory', 60], ['design-order', 'In the right order', 'Sixty people on platform 4', 55], ['design-nightly', 'Count it up at night', '36 euros too few', 50]],
+      },
     ],
     soon: [
       {
         name: 'Microservices', modules: [
-          ['Money and promises', 'Keep an order right when half of it fails.', 'A checkout'],
           ['The interview', 'From an empty board to a system you can defend.', 'A ticket platform of four services'],
         ],
       },
