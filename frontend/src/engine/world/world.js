@@ -26,7 +26,22 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
   /** Runs something of the learner's, and lets time pass until it's done. */
   world.run = work => (clock ? clock.drive(work) : work())
   /** Lets time pass, whether somebody waits or not. */
-  world.forward = async ms => { if (clock) await clock.pass(ms); else world.now += ms }
+  world.forward = async ms => {
+    if (clock) return clock.pass(ms)
+    const until = world.now + ms
+    for (let next = nextTimer(); next?.at <= until; next = nextTimer()) ring(next)
+    world.now = Math.max(world.now, until)
+  }
+
+  // ---- Timers in Java. The clock for JavaScript has its own. ----
+  let timers = [] // { service, at, every, rate, run }
+  const nextTimer = () => timers.reduce((a, b) => (!a || b.at < a.at ? b : a), null)
+  function ring(t) {
+    world.now = Math.max(world.now, t.at)
+    t.at = t.rate ? t.at + t.every : Infinity // Nobody rings it while it's at work.
+    try { t.run() } catch (e) { if (!(e instanceof Died && e.service === t.service)) throw e }
+    if (!t.rate) t.at = world.now + t.every
+  }
 
   // ---- Services ----
   /**
@@ -46,10 +61,14 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
     s.gone = new Promise(done => { s.leave = done })
     s.app = await s.make(s.kept)
     s.up = true
+    if (!s.app.timers?.length) return
+    timers.push(...s.app.timers.map(t => ({ ...t, service: name, at: world.now + t.first })))
+    await world.forward(50)
   }
   function pull(s) {
     if (!s.up) return
     s.up = false
+    timers = timers.filter(t => t.service !== s.name)
     const { app } = s
     s.app = null
     s.leaving = Promise.resolve(app.stop()).then(kept => { s.kept = kept })

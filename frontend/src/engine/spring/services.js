@@ -24,6 +24,7 @@ export async function startServices(names, list, { page, settings = {}, peers = 
       heard()
       return {
         app,
+        timers: app.timers.map(t => ({ ...t, run() { const error = t.run(); if (error) world.thrown.push({ service: name, error }); heard() } })),
         handle({ method, path, headers, body }) {
           const res = app.request(method, path, { rawBody: body === '' ? undefined : body, headers })
           if (res.thrown) world.thrown.push({ service: name, error: res.thrown })

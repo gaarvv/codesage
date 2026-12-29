@@ -54,9 +54,12 @@ export function playIn(world, words) {
   /** One thing after the other, so that the drawing shows one click at a time. */
   const alone = work => { const mine = turn.then(work); turn = mine.catch(() => {}); return mine }
   async function shown(work) {
+    world.talk.length = 0
     await world.forward(Math.min(IDLE, Math.max(0, Date.now() - world.now)))
     world.now = Math.max(world.now, Date.now())
-    world.talk.length = 0
+    await world.kafka.settle()
+    await world.clock?.calm()
+    const meanwhile = world.talk.splice(0) // What they did by themselves since the last time, because of a timer.
     world.thrown.length = 0
     const began = world.now
     const out = await work()
@@ -65,7 +68,7 @@ export function playIn(world, words) {
     await world.clock?.calm()
     world.hear?.forEach(f => f())
     const [first] = world.thrown.splice(0)
-    return { ...out, ms, talk: world.talk.slice(), logs: world.logs.splice(0), thrown: first && words(first.error), states: states() }
+    return { ...out, ms, meanwhile, talk: world.talk.slice(), logs: world.logs.splice(0), thrown: first && words(first.error), states: states() }
   }
   const states = () => Object.fromEntries([...world.services.values()].map(s => [s.name, !s.up ? 'off' : s.slow ? 'slow' : 'on']))
   return {

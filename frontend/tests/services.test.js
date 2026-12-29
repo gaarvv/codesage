@@ -75,3 +75,28 @@ describe.each(['spring', 'node'])('several services with %s', kind => {
     expect(back.talk.map(s => s.kind)).toEqual(['starts', 'hears'])
   })
 })
+
+describe('timers in Java', () => {
+  const app = scheduled => ({ 'shop/Shop.java': `@Configuration @EnableScheduling class Clock {}\n@RestController class Shop {\n  private int rounds = 0;\n  ${scheduled}\n  void round() { rounds++; }\n  @GetMapping("/rounds") int rounds() { return rounds; }\n}` })
+  const count = async (scheduled, ms) => {
+    let rounds
+    const out = await spring.grade({ level: { kind: 'spring', services: ['shop'], given: [], checks: [{ name: 'it', async run(t) { await t.forward(ms); rounds = (await t.http('GET', '/rounds')).body } }] }, files: app(scheduled) })
+    return out.error?.message ?? out.tests[0].message ?? rounds
+  }
+  it.each([
+    ['@Scheduled(fixedDelay = 1000)', 5100, 6], ['@Scheduled(fixedRate = 2 * 1000)', 5100, 3], ['@Scheduled(fixedDelayString = "${every:1000}", initialDelay = 3000)', 5100, 3], ['', 5000, 0],
+  ])('%s, for %d ms', async (scheduled, ms, rounds) => expect(await count(scheduled, ms)).toBe(rounds))
+  it.each([['@Scheduled', /Exactly one of the/], ['@Scheduled(cron = "0 3 * * *")', /no cron in here/]])('complains about %s', async (scheduled, message) => expect(await count(scheduled, 10)).toMatch(message))
+
+  it('goes on after an exception, and says so', async () => {
+    const out = await spring.grade({ level: { kind: 'spring', services: ['shop'], given: [], checks: [{ name: 'it', async run(t) { await t.forward(2500); t.assert.equal((await t.http('GET', '/rounds')).body, 3) } }] }, files: { 'shop/Shop.java': app('@Scheduled(fixedDelay = 1000)')['shop/Shop.java'].replace('rounds++;', 'rounds++; throw new IllegalStateException("Oh no");') } })
+    expect(out.ok).toBe(true)
+    expect(out.logs.filter(l => l.level === 'error')).toHaveLength(3)
+  })
+
+  it('brings several beans of one type in the order of @Order', async () => {
+    const code = `interface Step { String name(); }\n@Component @Order(3) class C implements Step { public String name() { return "c"; } }\n@Component class Z implements Step { public String name() { return "z"; } }\n@Component @Order(1) class A implements Step { public String name() { return "a"; } }\n@Component @Order(2) class B implements Step { public String name() { return "b"; } }\n@RestController class Steps { private final List<Step> steps; Steps(List<Step> steps) { this.steps = steps; } @GetMapping("/steps") List<String> all() { return steps.stream().map(Step::name).toList(); } }`
+    const out = await spring.grade({ level: { kind: 'spring', given: [], checks: [{ name: 'it', async run(t) { t.assert.equal((await t.http('GET', '/steps')).body, ['a', 'b', 'c', 'z']) } }] }, files: { 'App.java': code } })
+    expect(out.error?.message ?? out.tests[0].message).toBeUndefined()
+  })
+})

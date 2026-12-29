@@ -79,9 +79,11 @@ export function installRest(rt, { world, name }) {
   }
 
   // ---- Asking ----
+  let warned = false
   function send(r) {
     if (r.answer) return r.answer
     if (!/^https?:\/\//.test(r.url)) raise('IllegalArgumentException', 'URI with undefined scheme', 'Say where the service is: RestClient.create("http://localhost:8080"), or with baseUrl( … ).')
+    if (rt.inTransaction?.() && !warned) { warned = true; rt.log('hint', `This asks ${new URL(r.url).hostname} while a transaction is open. Until the answer is here, a connection to the database is taken, and nothing is really written down. Ask before the transaction, or after it.`) }
     const { reply, fail, to } = world.askNow(name, r.url, { method: r.method, headers: r.headers, body: r.body }, r.limit)
     if (reply) return (r.answer = reply)
     const [cause, message, said, hint] = {

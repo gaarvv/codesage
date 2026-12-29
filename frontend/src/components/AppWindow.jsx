@@ -9,6 +9,16 @@ const LINES = 40 // of what the app printed
 const SAME_CLICK = 500 // Requests that follow this quickly, in milliseconds, belong to the same click.
 
 /**
+ * Puts one more request to what the last click made them say. A page that only looks again, by itself,
+ * doesn’t push a click away. What the services did meanwhile, because of a timer, does.
+ */
+function told(all, request, meanwhile, fresh) {
+  if (meanwhile.length) return [{ talk: meanwhile }, request]
+  if (request.looks && all.some(s => !s.looks)) return all
+  return fresh ? [request] : [...all, request]
+}
+
+/**
  * The finished web page, run by the learner's code. The app keeps running until it's
  * started again. That happens by itself when somebody comes back to it with new code.
  */
@@ -51,10 +61,10 @@ export default function AppWindow({ build, files, active }) {
       if (!frame.current || source !== frame.current.contentWindow || data?.type !== 'ask') return // Only our own page gets an answer.
       const print = lines => { if (lines?.length) setLogs(all => [...all, ...lines].slice(-LINES)) }
       const now = click.current
-      if (!now.open++ && performance.now() - now.ended > SAME_CLICK) setSaid([])
+      const fresh = !now.open++ && performance.now() - now.ended > SAME_CLICK
       try {
-        const { status, headers, text, thrown, logs: printed, talk: words, states } = await app.link.ask(data)
-        if (states) { setSaid(all => [...all, { looks: data.method === 'GET', talk: words }]); setApp(a => (a.number === app.number ? { ...a, states } : a)) }
+        const { status, headers, text, thrown, logs: printed, talk: words, meanwhile = [], states } = await app.link.ask(data)
+        if (states) { setSaid(all => told(all, { looks: data.method === 'GET', talk: words }, meanwhile, fresh)); setApp(a => (a.number === app.number ? { ...a, states } : a)) }
         print([...printed, ...(thrown ? [{ level: 'error', text: thrown }] : [])])
         source.postMessage({ type: 'answer', id: data.id, status, headers, text }, '*')
       } catch (e) {

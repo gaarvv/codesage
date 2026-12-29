@@ -66,9 +66,20 @@ class OrderController {
 
 const MENU_JAVA = `record Dish(long id, String name, int price) {}
 
+@Configuration
+@EnableScheduling
+class Clock {}
+
 @RestController
 class Menu {
   private final Map<Long, Dish> dishes = Map.of(7L, new Dish(7, "Soup", 450));
+  private int rounds = 0;
+
+  @Scheduled(fixedDelay = 1000)
+  void round() { rounds++; }
+
+  @GetMapping("/rounds")
+  int rounds() { return rounds; }
 
   @GetMapping("/dishes/{id}")
   Dish one(@PathVariable long id) {
@@ -242,7 +253,10 @@ app.get('/dishes/:id', (req, res) => {
   if (!dish) return res.status(404).json({ error: 'Not on the menu' })
   res.json(dish)
 })
-${start()}`,
+
+let rounds = 0
+app.get('/rounds', (req, res) => res.json(rounds))
+${start('\n  setInterval(() => { rounds++ }, 1000)')}`,
   'kitchen/events.js': EVENTS_JS,
   'kitchen/app.js': `const express = require('express')
 const { listen } = require('./events')
@@ -330,6 +344,17 @@ export const CHECKS = [
     t.assert.equal(menu.calls.map(c => c.path), ['/dishes/3'])
     await menu.stop()
     t.assert.equal((await order(t)).status, 503)
+  } },
+  { name: 'do something every second, as long as they are on', async run(t) {
+    const rounds = async () => (await t.at('menu').http('GET', '/rounds')).body
+    const before = await rounds()
+    await t.forward(2500)
+    const after = await rounds()
+    t.assert.ok([2, 3].includes(after - before), `${after - before} rounds in 2.5 seconds`)
+    await t.stop('menu')
+    await t.forward(2000)
+    await t.start('menu')
+    t.assert.ok(await rounds() < 2, 'It has forgotten everything, and begins again')
   } },
   { name: 'hear what others tell them, by key', async run(t) {
     for (const [key, dish] of [['8', 'Pie'], ['5', 'Rice'], ['8', 'Jam']]) await t.tell('orders', key, { id: Number(key), dish, price: 1 })

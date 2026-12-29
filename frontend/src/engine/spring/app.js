@@ -11,6 +11,7 @@ import { installSecurity, SECURITY_TYPES } from './security.js'
 import { BEANS, KNOWN, REASON, STATUS, VERBS } from './names.js'
 import { installRedis, REDIS_TYPES } from './redis.js'
 import { installRest, REST_TYPES } from './rest.js'
+import { timersOf } from './timers.js'
 import { installAddresses } from './uri.js'
 import { createWorld } from '../world/world.js'
 
@@ -130,6 +131,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   const rest = installRest(rt, { world, name: called })
   const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown })
   const db = createDatabase(rt)
+  rt.inTransaction = () => db.inside
   const own = [...rt.classes.values()].filter(c => !c.native)
 
   rt.extraMethods.MethodArgumentNotValidException = {
@@ -190,6 +192,9 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     return bean
   }
   const matching = type => sources.filter(s => s.type === type.name || rt.also[s.type]?.includes(type.name) || (s.cls && rt.isA(s.cls, type.name) && type.name !== 'Object'))
+  /** Several beans of one type come in the order of their @Order. Those without one come last. */
+  const placeOf = s => { const a = mark(s.marks ?? s.cls, 'Order'); return a ? Number(constant(a.args.value) ?? Infinity) : Infinity }
+  const inOrder = list => list.map(s => [placeOf(s), s]).sort(([a], [b]) => (a === b ? 0 : a - b)).map(([, s]) => s)
   /** @Value("${fare.per-zone:4}"): a setting, and what to use without it. */
   function setting(a, type, line) {
     const text = constant(a.args.value) ?? ''
@@ -205,7 +210,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (type.name === 'HttpSecurity') return security.http()
     if (type.name === 'StringRedisTemplate') return redis.template
     if (type.name === 'KafkaTemplate') return kafka.template
-    if (type.name === 'List' || type.name === 'Collection') return new JList(matching(type.args[0]).map(get))
+    if (type.name === 'List' || type.name === 'Collection') return new JList(inOrder(matching(type.args[0])).map(get))
     if (type.name === 'Set') return rt.library.construct.LinkedHashSet(new JList(matching(type.args[0]).map(get)))
     if (type.name === 'Map' && type.args[0]?.name === 'String') return rt.library.makeMap(matching(type.args[1]).map(s => [beanName(s), get(s)]))
     const found = matching(type)
@@ -282,6 +287,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     const bean = get(sources.find(s => s.id === cls.name))
     return kafka.listen({ cls, method, topics: filled(topics ?? value), group, early: settings['spring.kafka.consumer.auto-offset-reset'] === 'earliest', valueOf: constant, invoke: args => db.inRequest(() => rt.invoke(bean, method.name, args, method.line)) })
   }))
+  const timers = timersOf(own, { get: cls => get(sources.find(s => s.id === cls.name)), rt, inRequest: db.inRequest, setting: text => filled({ t: 'literal', value: text })[0] })
   const guard = security.guard(type => { const found = matching({ name: type })[0]; return found ? get(found) : null })
 
   // ---- Requests ----
@@ -406,5 +412,5 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     rt.invokeMethod(null, at.m, at.m.params.map(() => new JArray([], 'String')))
   }
 
-  return { rt, redis, db, request, leave: () => ears.forEach(e => e.leave()), routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
+  return { rt, redis, db, request, timers, leave: () => ears.forEach(e => e.leave()), routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
 }
