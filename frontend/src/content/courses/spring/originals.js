@@ -73,6 +73,7 @@ const levels = [
       { name: 'It says Line open', run: async ({ request, assert }) => assert.equal((await request('GET', '/status')).body, 'Line open', 'the text') },
     ],
     hints: ['The label for the class comes first: `@RestController`.', 'Inside the class, `@GetMapping("/status")` goes right above its method.', 'Close the method with one `}` and the class with another.'],
+    used: 'Every app on your phone talks to addresses like this one. Netflix alone runs hundreds of small Spring Boot servers that answer them.',
     takeaway: 'An annotation always describes the thing right below it. Most of Spring works this way.',
   },
   {
@@ -92,6 +93,7 @@ const levels = [
       { name: 'It sends the train as JSON', run: async ({ request, assert }) => assert.equal((await request('GET', '/trains/featured')).body, { id: 1, name: 'Blossom Express', seats: 320 }, 'the answer') },
     ],
     hints: ['The record is one line: `record Train(int id, String name, int seats) {}`.', 'The method now gives back a train, so change `String featured()` to `Train featured()`.', '`return new Train(1, "Blossom Express", 320);`'],
+    used: 'Open the network tab of your browser on any big website. The JSON that comes back was a record or a class on the server a moment ago.',
     takeaway: 'The field names in your record are the field names in the JSON. Rename one and every app that reads it breaks.',
   },
   {
@@ -112,6 +114,7 @@ const levels = [
       { name: 'A zone that isn’t a number is refused', run: async ({ request, assert }) => assert.equal((await request('GET', '/fares/north')).status, 400, 'the status') },
     ],
     hints: ['Both values go in the method’s brackets: `Fare fare( … , … )`.', '`@PathVariable int zones, @RequestParam(defaultValue = "1") int adults`', '`return new Fare(zones, adults, zones * 4 * adults);`'],
+    used: '`/users/42/playlists?limit=20` is how Spotify, GitHub and nearly every public API are built: the thing in the path, the wishes behind the question mark.',
     takeaway: 'Use the path for which thing you want, and the query for how you want it.',
   },
   {

@@ -2,7 +2,7 @@
 import { ask, asks, careful, gives, status, tidy, works } from '../../checks.js'
 import { travel, watch } from '../../film.js'
 import { file } from './parts.js'
-import m2 from './m2.js'
+import { OFFICE } from './office.js'
 
 const lessons = {
   'spring-interfaces': {
@@ -146,11 +146,12 @@ const build = {
     'LongTripDiscount.java': '',
     'application.properties': 'fares.per-zone=4\nfares.booking=2\n',
   },
+  before: OFFICE,
   drops: ['Fares.java'],
   solution: {
-    'Quote.java': m2.build.solution['Quote.java'],
-    'Trip.java': m2.build.solution['Trip.java'],
-    'NewTrip.java': m2.build.solution['NewTrip.java'],
+    'Quote.java': OFFICE['Quote.java'],
+    'Trip.java': OFFICE['Trip.java'],
+    'NewTrip.java': OFFICE['NewTrip.java'],
     'TripController.java': `@RestController
 @RequestMapping("/trips")
 class TripController {

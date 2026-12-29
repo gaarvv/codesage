@@ -109,7 +109,7 @@ describe('the way through a course', () => {
 describe('the project', () => {
   it('grows from build to build', () => {
     for (const { build, line, m } of builds) {
-      const before = !m.own && builds.find(b => b.line === line && b.build.number === build.number - 1)
+      const before = !m.own && builds.find(b => b.line === line && !b.m.own && b.build.number === build.number - 1)
       const mine = { ...before?.build?.solution, 'mine.txt': 'my own file' }
       const { files, practice } = openBuild(build, { files: before ? mine : {}, at: before ? build.number - 1 : 0 })
       expect(practice).toBe(null)

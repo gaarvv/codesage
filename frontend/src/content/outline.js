@@ -134,8 +134,9 @@ export const OUTLINE = [
         stops: [['spring-values', 'Values and methods', 'What does it cost?', 20], ['spring-if', 'Decisions', 'Children ride for less', 25], ['spring-records', 'Records', 'One ticket, all its facts', 25], ['spring-loops', 'Lists and loops', 'Add up the basket', 30], ['spring-text', 'Text', 'Tidy up a typed name', 30], ['spring-maps', 'Maps', 'How many of each?', 30], ['spring-streams', 'Streams', 'Say what you want', 35], ['spring-fault-null', 'Read an error', 'The counter that said 500', 40, 'incident']],
       },
       {
-        name: 'Your first API', about: 'Answer requests with the right data and the right status.', build: ['The trips API', 'Open the ticket office: list, find, add and cancel trips.'],
-        stops: [['spring-1', 'First controller', 'Is the line open?', 20], ['spring-2', 'Records to JSON', 'Send a train as JSON', 30], ['spring-3', 'Paths and queries', 'What does a ticket cost?', 30], ['spring-filter', 'Filters', 'Trips to Calder', 35], ['spring-post', 'Create with POST', 'A new trip', 40], ['spring-change', 'Change and delete', 'Move it, cancel it', 40]],
+        name: 'Your first API', about: 'Answer requests with the right data and the right status.', build: ['Battleships', 'A game server that keeps the ships secret, and a robot that shoots back.'], buildId: 'spring-ships',
+        project: { name: 'Battleships', repo: 'battleships-server', about: 'A game server for Battleships, with a sea chart in the browser and a robot that shoots back.' },
+        stops: [['spring-1', 'First controller', 'Is the line open?', 20], ['spring-2', 'Records to JSON', 'Send a train as JSON', 30], ['spring-3', 'Paths and queries', 'What does a ticket cost?', 30], ['spring-filter', 'Filters', 'Trips to Calder', 35], ['spring-post', 'Create with POST', 'A new trip', 40], ['spring-change', 'Change and delete', 'Move it, cancel it', 40], ['spring-fault-400', 'Whose mistake is it?', 'Four warnings, one culprit', 45, 'incident']],
       },
       {
         name: 'Services and beans', about: 'Split your code into parts, and let Spring connect them.', build: ['Split it up', 'Move the rules out of the controller and into services.'],
