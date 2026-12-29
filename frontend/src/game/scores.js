@@ -7,7 +7,7 @@ export const TASKS = 2
 const QUESTION_POINTS = 8
 const TASK_POINTS = 30
 
-/** What a build is judged on, and what each part is worth. A build has either `careful` or `rule`. */
+/** What a build is judged on, and what each part is worth. If there are more than 100 points, each of them counts for less. */
 export const GROUPS = {
   works: { name: 'It works', points: 60 },
   careful: { name: 'It handles bad input', points: 25 },
@@ -25,6 +25,9 @@ export function scoreBuild(tests) {
   const passed = groups.length > 0 && share(groups[0].tests) === 1
   return { parts, passed, score: Math.min(100, Math.round(groups.reduce((n, g) => n + (g.points / most) * 100 * share(g.tests), 0))) }
 }
+
+/** How many of the 100 points a kind of check is worth in this build. */
+export const worth = (build, id) => scoreBuild(build.checks).parts.find(p => p.id === id).of
 
 /** `right` is how many questions were right. `tasks` has a number from 0 to 1 for each coding task. */
 export const scoreTest = (right, tasks) => Math.round(right * QUESTION_POINTS + tasks.reduce((n, t) => n + t * TASK_POINTS, 0))

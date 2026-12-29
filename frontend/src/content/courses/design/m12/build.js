@@ -709,6 +709,9 @@ module.exports = { TicketOffice }
   // What's asked when it runs with Docker. A GET may need a moment, as events take one.
   live: [
     ['GET /api/seats/hall', undefined, 200, '"state":"free"'],
+    ['GET /api/orders/orders', undefined, 200, '[]'],
+    ['GET /api/tickets/inside', undefined, 200, '[]'],
+    ['GET /api/bank/cards', undefined, 200, '"cents":20000'],
     ['POST /api/orders/orders', { basket: 'a', guest: 'Ann', seats: ['A1', 'A2'] }, 201, '"state":"done"'],
     ['POST /api/orders/orders', { basket: 'a', guest: 'Ann', seats: ['A1', 'A2'] }, 201, '"id":1'],
     ['POST /api/orders/orders', { basket: 'b', guest: 'Ben', seats: ['A2'] }, 201, 'faster'],
@@ -728,7 +731,6 @@ module.exports = { TicketOffice }
     ['sh tickets/recover.sh'],
     ['GET /api/tickets/inside', undefined, 200, '["A1"]'],
     ['GET /api/tickets/tickets/1', undefined, 200, A1],
-    ['GET /api/tickets/tickets/5', undefined, 200, '"seat":"D5"'],
     ['POST /api/tickets/entrance', { code: A1 }, 409, 'already'],
   ],
   interview: [

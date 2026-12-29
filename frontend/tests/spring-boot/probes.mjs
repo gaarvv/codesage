@@ -371,6 +371,14 @@ ${controller(`  private final Notes notes; private final Desk desk; Probe(Notes 
   @GetMapping("/crash") String crash() { notes.save(new Note("abcdef", "x")); return "never"; }`)}`,
     requests: get('/five', '/six', '/most', '/more', '/rename', '/none', '/crash') },
 
+  { name: 'a number of its own, and a version', code: `
+@Entity class Seat { @Id String name; int holder; @Version Integer version; protected Seat() {} Seat(String name, int holder) { this.name = name; this.holder = holder; } }
+interface Seats extends JpaRepository<Seat, String> { }
+${controller(`  private final Seats seats; Probe(Seats seats) { this.seats = seats; }
+  @GetMapping("/take/{holder}") String take(@PathVariable int holder) { try { return "taken " + seats.save(new Seat("A1", holder)).version; } catch (DataIntegrityViolationException e) { return "too late " + seats.findById("A1").get().holder; } }
+  @GetMapping("/change/{holder}") String change(@PathVariable int holder) { Seat s = seats.findById("A1").get(); s.holder = holder; return "changed " + seats.save(s).version + " " + seats.count(); }`)}`,
+    requests: get('/take/1', '/take/2', '/change/3', '/take/4') },
+
   { name: 'queries written by hand', code: `${ONLY_BOOK}
 interface Books extends JpaRepository<Book, Long> {
   @Query("SELECT b FROM Book b WHERE b.pages > :least AND b.read = false ORDER BY b.pages DESC, b.title")

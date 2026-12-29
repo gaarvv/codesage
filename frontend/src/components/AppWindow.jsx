@@ -22,7 +22,7 @@ function told(all, request, meanwhile, fresh) {
  * The finished web page, run by the learner's code. The app keeps running until it's
  * started again. That happens by itself when somebody comes back to it with new code.
  */
-export default function AppWindow({ build, files, active }) {
+export default function AppWindow({ build, files, loses, active }) {
   const frame = useRef(null)
   const [app, setApp] = useState(null) // { number, files, link, state: 'starting' | 'open' | 'broken', error }
   const [logs, setLogs] = useState([])
@@ -99,7 +99,7 @@ export default function AppWindow({ build, files, active }) {
   return (
     <div className="window" data-services={services ? true : undefined}>
       <div className="window-bar">
-        {services && app?.state === 'open' && app.states ? <Switches states={app.states} loses={build.loses} onFlip={flip} /> : <span className="window-address">localhost:{services ? 8080 : PORTS[build.kind]}</span>}
+        {services && app?.state === 'open' && app.states ? <Switches states={app.states} loses={loses} onFlip={flip} /> : <span className="window-address">localhost:{services ? 8080 : PORTS[build.kind]}</span>}
         <button className={`btn ${old ? 'btn-main' : 'btn-quiet'}`} onClick={start} disabled={app?.state === 'starting'}>{old ? 'Start with your new code' : 'Start again'}</button>
       </div>
       {app?.state === 'broken' ? <div className="window-broken"><p>Your app doesn’t start yet. Here’s why.</p><Problem error={app.error} /></div>

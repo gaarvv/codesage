@@ -296,7 +296,7 @@ function Workshop({ build, m, tab, setTab }) {
           {start.practice && at === 'job' && <p className="note">{PRACTICE[start.practice]}</p>}
           {at === 'job' && (
             <>
-              {known && <NewRule rule={build.rule} copes={copes} drawn={drawn} onRead={drawn ? undefined : read} />}
+              {known && <NewRule build={build} copes={copes} drawn={drawn} onRead={drawn ? undefined : read} />}
               {known && !drawn && <Goals report={report} />}
               <div className="sage-story"><Owl size={76} /><p className="bubble"><Rich>{build.intro}</Rich></p></div>
               {drawn && <Suspense fallback={null}><Reach build={build} report={report} known={known} drawing={readDrawing(files[FILE] ?? '')} evenings={evenings} busy={busy} /></Suspense>}
@@ -350,7 +350,7 @@ function Workshop({ build, m, tab, setTab }) {
         <Celebrate
           line={build.line} reward={reward} next={next} onClose={leaveParty}
           title={copes === 'no' ? `${build.name} works` : `${build.name} is built`}
-          news={isDesign && party === 'first' && <NewRule rule={build.rule} drawn={drawn} copes={copes === 'ok' ? 'untouched' : 'no'} />}
+          news={isDesign && party === 'first' && <NewRule build={build} drawn={drawn} copes={copes === 'ok' ? 'untouched' : 'no'} />}
           learned={copes === 'no' ? undefined : build.takeaway}
           stayFirst={copes === 'no'} stay={copes === 'no' ? `Change my ${drawn ? 'drawing' : 'code'}` : 'Look at my score'}
         >

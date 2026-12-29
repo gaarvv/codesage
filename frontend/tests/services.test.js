@@ -17,6 +17,19 @@ describe.each(['spring', 'node'])('several services with %s', kind => {
 
   it.each(CHECKS)('$name', ({ run }) => passes(run))
 
+  it('can lose what they know, and hear all of it again', () => passes(async t => {
+    await order(t)
+    await order(t)
+    await t.settle()
+    const cooked = async () => (await t.at('kitchen').http('GET', '/tickets')).body
+    const before = await cooked()
+    t.assert.equal(before.length, 2)
+    await t.wipe('kitchen')
+    t.assert.equal(await cooked(), before)
+    await t.wipe('orders') // Nobody tells it anything, so it begins with nothing.
+    t.assert.equal((await t.at('orders').http('GET', '/orders')).body, [])
+  }))
+
   it('start with nothing for the next check', async () => {
     const run = async t => { t.assert.equal((await order(t)).body.id, 1) }
     const out = await engine.grade({ level: level(kind, ['one', 'two'].map(name => ({ name, group: 'works', run }))), files: files() })
