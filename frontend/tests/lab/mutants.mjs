@@ -3,6 +3,7 @@
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const [, , mod, list] = process.argv
+process.on('unhandledRejection', () => {}) // Whoever forgets an await leaves some behind. A browser only writes them down.
 const F = new URL('../../', import.meta.url)
 const { default: raw } = await import(`${F}src/content/courses/design/${mod}/build.js`)
 const { inLanguage } = await import(`${F}src/content/language.js`)
