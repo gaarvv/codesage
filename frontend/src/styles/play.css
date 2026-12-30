@@ -5,6 +5,10 @@
   position: relative; background: var(--wash, var(--paper)); height: calc(100dvh - 66px); min-height: 480px;
 }
 .play:has(> .workbar) { height: 100dvh; }
+/* The page itself never scrolls here, only its panes do. So whatever is placed inside a pane has to belong to it, also the
+   words that only screen readers get. Otherwise they stick out below, and the page grows by as much. */
+.play { overflow: clip; }
+.play :is(.brief, .bench-out, .result-body, .tiles, .table-scroll, .docs, .uml, .stage-checks, .window, .window-broken, .window-talk, .logs, .board-tools, .sys-frame) { position: relative; }
 .sandbox { grid-template-rows: minmax(0, 1fr); }
 .play-head { --stop: var(--ink); --hole: var(--panel); display: flex; align-items: center; gap: 14px; padding: 4px var(--pad); background: var(--panel); }
 .play-head .strip { flex: 0 1 calc(var(--stops) * 24px); min-width: 0; }
@@ -383,7 +387,7 @@ details[open] > .check-head > svg:last-child { transform: rotate(180deg); }
 @media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
 
 @media (max-width: 940px) {
-  .play, .play:has(> .workbar) { display: flex; flex-direction: column; height: auto; min-height: 100dvh; }
+  .play, .play:has(> .workbar) { display: flex; flex-direction: column; height: auto; min-height: 100dvh; overflow: visible; }
   /* The name goes away as you scroll, and the tools stay. */
   .workbar { display: contents; }
   .workbar-where { min-height: 58px; padding-inline: 8px 60px; background: var(--sign); color: #fff; }
