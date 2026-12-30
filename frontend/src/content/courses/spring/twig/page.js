@@ -28,7 +28,7 @@ input, select, textarea { width: 100%; font-weight: 400; }
 .leaf:focus-visible .ring { stroke: var(--main); stroke-width: 4; }
 .leaf.fresh .grow { animation: grow .7s cubic-bezier(.3, 1.5, .5, 1) backwards; }
 @keyframes grow { from { transform: scale(0); } }
-#tree text { font: 600 15px system-ui, sans-serif; fill: var(--ink); }
+#tree text { font: 600 15px system-ui, sans-serif; fill: var(--ink); stroke: var(--sky); stroke-width: 6; stroke-linejoin: round; paint-order: stroke; }
 #empty { margin: 0; padding: 2.4rem 0 2.8rem; font-size: 1.15rem; }
 .desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.8rem; align-items: start; }
 h2 { margin: 0 0 .7rem; font-size: 1.25rem; line-height: 1.25; overflow-wrap: anywhere; }
@@ -239,6 +239,7 @@ $('add').onclick = () => {
   if (!name) { $('name').focus(); return }
   open = name
   files[open] = files[open] || ''
+  $('name').value = ''
   tabs()
   $('text').focus()
 }
@@ -277,6 +278,7 @@ $('make').onclick = async () => {
 }
 $('merge').onclick = async () => {
   const from = $('from').value
+  tell('told', '')
   const sent = await ask('POST', '/api/merges', { into: on, from, author: $('author').value })
   const outcome = sent.body && sent.body.outcome
   if (!outcome) { tell('joined', why(sent, 'Merging comes with step 7.'), 'no'); return }

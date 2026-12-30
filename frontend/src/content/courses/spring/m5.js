@@ -463,7 +463,7 @@ class EmployeeController {
     visual: travel(['table', 'Employee', 'EmployeeView', 'browser'],
       [30, 0, '7 | Ada | 4200', 'The row in the table has everything, the salary too.'],
       [[5, 6], 1, 'Employee(7, Ada, 4200)', 'So does the entity. Inside your app that’s fine.'],
-      [[14, 17], 2, 'EmployeeView[id=7, name=Ada]', '`of` copies the two things that others may see. The salary stays behind.'],
+      [[14, 15, 16, 17], 2, 'EmployeeView[id=7, name=Ada]', '`of` copies the two things that others may see. The salary stays behind.'],
       [[29, 30], 3, '[{ "id": 7, "name": "Ada" }]', 'What isn’t in the record can’t get out.', { tone: 'good' }],
     ),
     task: 'Write a record `CustomerView` with `id`, `name` and `city`. Both addresses must answer with it, and no longer with the whole customer.',

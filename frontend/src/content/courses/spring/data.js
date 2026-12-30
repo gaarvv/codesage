@@ -55,9 +55,9 @@ interface PlaylistRepository extends JpaRepository<Playlist, Long> {}`,
     visual: film('table: track', ['id', 'playlist_id', 'title'], [{ key: 1, id: 1, playlist_id: 7, title: 'Rain' }])
       .step([24, 25], 'Each track has a column that says to which playlist it belongs. Here it’s number 7.', { hot: ['playlist_id'] })
       .step([6, 7], 'The list has no column of its own. `mappedBy` says: look into the field `playlist` of a track.', { hot: ['playlist_id'] })
-      .step([11, 13], '`add("Ferry")` makes a track that knows its playlist, and puts it into the list.')
+      .step([11, 12, 13], '`add("Ferry")` makes a track that knows its playlist, and puts it into the list.')
       .step(6, 'You save the playlist, and `cascade` saves the new track along with it.', { rows: [{ key: 1, id: 1, playlist_id: 7, title: 'Rain' }, { key: 2, id: 2, playlist_id: 7, title: 'Ferry' }] })
-      .step([15, 17], '`remove("Rain")` only takes it out of the list.')
+      .step([15, 16, 17], '`remove("Rain")` only takes it out of the list.')
       .step(6, 'But `orphanRemoval` sees that nobody has it any more, and deletes its row.', { rows: [{ key: 2, id: 2, playlist_id: 7, title: 'Ferry' }] })
       .done(),
     task: 'Give `Route` its list of stops. They’re saved with it, deleted with it, and gone when they’re taken out. Write `addStop` and `removeStop`, and let `getStops` give them back by their minutes, the earliest first.',
@@ -234,11 +234,11 @@ interface PlayRepository extends JpaRepository<Play, Long> {
     visual: film('table: play', ['song', 'seconds'], [
       { key: 1, song: 'Rain', seconds: 180 }, { key: 2, song: 'Ferry', seconds: 4 }, { key: 3, song: 'Ferry', seconds: 200 }, { key: 4, song: 'Rain', seconds: 90 }, { key: 5, song: 'Ferry', seconds: 220 }, { key: 6, song: 'Rain', seconds: 150 },
     ])
-      .step(20, 'Somebody calls `hits(30)`: which songs were played for at least 30 seconds?')
+      .step(19, 'Somebody calls `hits(30)`: which songs were played for at least 30 seconds?')
       .step([15, 16], '`:atLeast` becomes 30. One play was too short, and doesn’t count.', { off: [2], hot: ['seconds'] })
       .step(17, '`GROUP BY` puts the plays of the same song together.', { rows: [{ key: 1, song: 'Rain', seconds: 180 }, { key: 4, song: 'Rain', seconds: 90 }, { key: 6, song: 'Rain', seconds: 150 }, { key: 3, song: 'Ferry', seconds: 200 }, { key: 5, song: 'Ferry', seconds: 220 }], hot: ['song'] })
-      .step([14, 18], 'Of each group, one line is left: the song, how many plays, and how long on average.', { columns: ['song', 'plays', 'average'], rows: [{ key: 1, song: 'Rain', plays: 3, average: 140 }, { key: 3, song: 'Ferry', plays: 2, average: 210 }] })
-      .step(10, 'The three parts go into the record, in this order.', { columns: ['song', 'plays', 'average'], rows: [{ key: 1, song: 'Rain', plays: 3, average: 140 }, { key: 3, song: 'Ferry', plays: 2, average: 210 }] })
+      .step([14, 18], 'Of each group, one line is left: the song, how many plays, and how long on average.', { title: 'what comes back', cols: ['song', 'plays', 'average'], rows: [{ key: 1, song: 'Rain', plays: 3, average: 140 }, { key: 3, song: 'Ferry', plays: 2, average: 210 }] })
+      .step(10, 'The three parts go into the record, in this order.', { cols: ['song', 'plays', 'average'], rows: [{ key: 1, song: 'Rain', plays: 3, average: 140 }, { key: 3, song: 'Ferry', plays: 2, average: 210 }] })
       .done(),
     task: 'Answer `GET /earnings?since=2026-03-01`: for each destination, how many bookings there were since that day (the day itself counts), and what they’ve earned together. Only paid ones count. Whoever has earned the most comes first. Let the database do all of it.',
     starter: `record Earning(String destination, long bookings, long total) {}
@@ -364,7 +364,7 @@ class Seed implements CommandLineRunner {
       '`JOIN FETCH` leaves out trips without a train. `LEFT JOIN FETCH` keeps them.',
     ],
     used: 'With ten rows on your laptop, nobody notices. With a thousand rows and a database in another building, each question takes a millisecond on the cable alone. In code reviews it’s one of the first things that experienced people look for.',
-    example: `@Entity
+    exampleGiven: [file('Author.java', `@Entity
 class Author {
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
@@ -372,8 +372,8 @@ class Author {
   protected Author() {}
   public String getName() { return name; }
 }
-
-@Entity
+`)],
+    example: `@Entity
 class Book {
   @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
@@ -392,12 +392,12 @@ interface BookRepository extends JpaRepository<Book, Long> {
   List<Book> findByTitleContaining(String part);
 }`,
     visual: travel(['your loop', 'Hibernate', 'database'],
-      [21, 1, 'select … from book', 'First without `JOIN FETCH`. You ask for all books, and that’s one question.', { notes: ['wants 3 books', '', 'asked: 1'] }],
-      [[15, 16], 0, 'Dune, Emma, Solaris', 'There they are. But for each author, there’s only a number.', { notes: ['has 3 books', '', 'asked: 1'] }],
-      [18, 2, 'select … from author where id=?', 'The loop looks at the author of the first book. Hibernate has to ask again.', { notes: ['getAuthor()', '', 'asked: 2'] }],
-      [18, 2, 'select … from author where id=?', 'And for the second. And for the third. With 40 books, it goes on like that.', { notes: ['getAuthor()', '', 'asked: 4'], tone: 'bad' }],
-      [21, 2, 'select … left join author', 'Now with `LEFT JOIN FETCH`. The authors come in the same answer.', { notes: ['wants 3 books', '', 'asked: 1'] }],
-      [18, 0, 'Dune by Herbert, …', 'The loop looks at every author, and nobody has to ask again.', { notes: ['done', '', 'asked: 1'], tone: 'good' }],
+      [14, 1, 'select … from book', 'First without `JOIN FETCH`. You ask for all books, and that’s one question.', { notes: ['wants 3 books', '', 'asked: 1'] }],
+      [[6, 7], 0, 'Dune, Emma, Solaris', 'There they are. But for each author, there’s only a number.', { notes: ['has 3 books', '', 'asked: 1'] }],
+      [9, 2, 'select … from author where id=?', 'The loop looks at the author of the first book. Hibernate has to ask again.', { notes: ['getAuthor()', '', 'asked: 2'] }],
+      [9, 2, 'select … from author where id=?', 'And for the second. And for the third. With 40 books, it goes on like that.', { notes: ['getAuthor()', '', 'asked: 4'], tone: 'bad' }],
+      [13, 2, 'select … left join author', 'Now with `LEFT JOIN FETCH`. The authors come in the same answer.', { notes: ['wants 3 books', '', 'asked: 1'] }],
+      [9, 0, 'Dune by Herbert, …', 'The loop looks at every author, and nobody has to ask again.', { notes: ['done', '', 'asked: 1'], tone: 'good' }],
     ),
     task: 'Look at the log: the board and the list of late trips ask far too often. Get each of the three addresses down to **one** question. `/board` needs all trips with their trains, `/late` too, and `/destinations` needs no trains at all. A trip that has no train yet must stay on the board.',
     starter: `@Entity
@@ -561,10 +561,10 @@ ${ID}  private String title;
 `)],
     visual: film('table: book', ['id', 'title'], [{ key: 1, id: 1, title: 'Dune' }, { key: 2, id: 2, title: 'Emma' }])
       .step(1, 'So far, one script has run: `V1`. It has made the table `book`, and two books are in it.')
-      .step(2, 'The app starts with a new `V2`. Every book gets a column more. What about those that are there already?', { columns: ['id', 'title', 'pages'], rows: [{ key: 1, id: 1, title: 'Dune' }, { key: 2, id: 2, title: 'Emma' }], hot: ['pages'] })
-      .step(2, 'They get the `DEFAULT`. Without it, `NOT NULL` couldn’t be true, and the script would fail.', { columns: ['id', 'title', 'pages'], rows: [{ key: 1, id: 1, title: 'Dune', pages: 0 }, { key: 2, id: 2, title: 'Emma', pages: 0 }], hot: ['pages'] })
-      .step([4, 9], 'Then a new table. The database picks the `id`, and `REFERENCES` makes sure that there is such a book.', { columns: ['id', 'book_id', 'reader', 'due_on'], rows: [] })
-      .step([1, 9], 'Flyway notes: 2 is done. At the next start it does nothing at all.', { columns: ['version', 'script', 'success'], rows: [{ key: 'v1', version: 1, script: 'V1__books.sql', success: true }, { key: 'v2', version: 2, script: 'V2__loans.sql', success: true }] })
+      .step(2, 'The app starts with a new `V2`. Every book gets a column more. What about those that are there already?', { cols: ['id', 'title', 'pages'], rows: [{ key: 1, id: 1, title: 'Dune' }, { key: 2, id: 2, title: 'Emma' }], hot: ['pages'] })
+      .step(2, 'They get the `DEFAULT`. Without it, `NOT NULL` couldn’t be true, and the script would fail.', { cols: ['id', 'title', 'pages'], rows: [{ key: 1, id: 1, title: 'Dune', pages: 0 }, { key: 2, id: 2, title: 'Emma', pages: 0 }], hot: ['pages'] })
+      .step([4, 5, 6, 7, 8, 9], 'Then a new table. The database picks the `id`, and `REFERENCES` makes sure that there is such a book.', { title: 'table: loan', cols: ['id', 'book_id', 'reader', 'due_on'], rows: [] })
+      .step([1, 2, 3, 4, 5, 6, 7, 8, 9], 'Flyway notes: 2 is done. At the next start it does nothing at all.', { title: 'table: flyway_schema_history', cols: ['version', 'script', 'success'], rows: [{ key: 'v1', version: 1, script: 'V1__books.sql', success: true }, { key: 'v2', version: 2, script: 'V2__loans.sql', success: true }] })
       .done(),
     task: '`V1` has run long ago, and three trips are in the table. Since then, `Trip` has got a new field, and there’s a new entity `Note`. Write `V2`: trips get a `delay_min` that can’t be empty, and is 0 for the old ones. And make the table `note` with `id`, a `trip_id` that points to a trip, and a `text` of up to 200 characters. Neither of the two can be empty.',
     starter: `-- What's new: trips can be late, and people can leave notes about them.

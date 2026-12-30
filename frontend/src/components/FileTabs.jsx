@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Cross } from './Icons.jsx'
 
 const folderOf = file => file.split('/')[0]
+const endingOf = file => /\.\w+$/.exec(file)?.[0]
 
 /** The project's files, as tabs above the editor. With several services, only the files of one of them can be seen at a time. */
 export default function FileTabs({ files: all, services, open, onOpen, onAdd, onRemove, fixed, marked, ending }) {
@@ -10,7 +11,9 @@ export default function FileTabs({ files: all, services, open, onOpen, onAdd, on
   const files = services ? all.filter(f => folderOf(f) === at) : all
   const short = f => (services ? f.slice(at.length + 1) : f)
   const [last, setLast] = useState({}) // the file that was open in each service
-  const wanted = `${services ? `${at}/` : ''}${(name ?? '').trim()}`.replace(new RegExp(`(\\${ending})?$`), ending)
+  // A name without an ending gets the usual one. If there are scripts for the database already, there can be more of them.
+  const typed = `${services ? `${at}/` : ''}${(name ?? '').trim()}`
+  const wanted = [ending, ...all.map(endingOf)].includes(endingOf(typed)) ? typed : typed + ending
   const wrong = name !== null && (!/^[A-Za-z][\w-]*(\/[A-Za-z][\w-]*)*\.\w+$/.test(wanted) ? 'Use letters and numbers only.' : files.includes(wanted) ? 'You already have that file.' : null)
   const list = useRef(null)
   useEffect(() => { // Brings the open tab into view, without moving the page.

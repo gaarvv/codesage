@@ -145,8 +145,8 @@ export const Checks = ({ tests }) => {
 /** What will be checked, before anything has run. */
 export const Upcoming = ({ checks }) => <Checks tests={checks.map(({ name }) => ({ name, waiting: true }))} />
 
-export const Logs = ({ logs }) => logs?.length > 0 && (
-  <div className="logs"><h3>Console</h3><pre tabIndex={0}>{logs.map((l, i) => <span key={i} className={`log-${l.level}`}>{l.text}{'\n'}</span>)}</pre></div>
+export const Logs = ({ logs, as: Name = 'h3' }) => logs?.length > 0 && (
+  <div className="logs"><Name>Console</Name><pre tabIndex={0}>{logs.map((l, i) => <span key={i} className={`log-${l.level}`}>{l.text}{'\n'}</span>)}</pre></div>
 )
 
 export const Problem = ({ error }) => (

@@ -223,7 +223,7 @@ class FormErrors {
       [7, 0, '{ "text": "", "stars": 9 }', 'Two things are wrong with this review.'],
       [[1, 2], 1, 'text ✗ stars ✗', 'All rules are checked, not only up to the first mistake.', { tone: 'bad' }],
       [17, 2, 'MethodArgumentNotValidException', 'The exception lands here, with both errors inside.'],
-      [[18, 21], 2, '{ stars: …, text: … }', 'One after the other goes into the map: the field’s name, and what’s wrong with it.'],
+      [[18, 19, 20, 21], 2, '{ stars: …, text: … }', 'One after the other goes into the map: the field’s name, and what’s wrong with it.'],
       [[16, 22], 0, '400 { "stars": "must be less than or equal to 5", "text": "please write something" }', 'Both problems, in one answer.', { tone: 'good' }],
     ),
     task: 'Answer 400 with `{ "error": "Please check your order", "fields": { … } }` when an order breaks the rules. A blank `email` says `we need your email`, and fewer than 1 seat says `choose at least 1 seat`.',

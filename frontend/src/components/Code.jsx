@@ -13,11 +13,11 @@ import { useStep } from '../game/store.js'
 // colouring them all would confuse beginners, so only the taught ones count.
 const railwaySql = SQLDialect.define({
   ...PostgreSQL.spec,
-  keywords: `add all alter always and as asc avg begin between by case cascade check commit conflict constraint count create
+  keywords: `add all alter always and as asc avg begin between by case cascade check column commit conflict constraint count create
     cross default delete desc distinct do drop else end excluded exists explain foreign from full generated group having
     identity ilike in index inner insert into is join key left like limit max min not nothing null offset on or order
     outer over partition primary rank references returning right rollback row_number select set sum table then union
-    unique update using values view when where with`,
+    unique update using values view when where with`.replace(/\s+/g, ' '),
 })
 
 const STYLES = [

@@ -307,7 +307,7 @@ class MemberLogin implements UserDetailsService {
       [21, 0, 'ada : blue-train', 'A request arrives with a name and a password.'],
       [21, 2, 'who is ada?', 'Spring doesn’t know, so it asks your class. It passes only the name.'],
       [[22, 23], 3, 'ada | $2a$10$k9Qx…', 'You look the row up.'],
-      [[24, 27], 1, 'User: ada, hash, MEMBER', 'You hand back a `User`, with the hash from the table.'],
+      [[24, 25, 26, 27], 1, 'User: ada, hash, MEMBER', 'You hand back a `User`, with the hash from the table.'],
       [25, 1, 'matches? yes', 'Spring compares the password with the hash. It fits, so the request may go on.', { tone: 'good' }],
     ),
     task: 'Write a service that implements `UserDetailsService`. It finds an `Account` by its email. The `User` gets the account’s email, its password hash and its role.',

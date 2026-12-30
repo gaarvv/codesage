@@ -111,7 +111,7 @@ export default function AppWindow({ build, files, loses, active }) {
         </div>
       )}
       <div role="status">{lost && app?.state === 'open' && <p className="window-lost">Your app had to start again, so it has forgotten everything.</p>}</div>
-      <Logs logs={logs} />
+      <Logs logs={logs} as="h2" />
     </div>
   )
 }

@@ -41,7 +41,7 @@ for (const item of joinCourse('spring', spring).values()) {
   const files = item.checks ? Object.entries(item.solution).map(([name, code]) => ({ name, code })) : [{ name: item.file ?? 'App.java', code: item.solution }]
   const all = [...files, ...(item.given ?? [])]
   programs.push({ name: inPackage(item.id), title: item.id, checks: (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly), files: all })
-  if (item.example && !item.exampleOnly) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
+  if (item.example && !item.exampleOnly) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: item.file ?? 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
 }
 const named = only.filter(o => o.startsWith('~')).map(o => o.slice(1))
 const addProbes = (word, list) => { if (!only.length || only.includes(word) || named.length) list.forEach((p, i) => (only.includes(word) || !named.length || named.some(n => p.name.includes(n))) && programs.push({ watch: p.watch, sql: p.sql, name: `${word}${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }, ...(p.files ?? [])], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, away: p.away })) }

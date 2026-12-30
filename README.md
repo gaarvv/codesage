@@ -10,7 +10,7 @@ Learn backend development by building it. You run a railway, and the trains only
 
 ## What's in it
 
-Six courses, 45 modules and 254 lessons:
+Six courses, 45 modules and 259 lessons:
 
 | Course | Modules | What you build |
 |---|---|---|
@@ -18,7 +18,7 @@ Six courses, 45 modules and 254 lessons:
 | Postgres | 5 | The database behind a ticket office: tables, rules, functions, migrations |
 | MongoDB | 6 | The data layer of a passenger app |
 | Node.js | 8 | A ticket shop's API with Express and Postgres: accounts, bookings, tests |
-| Spring Boot | 10, growing to 15 | Hard and playful things: a search engine, a Battleships server with a robot, a programming language of your own, a small Spring that connects the parts of an app, a judge that runs the programs of strangers, and a Redis of your own that survives a power cut. Then the ticket shop's API, in Java |
+| Spring Boot | 10, growing to 15 | Hard and playful things: a search engine, a Battleships server with a robot, a programming language of your own, a small Spring that connects the parts of an app, a judge that runs the programs of strangers, and a Redis of your own that survives a power cut, and a small Git that the real `git clone` can talk to. Then the ticket shop's API, in Java |
 | System design | 12 | Twelve projects: a car park, a bill splitter, delay alerts, cinema seats, short links, the same for millions of people, a leaderboard, a news feed, a shop whose e-mails always arrive, food orders on a train, split into four services, a kiosk that takes money without ever taking it twice, and a ticket platform that survives the loss of a database |
 
 System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Part 2 is about big systems: APIs and tables, estimates, caches with Redis, data on many machines, queues and failures. Part 3 is about microservices: where to cut, what to do when another service is away, events with Kafka, money and promises, and what a system needs so that somebody can look after it at night. You can switch a service off, or let it lose its data, and see what breaks. It ends with an interview, where you're the one who's asked.
@@ -79,6 +79,7 @@ Most of these engines are imitations, and an imitation that's wrong teaches some
 | `npm run check:design` | Runs every system design solution with real Java and real Node.js. Where two people come at the same moment, that's two real threads, up to 2,000 times. It also makes the usual mistakes on purpose, to see that they go wrong for real as well |
 | `npm run check:redis` | Sends thousands of random commands to a real Redis and to ours, and compares every answer |
 | `npm run check:traffic` | Starts real servers, sends them requests at random moments, and compares how long people wait with what the simulation says |
+| `node tests/spring-boot/twig.mjs` | Plays the same random history with the small Git of the Spring Boot course and with the real one, and compares every hash, comparison, merge and conflict |
 | `npm run check:exports` | Takes every project home after each module, installs it and runs its tests, as a learner would. Projects of several services are started with Docker, if there is one, and some services are switched off on the way |
 | `npm run check:services` | Runs the same checks with real Spring Boot, real Node.js and a real Kafka, named by `KAFKA_HOME`, and compares every answer |
 
@@ -86,7 +87,7 @@ Three differences between real Java and ours are worth knowing:
 
 - It knows the classes that the lessons need, and many of their neighbours. For any other, you get a message saying so, not a wrong answer.
 - A `long` is exact up to 9,007,199,254,740,991. Beyond that you get an error, not a wrong number.
-- You can't start threads of your own. Where it matters, the checks call your code from two at once.
+- Threads take turns, and never run at the very same moment. Where it matters, the checks call your code from two at once, in many orders.
 
 ### Accounts
 
