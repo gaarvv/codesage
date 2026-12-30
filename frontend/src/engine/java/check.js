@@ -8,6 +8,8 @@ import { called, didYouMean, EXCEPTIONS, showType } from './values.js'
 
 const PRIMITIVES = new Set(['int', 'long', 'double', 'float', 'boolean', 'char', 'byte', 'short', 'void', 'var'])
 const LEVELS = ['private', 'package', 'protected', 'public']
+/** What Object has, and nobody may change. */
+const OBJECT_KEEPS = ['getClass()', 'notify()', 'notifyAll()', 'wait()', 'wait(long)', 'wait(long,int)']
 const JOBS = { toString: ['String', 0], equals: ['boolean', 1], hashCode: ['int', 0] } // what every object can do
 const isJob = name => Object.hasOwn(JOBS, name)
 // Java wants text here, even for numbers.
@@ -647,6 +649,7 @@ export function check(program, known) {
       if (isJob(m.name) && JOBS[m.name][1] === m.params.length && cls.kind !== 'interface') {
         if (m.name === 'equals' && m.params[0].type.name !== 'Object') { if (m.annotations.some(a => a.name === 'Override')) fail('equals() doesn’t override anything', m.line, 'Its value must be an Object: equals(Object other).') } else if (!m.mods.has('public')) fail(`${m.name}() must be public, because it is in every object`, m.line, `Write public in front of ${showType(m.returns)}.`)
       }
+      if (OBJECT_KEEPS.includes(`${m.name}(${m.params.map(p => showType(p.type)).join()})`)) fail(`${m.name}() is final in Object, and every class extends that, so it can’t be written again`, m.line, 'Give it another name.')
       if (m.mods.has('static') || m.mods.has('private')) continue
       for (const home of above) {
         const names = types.viewed(me, home)

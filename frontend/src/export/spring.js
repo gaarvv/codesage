@@ -7,7 +7,7 @@ const SPRING_BOOT = '4.2.1'
 
 /** Where every name comes from that a learner may use without an import on CodeSage. */
 export const PACKAGES = {
-  'java.io': 'IOException InputStream OutputStream ByteArrayInputStream ByteArrayOutputStream BufferedInputStream BufferedOutputStream Closeable',
+  'java.io': 'IOException EOFException InputStream OutputStream ByteArrayInputStream ByteArrayOutputStream BufferedInputStream BufferedOutputStream Closeable',
   'java.lang.annotation': 'Annotation Retention RetentionPolicy Target ElementType',
   'java.lang.reflect': 'Constructor Method Parameter Field Proxy InvocationHandler InvocationTargetException RecordComponent ParameterizedType Type',
   'java.net': 'ConnectException URI',
@@ -97,10 +97,10 @@ export const PACKAGES = {
   'org.springframework.web.server': 'ResponseStatusException',
 }
 const HOME_OF = Object.fromEntries(Object.entries(PACKAGES).flatMap(([home, names]) => names.split(' ').map(n => [n, `${home}.${n}`])))
-const ASSERT = /(?<![.\w])(assert(?:Equals|NotEquals|True|False|Null|NotNull|Throws)|fail)(?=\s*\()/g
+const ASSERT = /(?<![.\w])(assert(?:Equals|ArrayEquals|NotEquals|True|False|Null|NotNull|Throws)|fail)(?=\s*\()/g
 
 /** The code without its texts and comments, so that a word in a message doesn't count. */
-const words = text => bare(text).replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\])*"/g, '""')
+const words = text => bare(text).replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'/g, '""')
 export const declared = text => [...words(text).matchAll(/\b(?:class|interface|record|enum)\s+([A-Z]\w*)/g)].map(m => m[1])
 
 /** Adds the package and the imports, and leaves the rest as the learner wrote it. */

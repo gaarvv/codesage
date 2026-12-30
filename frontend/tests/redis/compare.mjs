@@ -2,14 +2,17 @@
 //
 // 1. Thousands of commands, put together at random, over a few keys.
 // 2. The npm package "redis": what its methods give back, and how it complains.
+// 3. The talks that the checks of Ember have (module 6 of the Spring Boot course). On its own: node tests/redis/ember.mjs
 // What Spring makes of it is part of npm run check:spring.
 import { isDeepStrictEqual } from 'node:util'
 import { redisPackage } from '../../src/engine/redis/client.js'
 import { createRedis, RedisRefusal } from '../../src/engine/redis/server.js'
+import { compareEmber } from './ember.mjs'
 import { PROBES } from './probes.mjs'
 import { createClient, startRedis } from './real.mjs'
 
 const real = await startRedis()
+const ember = compareEmber() // It waits a lot, so it does that beside the rest.
 let bad = 0
 let total = 0
 const report = (what, ours, theirs) => { total++; if (!isDeepStrictEqual(ours, theirs)) { bad++; if (bad <= 15) console.log(`✗ ${what}\n    real: ${JSON.stringify(theirs)}\n    ours: ${JSON.stringify(ours)}`) } }
@@ -93,5 +96,11 @@ console.log(`${PROBES.length} programs with the package, ${bad - before} differe
 
 plain.destroy()
 await real.end()
+
+// ---- The Redis that people write in the Spring Boot course ----
+const talks = await ember
+for (const { name, ok, skip, why } of talks) if (!skip) report(`Ember, ${name}`, ok || why, true)
+console.log(`${talks.filter(t => !t.skip).length} talks with Ember, ${talks.filter(t => !t.ok && !t.skip).length} of them differ.`)
+
 console.log(bad ? `${bad} of ${total} differ.` : `All ${total.toLocaleString('en')} agree with a real Redis.`)
 process.exit(bad ? 1 : 0)

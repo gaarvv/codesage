@@ -73,7 +73,7 @@ describe('code in two languages', () => {
     const [a, b] = [java('design-m1-build'), js('design-m1-build')]
     expect([a, b].map(x => game.projectKey(x))).toEqual(['design-m1-java', 'design-m1-js'])
     expect(game.projectKey(DESIGN.modules[0], 'js')).toBe('design-m1-js')
-    expect(game.projectKey(lineOf('spring').modules[5].build)).toBe('spring')
+    expect(game.projectKey(lineOf('spring').modules.find(m => !m.own).build)).toBe('spring')
     expect(game.projectKey(lineOf('node').modules[4].build)).toBe('node')
     // A drawing is the same in both.
     expect([java, js].map(x => game.projectKey(x('design-m6-build')))).toEqual(['design-m6', 'design-m6'])

@@ -91,6 +91,7 @@ export async function ask({ method, url, headers, body }) {
   if (!running) return { gone: true }
   if (running.world) return running.world.ask({ method, url, headers, body })
   const { app, sources } = running
+  app.rt.setTime(Math.max(app.rt.now(), Date.now())) // Between two clicks, time goes by.
   const { request, trace } = client(app, sources)
   const { status, body: reply, headers: own, quoted } = request(method, url, { rawBody: body, headers })
   const [type, text] = reply === undefined ? [] : typeof reply === 'string' && !quoted ? ['text/plain;charset=UTF-8', reply] : ['application/json', JSON.stringify(reply)]

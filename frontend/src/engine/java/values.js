@@ -74,7 +74,7 @@ export const EXCEPTIONS = {
   NegativeArraySizeException: 'RuntimeException', ArrayIndexOutOfBoundsException: 'IndexOutOfBoundsException', StringIndexOutOfBoundsException: 'IndexOutOfBoundsException',
   CloneNotSupportedException: 'Exception', TimeoutException: 'Exception', ExecutionException: 'Exception', CompletionException: 'RuntimeException', CancellationException: 'IllegalStateException', RejectedExecutionException: 'RuntimeException', IllegalThreadStateException: 'IllegalArgumentException',
   ReflectiveOperationException: 'Exception', InstantiationException: 'ReflectiveOperationException', IllegalAccessException: 'ReflectiveOperationException', InvocationTargetException: 'ReflectiveOperationException', NoSuchMethodException: 'ReflectiveOperationException', ClassNotFoundException: 'ReflectiveOperationException',
-  IOException: 'Exception', InterruptedException: 'Exception', ConnectException: 'IOException', HttpTimeoutException: 'IOException',
+  IOException: 'Exception', EOFException: 'IOException', InterruptedException: 'Exception', ConnectException: 'IOException', HttpTimeoutException: 'IOException',
   GeneralSecurityException: 'Exception', NoSuchAlgorithmException: 'GeneralSecurityException', InvalidKeyException: 'GeneralSecurityException',
   BeansException: 'RuntimeException', NoSuchBeanDefinitionException: 'BeansException', NoUniqueBeanDefinitionException: 'NoSuchBeanDefinitionException',
   ResponseStatusException: 'RuntimeException', DataAccessException: 'RuntimeException', DataIntegrityViolationException: 'DataAccessException',

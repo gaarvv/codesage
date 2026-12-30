@@ -5,7 +5,11 @@ import { didYouMean } from './values.js'
 
 export class JavaError extends Error {
   constructor(message, line, hint = null) {
+    // The parser tries things out, and throws a lot. Nobody ever looks at where in our code that was.
+    const limit = Error.stackTraceLimit
+    Error.stackTraceLimit = 0
     super(message)
+    Error.stackTraceLimit = limit
     this.line = line
     this.hint = hint
   }

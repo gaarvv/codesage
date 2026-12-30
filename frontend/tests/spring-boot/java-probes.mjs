@@ -403,6 +403,8 @@ class Lru<K, V> extends LinkedHashMap<K, V> { private final int max; Lru(int max
 /** Mistakes that Java's compiler catches. Both must refuse them; ours has to say why in these words. */
 
 export const REFUSED = [
+  ['a method that Object keeps for itself', 'class A { long wait(long seconds) { return seconds; } }', /wait\(\) is final in Object/],
+  ['a method like one of Object, but private', 'class A { private void notify() { } }', /notify\(\) is final in Object/],
   ['an annotation without the value it needs', '@interface Named { String value(); } @Named class A { }', /@Named needs a value for value/],
   ['an annotation with a value it doesn’t know', '@interface Named { String value() default "x"; } @Named(size = 3) class A { }', /@Named has nothing called size/],
   ['an annotation in the wrong place', '@Target(ElementType.METHOD) @interface Timed { } @Timed class A { }', /@Timed doesn’t fit here/],

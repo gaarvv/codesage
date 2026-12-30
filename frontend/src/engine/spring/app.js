@@ -36,6 +36,21 @@ function addLibrary(program, text) {
   }
 }
 
+// Every check of a build starts the same program anew. Reading it takes far longer than running it, so the last few are kept.
+const read = new Map()
+function programOf(java) {
+  const key = JSON.stringify(java)
+  let program = read.get(key)
+  if (!program) {
+    program = parseAll(java)
+    addLibrary(program, java.map(f => f.code).join('\n'))
+    check(program, KNOWN)
+    if (read.size > 3) read.delete(read.keys().next().value)
+    read.set(key, program)
+  }
+  return structuredClone(program) // An app writes into its classes while it runs.
+}
+
 /** A part of a path in braces: its name, and what has to fit, if it says so. */
 const VARIABLE = /\{(\w+)(?::((?:[^{}]|\{[^{}]*\})+))?\}/g
 /** The end of a path that takes everything from there on: {*path} or **. */
@@ -97,10 +112,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     else if (!/\.(html|css|js|sql|sh)$/.test(f.name)) java.push({ code: f.code, line })
     line += f.code.split('\n').length
   }
-  const program = parseAll(java)
-  addLibrary(program, java.map(f => f.code).join('\n'))
-  check(program, KNOWN)
-  const rt = createRuntime(program)
+  const rt = createRuntime(programOf(java))
   rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, 'ObjectProvider'])
   rt.now = () => world.now
   rt.pass = ms => { world.now += ms }
