@@ -33,7 +33,7 @@ The score of a course is half builds, half tests.
 
 **Your project is real.** Download it as a ZIP, or send it to a GitHub repository. It comes with a README, tests, and everything needed to run it on your own computer, with nothing of CodeSage inside.
 
-**Things break here, on purpose.** Every module of the Spring Boot course has an incident: a broken server and its real log. You find the line that matters, repair the cause, and learn what to do when it happens at work. The errors you've solved go into your **error book**, which you can search by pasting a line from your own log.
+**Things break here, on purpose.** Every module of the Spring Boot course has an incident: a broken server and its real log. You find the line that matters, repair the cause, and learn what to do when it happens at work. When your own code breaks, the line that caused it lights up in the editor, with the error right below it. The errors you've solved go into your **error book**, which you can search by pasting a line from your own log.
 
 **A diary for GitHub.** What you write in the module tests of the Spring Boot course becomes a repository that grows with you, with real JUnit tests.
 
