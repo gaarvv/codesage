@@ -25,7 +25,7 @@ describe('a browser', () => {
       seen.push([method, url, headers, rawBody])
       return { headers: url === '/in' ? { 'set-cookie': 'a=1; Path=/\nb=2; Path=/; SameSite=Lax\nc=3; SameSite=Strict\nd=4; Path=/deep' } : url === '/out' ? { 'set-cookie': 'a=; Max-Age=0; Path=/\nb=; Expires=Thu, 01 Jan 1970 00:00:10 GMT; Path=/' } : {} }
     })
-    return { browser, seen, cookies: () => seen.at(-1)[2].cookie }
+    return { browser, seen, cookies: () => seen.at(-1)[2].Cookie }
   }
   it('sends its cookies back, to the paths they are for', async () => {
     const { browser, cookies } = site()
@@ -44,7 +44,7 @@ describe('a browser', () => {
     await browser.send('GET', '/in')
     await browser.send('POST', '/x', { from: 'https://evil.example', form: { a: '1 2' } })
     expect(cookies()).toBe('a=1')
-    expect(seen.at(-1)[2].origin).toBe('https://evil.example')
+    expect(seen.at(-1)[2].Origin).toBe('https://evil.example')
     expect(seen.at(-1)[3]).toBe('a=1+2')
     await browser.send('GET', '/x', { from: 'https://evil.example' })
     expect(cookies()).toBe('a=1; b=2')

@@ -1,6 +1,7 @@
 // Module 7: who is asking, and what they may do.
 import { ask, asks, careful, gives, status, tidy, works } from '../../checks.js'
 import { travel } from '../../film.js'
+import { lessons as more } from './doors.js'
 import { file } from './parts.js'
 import { SEATED_OFFICE } from './office.js'
 
@@ -1246,4 +1247,4 @@ class Cab {
   ],
 }
 
-export default { lessons, build, test }
+export default { lessons: { ...lessons, ...more }, build, test }

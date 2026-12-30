@@ -181,7 +181,13 @@ export const OUTLINE = [
       },
       {
         id: 'spring-m7', was: 7, name: 'Logins and security', about: 'Know who is asking, and what they may do.', build: ['Accounts', 'Add logins, staff-only actions, and bookings only their owner can see.'],
-        stops: [['spring-hash', 'Hash passwords', 'Never store a password', 50], ['spring-lock', 'Lock the doors', 'Who may come in?', 55], ['spring-users', 'Your own users', 'Log in from the database', 55], ['spring-roles', 'Roles', 'Staff only', 50], ['spring-own', 'Only your own', 'Someone else’s ticket', 50]],
+        stops: [['spring-hash', 'Hash passwords', 'Never store a password', 50], ['spring-lock', 'Lock the doors', 'Who may come in?', 55], ['spring-users', 'Your own users', 'Log in from the database', 55], ['spring-roles', 'Roles', 'Staff only', 50], ['spring-own', 'Only your own', 'Someone else’s ticket', 50],
+          ['spring-guard', 'Rules on methods', 'The page for the printer', 55],
+          ['spring-cookie', 'Logins in a browser', 'Win a weekend by the sea', 60],
+          ['spring-cors', 'Other websites', 'The beautiful, empty shop', 50],
+          ['spring-signed', 'Links nobody can change', 'Ticket 41, 42, 43', 55],
+          ['spring-token', 'Tokens', 'The password in three log files', 60],
+          ['spring-fault-401', 'The 401 that’s a lie', 'Every night at about eleven', 60, 'incident']],
       },
       {
         id: 'spring-m8', was: 8, name: 'Tests and production', about: 'Change code without fear, and run it where strangers can use it.', build: ['Ready to open', 'Write tests that catch the bugs we planted, then publish it.'],

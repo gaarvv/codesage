@@ -54,7 +54,7 @@ export const realRequest = (port, name, jvm = null) => async (method, url, { bod
   const sent = rawBody ?? (body === undefined ? undefined : JSON.stringify(body))
   if (jvm) await jvm.start('sql')
   const began = performance.now()
-  const r = await fetch(`http://localhost:${port}${url}`, { method, body: sent, redirect: 'manual', headers: { ...(sent === undefined ? {} : { 'content-type': 'application/json' }), ...headers } })
+  const r = await fetch(`http://localhost:${port}${url}`, { method, body: sent, redirect: 'manual', headers: { ...(sent === undefined ? {} : { 'content-type': 'application/json' }), ...Object.fromEntries(Object.entries(headers ?? {}).map(([k, v]) => [k.toLowerCase(), v])) } })
   const text = (await r.text()).replaceAll(`${name}.`, '') // The learner's own code stands in no package.
   let value = text === '' ? undefined : text
   if (/json/.test(r.headers.get('content-type') ?? '')) value = JSON.parse(text)

@@ -28,7 +28,9 @@ export function contains(whole, part) {
  * An address can be a function of what was kept.
  */
 export const asks = (name, ...calls) => sends(name, calls, http => http)
-/** The same, but sent by a browser that keeps its cookies (see engine/browser.js). A call can also have `from` and `token`. */
+/** Adds a sentence that explains what a check does, for the list of test cases. */
+export const telling = (given, check) => ({ ...check, given })
+/** Like `asks`, but sent by a browser that keeps its cookies (see engine/browser.js). A call can also have `from` and `token`. */
 export const browses = (name, ...calls) => sends(name, calls, http => createBrowser(http).send)
 const sends = (name, calls, by) => ({
   name,

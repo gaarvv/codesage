@@ -21,8 +21,8 @@ export function createBrowser(request) {
     const reply = await request(method, url, {
       ...rest, ...(form && { rawBody: new URLSearchParams(form).toString() }),
       headers: {
-        ...(mine.length && { cookie: mine.map(c => `${c.name}=${c.value}`).join('; ') }), ...(form && { 'content-type': 'application/x-www-form-urlencoded' }),
-        ...(from && { origin: from }), ...(token && { 'X-XSRF-TOKEN': jar.get('XSRF-TOKEN')?.value ?? '' }), ...headers,
+        ...(mine.length && { Cookie: mine.map(c => `${c.name}=${c.value}`).join('; ') }), ...(form && { 'Content-Type': 'application/x-www-form-urlencoded' }),
+        ...(from && { Origin: from }), ...(token && { 'X-XSRF-TOKEN': jar.get('XSRF-TOKEN')?.value ?? '' }), ...headers,
       },
     })
     for (const text of (reply.headers?.['set-cookie'] ?? '').split('\n').filter(Boolean)) { const c = read(text); if (c.gone) jar.delete(c.name); else jar.set(c.name, c) }
