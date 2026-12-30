@@ -54,18 +54,21 @@ export function installTime(rt) {
     Instant: text => { const ms = Date.parse(text); return Number.isNaN(ms) || !/Z$/.test(text) ? bad(text) : instant(ms / 1000) },
   }
   const now = clock => (clock ? clock.read() : Math.floor(rt.now() / 1000))
+  // Without a clock, dates and times are those of the place where the program runs, as in real Java. An Instant is the same everywhere.
+  const here = () => now() - new Date(rt.now()).getTimezoneOffset() * 60
+  const wall = clock => (clock ? (clock.local ? here() : clock.read()) : here())
   const clock = (type, get) => new Native('Clock', { read: get, show: () => type })
 
   const stamps = {
-    LocalDate: { now: c => date(Math.floor(now(c) / DAY)), of: (y, m, d) => date(dayFrom(null, y, m, d)) },
-    LocalTime: { now: c => time(now(c) % DAY), of: (h, m, s) => time(secondsOf(null, h, m, s)) },
-    LocalDateTime: { now: c => dateTime(now(c)), of: (...a) => (typeof a[0] === 'number' ? dateTime(dayFrom(null, ...a.slice(0, 3)) * DAY + secondsOf(null, ...a.slice(3))) : dateTime(a[0].rank * DAY + a[1].rank)) },
+    LocalDate: { now: c => date(Math.floor(wall(c) / DAY)), of: (y, m, d) => date(dayFrom(null, y, m, d)) },
+    LocalTime: { now: c => time(wall(c) % DAY), of: (h, m, s) => time(secondsOf(null, h, m, s)) },
+    LocalDateTime: { now: c => dateTime(wall(c)), of: (...a) => (typeof a[0] === 'number' ? dateTime(dayFrom(null, ...a.slice(0, 3)) * DAY + secondsOf(null, ...a.slice(3))) : dateTime(a[0].rank * DAY + a[1].rank)) },
     Instant: { now: c => instant(now(c)), ofEpochSecond: s => instant(s) },
   }
   for (const [name, table] of Object.entries(stamps)) rt.extraStatics[name] = { ...table, parse: read[name] }
   rt.extraStatics.Duration = { ofMillis: n => duration(n / 1000), ofSeconds: duration, ofMinutes: n => duration(n * 60), ofHours: n => duration(n * 3600), ofDays: n => duration(n * DAY), between: (a, b) => duration(b.rank - a.rank) }
-  rt.extraStatics.Clock = { systemDefaultZone: () => clock('system', () => now()), systemUTC: () => clock('system', () => now()), fixed: at => clock('fixed', () => at.rank) }
-  rt.extraStatics.ZoneId = { of: name => new Native('ZoneId', { text: name }), systemDefault: () => new Native('ZoneId', { text: 'UTC' }) }
+  rt.extraStatics.Clock = { systemDefaultZone: () => Object.assign(clock('system', () => now()), { local: true }), systemUTC: () => clock('system', () => now()), fixed: at => clock('fixed', () => at.rank) }
+  rt.extraStatics.ZoneId = { of: name => new Native('ZoneId', { text: name }), systemDefault: () => new Native('ZoneId', { text: Intl.DateTimeFormat().resolvedOptions().timeZone }) }
   rt.extraConstants.Duration = { ZERO: duration(0) }
   rt.extraConstants.ZoneOffset = { UTC: new Native('ZoneOffset', { text: 'Z' }) }
   const dayNames = Object.fromEntries(DAYS.map((d, i) => [d, new Native('DayOfWeek', { rank: i + 1, same: `day:${i}`, show: () => d, json: () => d })]))

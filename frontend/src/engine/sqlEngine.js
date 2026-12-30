@@ -4,8 +4,12 @@ import { seedSql } from '../content/railway.js'
 import { checkRules, compareTables, forget, mustEqual, normalise, withSides } from './compare.js'
 import { bare, halfway, look } from './sources.js'
 
+// A timestamp has no time zone. PGlite would take it for a time where the browser is, and show 07:15 as 01:45 in India.
+const TIMESTAMP = 1114
+const asWritten = text => { const at = new Date(`${text.replace(' ', 'T')}Z`); return Number.isNaN(+at) ? text : at }
+
 let ready
-const open = () => (ready ??= PGlite.create())
+const open = () => (ready ??= PGlite.create({ parsers: { [TIMESTAMP]: asWritten } }))
 /** Lets `npm run check:sql` put a real Postgres in its place. */
 export const useDatabase = db => { ready = Promise.resolve(db) }
 const MAX_ROWS = 200
