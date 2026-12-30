@@ -3,6 +3,7 @@ import { ask, asks, careful, gives, tidy, works } from '../../checks.js'
 import { film, travel } from '../../film.js'
 import { file } from './parts.js'
 import { BOOKED_OFFICE } from './office.js'
+import { lessons as more } from './rules.js'
 
 const conflicts = (...types) => file('ApiErrors.java', `@RestControllerAdvice
 class ApiErrors {
@@ -991,4 +992,4 @@ class NoteController {
   ],
 }
 
-export default { lessons, build, test }
+export default { lessons: { ...lessons, ...more }, build, test }

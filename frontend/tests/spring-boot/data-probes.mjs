@@ -473,6 +473,21 @@ interface Labels extends JpaRepository<Label, Long> {
   @GetMapping("/owner") String owner() { return seats.findById(1L).orElseThrow().getOwner(); }
 }`, requests: get(...['query', 'name', 'list', 'read', 'first', 'not', 'join', 'twice', 'none'].map(h => `/lock?how=${h}`), '/without', '/without2', '/change', '/owner', '/same', '/owner', '/stale', '/owner') },
 
+  { name: 'data: something instead of nothing', sql: true, code: `@Entity class Entry { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id; String account; String note; long cents; int pages; protected Entry() {} Entry(String account, String note, long cents, int pages) { this.account = account; this.note = note; this.cents = cents; this.pages = pages; } public String getAccount() { return account; } }
+record Total(String account, long cents) {}
+interface Entries extends JpaRepository<Entry, Long> {
+  @Query("SELECT COALESCE(SUM(e.cents), 0) FROM Entry e WHERE e.account = :account") long balance(String account);
+  @Query("SELECT COALESCE(SUM(e.pages), 0) FROM Entry e WHERE e.account = :account") long pages(String account);
+  @Query("SELECT COALESCE(MAX(e.cents), -1) FROM Entry e WHERE e.account = :account") long most(String account);
+  @Query("SELECT SUM(e.cents) FROM Entry e WHERE e.account = :account") Long bare(String account);
+  @Query("SELECT COALESCE(e.note, e.account) FROM Entry e ORDER BY e.id") List<String> notes();
+  @Query("SELECT e FROM Entry e WHERE COALESCE(e.note, 'none') = :note") List<Entry> noted(String note);
+  @Query("SELECT e.account, COALESCE(SUM(e.cents), 0) FROM Entry e GROUP BY e.account ORDER BY e.account") List<Total> totals();
+}
+@RestController class Web { private final Entries entries; Web(Entries entries) { this.entries = entries; entries.save(new Entry("ada", null, 500, 3)); entries.save(new Entry("ada", "x", -200, 4)); entries.save(new Entry("bo", "y", 70, 5)); }
+  @GetMapping("/{of}") Object one(@PathVariable String of, @RequestParam(defaultValue = "ada") String account) { return switch (of) { case "balance" -> entries.balance(account); case "pages" -> entries.pages(account); case "most" -> entries.most(account); case "bare" -> "" + entries.bare(account); case "notes" -> entries.notes(); case "noted" -> entries.noted(account).stream().map(Entry::getAccount).toList(); default -> entries.totals(); }; }
+}`, requests: ['balance', 'pages', 'most', 'bare'].flatMap(n => get(`/${n}`, `/${n}?account=nobody`)).concat(get('/notes', '/noted?account=none', '/noted?account=x', '/totals')) },
+
   { name: 'data: only one connection', sql: true, settings: { 'spring.datasource.hikari.maximum-pool-size': 1, 'spring.datasource.hikari.connection-timeout': 300 }, code: `${SEATS}
 interface Seats extends JpaRepository<Seat, Long> { @Query("SELECT s FROM Seat s") List<Seat> all(); }
 @Service class News { private final Seats seats; News(Seats seats) { this.seats = seats; }
@@ -480,7 +495,7 @@ interface Seats extends JpaRepository<Seat, Long> { @Query("SELECT s FROM Seat s
   @Transactional(propagation = Propagation.NOT_SUPPORTED) public int plain() { return seats.all().size(); }
 }
 @RestController class Web { private final Seats seats; private final News news; Web(Seats seats, News news) { this.seats = seats; this.news = news; seats.save(new Seat(1L, "start")); }
-  private String chain(Throwable e) { String s = ""; for (; e != null; e = e.getCause()) s += e.getClass().getSimpleName() + ": " + e.getMessage().replaceAll("after \\\\d+ms", "in time") + " | "; return s; }
+  private String chain(Throwable e) { String s = ""; for (; e != null; e = e.getCause()) s += e.getClass().getSimpleName() + ": " + e.getMessage().replaceAll("after \\\\d+ms", "in time").replaceAll("Pool-\\\\d+", "Pool") + " | "; return s; }
   @GetMapping("/alone") String alone() { news.name(1L, "alone"); return seats.findById(1L).get().getOwner(); }
   @Transactional @GetMapping("/new") public String fresh() { try { news.name(1L, "new"); return "fine"; } catch (Exception e) { return chain(e); } }
   @Transactional @GetMapping("/plain") public String plain() { try { return "" + news.plain(); } catch (Exception e) { return chain(e); } }

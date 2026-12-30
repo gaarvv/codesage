@@ -111,6 +111,13 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
     const name = took('name')
     if (!name) wrong(`Expected a value, but found ${found()}`)
     if (next() === '(') {
+      if (name.text.toLowerCase() === 'coalesce') {
+        const parts = []
+        i++
+        do parts.push(sum()); while (took(','))
+        need(')')
+        return { get: (row, args) => parts.map(p => p.get(row, args)).find(v => v !== null) ?? null, sql: (q, args) => `coalesce(${parts.map(p => p.sql(q, args)).join(',')})` }
+      }
       const work = { upper: v => v.toUpperCase(), lower: v => v.toLowerCase(), length: v => v.length, trim: v => v.trim() }[name.text.toLowerCase()] ?? wrong(`${name.text}() isn’t one of the functions that CodeSage knows`)
       i++
       const inner = sum()
@@ -170,6 +177,16 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
 
   // ---- What's chosen: whole objects, some of their fields, or numbers about them ----
   function choice() {
+    // COALESCE(SUM(b.pages), 0): what to say if there are no rows to add up.
+    if (tokens[i]?.text.toLowerCase() === 'coalesce' && NUMBERS.includes(tokens[i + 2]?.text.toLowerCase())) {
+      i++
+      need('(')
+      const about = choice()
+      need(',')
+      const instead = sum()
+      need(')')
+      return { ...about, about: (rows, args) => about.about(rows, args) ?? instead.get(rows[0], args), sql: (q, args) => `coalesce(${about.sql(q, args)},${instead.sql(q, args)})` }
+    }
     const word = NUMBERS.find(took)
     if (!word) return sum()
     need('(')

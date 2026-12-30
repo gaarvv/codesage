@@ -51,6 +51,13 @@ addProbes('java', JAVA)
 addProbes('redis', REDIS)
 
 startFresh()
+/** The first request gets a head start, so it's waiting for something by the time the others come. */
+const during = send => async (first, others) => {
+  const one = send(...first)
+  await new Promise(go => setTimeout(go, 600))
+  return Promise.all([one, ...others.map(o => send(...o))])
+}
+
 for (const p of programs) {
   write(p.name, p.files)
   p.checks?.forEach((c, i) => { if (c.suite) write(`${p.name}s${i}`, planted(c.swap, p.files)) })
@@ -86,7 +93,7 @@ async function checkProgram(p, jvm) {
       }
       const real = await boot(test.settings)
       if (real.failed) { report(test.name, false, real.failed); continue }
-      try { await test.run({ request: real.request, http: real.request, assert }); report(test.name, true) } catch (e) { report(test.name, false, e.message) }
+      try { await test.run({ request: real.request, http: real.request, meanwhile: during(real.request), assert }); report(test.name, true) } catch (e) { report(test.name, false, e.message) }
     }
     return
   }

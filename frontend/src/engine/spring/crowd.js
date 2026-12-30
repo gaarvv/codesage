@@ -21,7 +21,8 @@ function follow({ store, rt }, stop, guest) {
     seen,
     get who() { return who },
     get came() { return came },
-    step() {
+    /** `at` says where it is, if that's no line of the program. */
+    step(at) {
       if (who) {
         if (++ticks > MOST) throw new Stuck()
         if (again?.at === ticks) { store.putBack(again.shot); again = null }
@@ -30,7 +31,7 @@ function follow({ store, rt }, stop, guest) {
       if (came || steps++ !== stop) return
       came = true
       const { line } = rt
-      seen.line = line
+      seen.line = at ?? line
       const show = store.hideOpen()
       seen.before = store.snapshot()
       who = 1
@@ -68,6 +69,7 @@ export const atOnce = ({ fresh, where, trace }) => async ({ start = () => {}, ca
   const names = callers.map(c => c[0])
   const until = performance.now() + PATIENCE
   let orders = 0
+  const place = line => (typeof line === 'string' ? line : where(line))
 
   /** Plays one order, and gives back whether that step was there. `stop` is -1 for: one after the other. */
   async function play(first, stop) {
@@ -85,12 +87,12 @@ export const atOnce = ({ fresh, where, trace }) => async ({ start = () => {}, ca
     try {
       try { call(first) } catch (e) { if (!(e instanceof Stuck)) throw e }
       if (stop >= 0 && !turns.came) return false
-      if (seen.dead) fail(say.rows(a, b, ...seen.dead.map(where)))
+      if (seen.dead) fail(say.rows(a, b, ...seen.dead.map(place)))
       if (stop < 0) turns.after(second)
       else if (seen.stuck) turns.goOn(second)
     } finally { app.db.store.turns = null }
     orders++
-    const story = stop < 0 ? say.inTurn(a, b) : seen.stuck ? say.waited(a, b, where(seen.line), where(seen.stuck.line)) : say.between(a, b, where(seen.line))
+    const story = stop < 0 ? say.inTurn(a, b) : seen.stuck ? say.waited(a, b, place(seen.line), place(seen.stuck.line)) : say.between(a, b, place(seen.line))
     const results = await Promise.all(replies)
     const complaint = await verdict({ results, thing: t, judge, story })
     if (complaint) fail(complaint)

@@ -485,7 +485,7 @@ export function createStore(rt, mapping, settings) {
       if (open.given) { undo(); return value }
       if (open.spoilt) rt.raise('UnexpectedRollbackException', 'Transaction silently rolled back because it has been marked as rollback-only', 'Something in here failed before, for example a save. After that, nothing in the same transaction counts any more, even if you catch the error.')
       if (!readOnly) flush()
-      if (mine.before.size) turns?.step()
+      if (mine.before.size) turns?.step('the end of the transaction')
       return value
     } catch (e) {
       if (undoes(e)) undo(); else if (!readOnly) flush()
@@ -513,6 +513,7 @@ export function createStore(rt, mapping, settings) {
       const { version } = describe(cls)
       if (!version || !mine?.row || mine.row[version.name] === row[version.name]) continue
       open.spoilt = true
+      said.push(sql) // It was asked. Only the answer is of no use.
       rt.raise('ObjectOptimisticLockingFailureException', `Query result contains conflicting version of entity already held in persistence context for entity [${cls.name} with id '${rt.str(id)}']`, `This ${cls.name} was read before you had the lock, and somebody has changed it since. Take the lock first, and read afterwards.`)
     }
   }

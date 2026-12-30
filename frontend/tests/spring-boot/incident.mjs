@@ -4,6 +4,9 @@
 //
 // The lesson's starter runs as a project of its own. `alarm` lists the requests that go wrong, as
 // ['GET /price?type=week', body]. Line numbers are those of the editor, where nobody sees any imports.
+// With `crowd: 10`, the first one is sent ten times at the same moment, and the others while those wait.
+// `slow` holds settings that make something slow, only here.
+// With `threads: 1`, so many of the threads that are in your code come after the log.
 // With `heap: 5`, what's in the memory comes after the log.
 // With `check`, it only says whether the errors in the lesson's log are the real ones.
 import { execFile, spawn } from 'node:child_process'
@@ -40,21 +43,24 @@ const classpath = readFileSync(`${here}target/classpath`, 'utf8').trim()
 await promisify(execFile)('javac', ['-parameters', '-d', `${root}/classes`, '-cp', classpath, ...sources]).catch(e => { console.log(e.stderr.replaceAll(root, '')); process.exit(1) })
 
 const port = 21000 + Math.floor(Math.random() * 9000)
-const java = spawn('java', ['-XX:TieredStopAtLevel=1', ...(level.jvm ?? []), '-cp', `${root}/classes:${root}/src/main/resources:${classpath}`, `${home}.Application`, `--server.port=${port}`, '--spring.main.banner-mode=off', ...(Object.values(all).some(t => t.includes('SecurityFilterChain')) ? [] : [NO_SECURITY])])
+const java = spawn('java', ['-XX:TieredStopAtLevel=1', ...(level.jvm ?? []), '-cp', `${root}/classes:${root}/src/main/resources:${classpath}`, `${home}.Application`, `--server.port=${port}`, '--spring.main.banner-mode=off', ...(Object.keys(all).some(n => n.endsWith('.sql')) ? [] : ['--spring.flyway.enabled=false']), ...Object.entries(level.slow ?? {}).map(([k, v]) => `--${k}=${v}`), ...(Object.values(all).some(t => t.includes('SecurityFilterChain')) ? [] : [NO_SECURITY])])
 let said = ''
 java.stdout.on('data', d => { said += d })
 java.stderr.on('data', d => { said += d })
 const until = async (test, ms = 20_000) => { const end = Date.now() + ms; while (!test() && Date.now() < end) await new Promise(r => setTimeout(r, 50)) }
 await until(() => /Started Application|APPLICATION FAILED|Application run failed/.test(said))
 const began = /Started Application/.test(said) && !level.wholeLog ? said.length : 0
-for (const [line, body] of level.alarm ?? []) {
+const crowd = []
+for (const [n, [line, body]] of (level.alarm ?? []).entries()) {
   const [method, url] = line.split(/ (.*)/)
+  if (level.crowd && !n) { for (let i = 0; i < level.crowd; i++) crowd.push(fetch(`http://localhost:${port}${url}`, { method }).catch(() => {})); await new Promise(r => setTimeout(r, 1500)); continue }
   const r = await fetch(`http://localhost:${port}${url}`, { method, body: body && JSON.stringify(body), headers: body && { 'content-type': 'application/json' } }).catch(e => { if (level.heap) return { status: 500 }; throw e })
   if (level.heap && r.status >= 500) break // It's full. From here on, all it does is look for a free corner.
   if (!check && !level.heap) console.log(`${line} -> ${r.status} ${(await r.text()).slice(0, 300)}`)
 }
 await new Promise(r => setTimeout(r, 400))
 if (level.heap) said += `\n$ jcmd 1 GC.class_histogram\n${(await promisify(execFile)('jcmd', [String(java.pid), 'GC.class_histogram'])).stdout.split('\n').slice(1).filter((l, i) => i < level.heap || l.includes(home)).join('\n')}\n`
+if (level.threads) said += `\n$ jcmd 1 Thread.print\n${(await promisify(execFile)('jcmd', [String(java.pid), 'Thread.print'])).stdout.split('\n\n').filter(t => t.includes(`at ${home}`)).slice(0, level.threads).map(t => t.replace(/^/, '\n')).join('\n')}\n`
 java.kill('SIGKILL') // One that ran out of memory wouldn't hear a polite word.
 
 const own = new RegExp(`^\\s+at ${home.replaceAll('.', '\\.')}`)

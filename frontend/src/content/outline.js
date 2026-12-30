@@ -166,7 +166,17 @@ export const OUTLINE = [
       },
       {
         id: 'spring-m6', was: 6, name: 'Rules and transactions', about: 'Keep data right when things fail, and when two people click at once.', build: ['Sell seats', 'Book and cancel without ever selling a seat twice.'],
-        stops: [['spring-9', 'Transactions', 'The vanishing points', 50], ['spring-states', 'Allowed steps', 'You can’t board twice', 50], ['spring-dirty', 'Changes that save themselves', 'Where did save go?', 45], ['spring-version', 'Two people, one seat', 'The last window seat', 55], ['spring-10', 'The festival', 'Open the booking office', 150, 'last']],
+        stops: [['spring-9', 'Transactions', 'The vanishing points', 50],
+          ['spring-dirty', 'Changes that save themselves', 'Where did save go?', 45],
+          ['spring-rollback', 'What gets undone', 'Fully booked, and half empty', 55],
+          ['spring-propagation', 'A transaction of its own', 'The 41 other codes', 55],
+          ['spring-states', 'Allowed steps', 'You can’t board twice', 50],
+          ['spring-version', 'Two people, one seat', 'The last window seat', 55],
+          ['spring-turns', 'Wait your turn', 'The pancake boat', 55],
+          ['spring-once', 'Once is enough', 'A tunnel at the wrong moment', 55],
+          ['spring-ledger', 'Money that adds up', 'Where are the 41.20?', 55],
+          ['spring-10', 'The festival', 'Open the booking office', 150, 'last'],
+          ['spring-fault-pool', 'Nobody gets through', 'Monday, five past eight', 60, 'incident']],
       },
       {
         id: 'spring-m7', was: 7, name: 'Logins and security', about: 'Know who is asking, and what they may do.', build: ['Accounts', 'Add logins, staff-only actions, and bookings only their owner can see.'],
