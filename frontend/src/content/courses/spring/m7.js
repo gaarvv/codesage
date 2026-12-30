@@ -678,6 +678,13 @@ class SecurityConfig {
 `
 const withRules = (...rules) => OPEN.replace('            // your rules\n\n', rules.map(r => `            ${r}\n`).join(''))
 
+const TEACHER = ['cleo', 'chalk-dust']
+/** A message to the bank’s door, with its signature. */
+const bank = (message, signature, wants) => ['POST /bank/paid', { send: message, headers: { 'Content-Type': 'text/plain', 'X-Signature': signature }, ...wants }]
+const SEAL_41 = 'a47c230203a9b34abb4a88858f3530a3890b261198a9062ccdac239123ec3efb'
+const SEAL_CITY = '9ba1c3e92e713b75788b892a56e603c8c868d563e412fa5582505f3617204d81'
+const PLAIN_41 = '42a7a40a4861b8f82b05e7e9ab93125de95114811aeb74d32c6dbddfc4effacd'
+
 const test = {
   questions: [
     ask('Why isn’t it enough to store passwords in capital letters, or backwards?', ['Whoever steals the table can turn them back', 'It takes too much space', 'Users couldn’t log in any more', 'Databases can’t store them'], 'A hash can’t be turned back. All a thief can do is guess, and that’s slow with bcrypt.'),
@@ -691,6 +698,12 @@ const test = {
     ask('The website hides the button “Cancel trip” from travellers. Is that enough?', ['No, anyone can send the request without the button', 'Yes, what can’t be seen can’t be used', 'Yes, if the button is hidden with CSS', 'Only for `DELETE` requests'], 'The server has to check every request. The website is only a help.'),
     ask('Where does the password of the live database belong?', ['In the server’s environment', 'In `application.properties`, on GitHub', 'In a comment, so that the team finds it', 'In the controller'], 'Code gets copied, shared and published. Secrets shouldn’t travel with it.'),
     ask('Somebody types an email that has no account. What should the login answer?', ['The same as for a wrong password', '“This email doesn’t exist”', '“Did you mean ada@example.com?”', '404'], 'Otherwise strangers can find out who your customers are, one email at a time.'),
+    ask('`print()` calls `letter("bo")` in the same class, and `letter` has a `@PreAuthorize`. Is the rule checked?', ['No, only calls from outside go past the guard', 'Yes, the rule belongs to the method', 'Yes, but only in a `@Service`', 'The app doesn’t start'], 'Spring puts the guard around the object. Whoever is already inside doesn’t meet it.'),
+    ask('A login works with a cookie. Why does each form also need a secret of its own?', ['The browser sends the cookie, even if another website sent the form', 'Cookies can be read by everybody', 'Without it the password isn’t encrypted', 'So that the form can’t be sent twice'], 'The other website can make the browser send a form, but it can’t read your secret. That’s CSRF.'),
+    ask('What does CORS protect you from?', ['Other websites that want to read answers in your visitors’ browsers', 'Programs like curl that call your server', 'Passwords that are too short', 'Too many requests at once'], 'It’s a rule for browsers. Curl doesn’t ask, so CORS never replaces a login.'),
+    ask('What can somebody do who finds one of your JWTs, but not your key?', ['Read it, and use it until it ends', 'Nothing at all, as it’s encrypted', 'Write another name into it', 'Make new ones for ever'], 'It’s signed, not secret. So it should end soon, and never go into a log.'),
+    ask('Why compare two signatures with `MessageDigest.isEqual`, and not with `equals`?', ['`equals` stops at the first difference, and the time gives that away', '`equals` doesn’t work with text', '`isEqual` also checks the end', 'It’s shorter'], 'Measure often enough, and you can guess the signature letter by letter.'),
+    ask('An address that’s open to all answers 401, but only when something breaks in it. What’s the reason?', ['The error is shown at `/error`, and that address needs a login', 'The database wants a password', 'The visitor has typed a wrong password', '`permitAll()` only works for `GET`'], 'The 401 hides the real problem. The log still has it. Let everybody see `/error`.'),
   ],
   tasks: [
     { name: 'The workshop', file: 'SecurityConfig.java', task: 'Write the rules. Everyone may `GET /parts` and everything below it. Only `STAFF` may use `/orders` and everything below it, with any method. All else needs a login.', starter: OPEN, solution: withRules('.requestMatchers(HttpMethod.GET, "/parts/**").permitAll()', '.requestMatchers("/orders/**").hasRole("STAFF")'), given: [people, file('Workshop.java', `@RestController
@@ -919,6 +932,184 @@ class Cab {
   }
 }
 `)], tests: [asks('D7 may drive', ['GET /cab', { as: ['D7', 'whistle'], body: 'Good morning, D7' }]), asks('Not with a wrong password', ['GET /cab', { as: ['D7', 'steam'], status: 401 }]), asks('D1 has retired', ['GET /cab', { as: ['D1', 'steam'], status: 401 }]), asks('Nobody knows D9', ['GET /cab', { as: ['D9', 'whistle'], status: 401 }]), status('Without a login the cab is shut', 'GET /cab', 401)] },
+    { name: 'School reports', file: 'Reports.java', task: 'Guard the methods. `of` is for the pupil whose report it is, and for the role `TEACHER`. Only a `TEACHER` may `write`. The rules for methods are already turned on.', starter: `@Service
+class Reports {
+  private final Map<String, String> reports = new TreeMap<>(Map.of("ada", "Very good at maths.", "bo", "Talks a lot."));
+
+  String of(String pupil) {
+    return reports.get(pupil);
+  }
+
+  String write(String pupil, String text) {
+    reports.put(pupil, text);
+    return text;
+  }
+}
+`, solution: `@Service
+class Reports {
+  private final Map<String, String> reports = new TreeMap<>(Map.of("ada", "Very good at maths.", "bo", "Talks a lot."));
+
+  @PreAuthorize("#pupil == authentication.name or hasRole('TEACHER')")
+  String of(String pupil) {
+    return reports.get(pupil);
+  }
+
+  @PreAuthorize("hasRole('TEACHER')")
+  String write(String pupil, String text) {
+    reports.put(pupil, text);
+    return text;
+  }
+}
+`, given: [file('School.java', `@Configuration
+@EnableMethodSecurity
+class School {
+  @Bean
+  PasswordEncoder passwordEncoder() {
+    return new BCryptPasswordEncoder();
+  }
+
+  @Bean
+  UserDetailsService people(PasswordEncoder encoder) {
+    return new InMemoryUserDetailsManager(
+        User.withUsername("ada").password(encoder.encode("blue-train")).roles("PUPIL").build(),
+        User.withUsername("cleo").password(encoder.encode("chalk-dust")).roles("TEACHER").build());
+  }
+
+  @Bean
+  SecurityFilterChain rules(HttpSecurity http) throws Exception {
+    return http
+        .csrf(csrf -> csrf.disable())
+        .httpBasic(Customizer.withDefaults())
+        .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+        .build();
+  }
+}
+
+@RestController
+@RequestMapping("/reports/{pupil}")
+class ReportController {
+  private final Reports reports;
+
+  ReportController(Reports reports) {
+    this.reports = reports;
+  }
+
+  @GetMapping
+  String read(@PathVariable String pupil) { return reports.of(pupil); }
+
+  @PutMapping
+  String write(@PathVariable String pupil, @RequestParam String text) { return reports.write(pupil, text); }
+}
+`)], tests: [asks('Ada reads her own report', ['GET /reports/ada', { as: ADA, body: 'Very good at maths.' }]), asks('But not Bo’s', ['GET /reports/bo', { as: ADA, status: 403 }]), asks('Cleo teaches, and reads them all', ['GET /reports/ada', { as: TEACHER, body: 'Very good at maths.' }], ['GET /reports/bo', { as: TEACHER, body: 'Talks a lot.' }]), asks('Cleo writes one', ['PUT /reports/bo?text=Listens now.', { as: TEACHER, body: 'Listens now.' }], ['GET /reports/bo', { as: TEACHER, body: 'Listens now.' }]), asks('Ada doesn’t write her own', ['PUT /reports/ada?text=A genius.', { as: ADA, status: 403 }], ['GET /reports/ada', { as: ADA, body: 'Very good at maths.' }])] },
+    { name: 'Is it really the bank?', file: 'BankSeal.java', task: 'The bank signs each message: HmacSHA256 of the whole text, with a key that only the two of you know, written with `HexFormat.of().formatHex(…)`. Finish `fits`, which says whether a signature is the right one for a message.', starter: `@Component
+class BankSeal {
+  private final SecretKeySpec key;
+
+  BankSeal(@Value("\${bank.key}") String secret) {
+    this.key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+  }
+
+  boolean fits(String message, String signature) throws GeneralSecurityException {
+    return true;
+  }
+}
+`, solution: `@Component
+class BankSeal {
+  private final SecretKeySpec key;
+
+  BankSeal(@Value("\${bank.key}") String secret) {
+    this.key = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+  }
+
+  boolean fits(String message, String signature) throws GeneralSecurityException {
+    Mac mac = Mac.getInstance("HmacSHA256");
+    mac.init(key);
+    String right = HexFormat.of().formatHex(mac.doFinal(message.getBytes(StandardCharsets.UTF_8)));
+    return MessageDigest.isEqual(right.getBytes(StandardCharsets.UTF_8), signature.getBytes(StandardCharsets.UTF_8));
+  }
+}
+`, given: [file('BankDoor.java', `@Configuration
+class SecurityConfig {
+  /** The bank has no account here. Its signature is the proof. */
+  @Bean
+  SecurityFilterChain rules(HttpSecurity http) throws Exception {
+    return http
+        .csrf(csrf -> csrf.disable())
+        .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+        .build();
+  }
+}
+
+@RestController
+class BankDoor {
+  private final BankSeal seal;
+  private final List<String> paid = new ArrayList<>();
+
+  BankDoor(BankSeal seal) {
+    this.seal = seal;
+  }
+
+  @PostMapping("/bank/paid")
+  ResponseEntity<String> paid(@RequestBody String message, @RequestHeader("X-Signature") String signature) throws GeneralSecurityException {
+    if (!seal.fits(message, signature)) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("That wasn't the bank.");
+    }
+    paid.add(message);
+    return ResponseEntity.ok("Thank you.");
+  }
+
+  @GetMapping("/paid")
+  List<String> all() { return paid; }
+}
+`), file('application.properties', 'bank.key=between-you-and-the-bank\n')], tests: [
+      asks('A message from the bank', bank('ticket 41', SEAL_41, { body: 'Thank you.' }), ['GET /paid', { body: ['ticket 41'] }]),
+      asks('Another one, with letters from abroad', bank('Zürich, 12 €', SEAL_CITY, { body: 'Thank you.' })),
+      asks('Somebody has changed the number', bank('ticket 42', SEAL_41, { status: 401 }), ['GET /paid', { body: [] }]),
+      asks('Somebody has made a signature up', bank('ticket 41', 'f00d', { status: 401 })),
+      asks('A signature without a key', bank('ticket 41', PLAIN_41, { status: 401 })),
+    ] },
+    { name: 'The station that isn’t there', file: 'SecurityConfig.java', task: 'Everybody may look at a station, without a login. For a station that doesn’t exist, visitors should get a 404, but they’re asked for a password. The controller is fine. Mend the rules, and let nothing else through.', starter: `@Configuration
+class SecurityConfig {
+  @Bean
+  SecurityFilterChain rules(HttpSecurity http) throws Exception {
+    return http
+        .csrf(csrf -> csrf.disable())
+        .httpBasic(Customizer.withDefaults())
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers("/stations/**").permitAll()
+            .anyRequest().authenticated())
+        .build();
+  }
+}
+`, solution: `@Configuration
+class SecurityConfig {
+  @Bean
+  SecurityFilterChain rules(HttpSecurity http) throws Exception {
+    return http
+        .csrf(csrf -> csrf.disable())
+        .httpBasic(Customizer.withDefaults())
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers("/stations/**", "/error").permitAll()
+            .anyRequest().authenticated())
+        .build();
+  }
+}
+`, given: [people, file('Stations.java', `@RestController
+class Stations {
+  private final Map<String, String> places = Map.of("calder", "By the river");
+
+  @GetMapping("/stations/{name}")
+  String place(@PathVariable String name) {
+    if (!places.containsKey(name)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    return places.get(name);
+  }
+
+  @GetMapping("/staff")
+  String staff() { return "The keys are under the mat."; }
+}
+`)], tests: [status('No such station: 404', 'GET /stations/atlantis', 404), gives('The others are still there', 'GET /stations/calder', 'By the river'), status('The staff page stays shut', 'GET /staff', 401), asks('Somebody with a login gets in', ['GET /staff', { as: GUARD, body: 'The keys are under the mat.' }]), asks('With a login, it’s a 404 as well', ['GET /stations/atlantis', { as: ADA, status: 404 }])] },
   ],
 }
 

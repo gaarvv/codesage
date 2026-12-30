@@ -66,6 +66,13 @@ describe('the repository', () => {
     expect(test).toContain('"user": "ada"')
     expect(test).not.toMatch(/abc|"day"/)
   })
+  it('sends a text exactly as it was, letter by letter', () => {
+    const task = { id: 'x', module: 'spring-m1', kind: 'spring', name: 'Seals', task: 'Check them.', tests: [] }
+    const tests = [{ name: 'A seal', ok: true, trace: [{ method: 'POST', url: '/seals', body: 'Zürich, "12"', headers: { 'Content-Type': 'text/plain' }, status: 200, reply: 'fine' }] }]
+    const made = diaryProject({ line: SPRING, course, progress: { done: {}, tests: {}, builds: {} }, answers: [{ task, code: 'class Seals {}', tests, again: tests }], site: '', today: TODAY })
+    const test = Object.entries(made).find(([p]) => p.endsWith('SealsTest.java'))[1]
+    expect(test).toContain(`.contentType(MediaType.parseMediaType("text/plain;charset=UTF-8"))\n        .body("Zürich, \\"12\\"")`)
+  })
   it('writes a double as Java does', async () => {
     const code = 'record Score(double average, int stars) {} @RestController class Scores { @GetMapping("/scores") List<Score> all() { return List.of(new Score(5, 5), new Score(4.5, 4)); } @GetMapping("/best") double best() { return 5; } }'
     const task = { id: 'x', module: 'spring-m1', kind: 'spring', name: 'Scores', task: 'Show them.', solution: code, tests: [{ name: 'All', run: t => { t.request('GET', '/scores'); t.request('GET', '/best') } }] }

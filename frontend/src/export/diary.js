@@ -49,7 +49,9 @@ function step({ method, url, body, headers = {}, status, reply: said, quoted: in
   const reply = lasting(said, again?.reply, today)
   // An address with a % in it is ready to be sent. Others are still tidied up on the way.
   const address = /[%{}"]/.test(url) ? `URI.create("http://localhost:" + port + ${quoted(url)})` : quoted(url)
-  const sent = body === undefined ? [] : ['.contentType(MediaType.APPLICATION_JSON)', `.body(${block(typeof body === 'string' ? body : pretty(body), '            ')})`]
+  // A text goes as it is, without a line break at its end: a signature may depend on each letter.
+  const kind = Object.entries(headers).find(([k]) => /^content-type$/i.test(k))?.[1]
+  const sent = body === undefined ? [] : [`.contentType(${!kind || kind === 'application/json' ? 'MediaType.APPLICATION_JSON' : `MediaType.parseMediaType(${quoted(/^text\/[^;]+$/.test(kind) ? `${kind};charset=UTF-8` : kind)})`})`, `.body(${typeof body === 'string' ? quoted(body) : block(pretty(body), '            ')})`]
   const lines = [
     ...Object.entries(headers).filter(([k]) => !/^content-type$/i.test(k)).map(([k, v]) => `.header(${quoted(k)}, ${quoted(String(v))})`),
     ...sent, '.exchange()', `.expectStatus().isEqualTo(${status})`,
