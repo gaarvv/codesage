@@ -39,7 +39,8 @@ const programs = []
 for (const item of joinCourse('spring', spring).values()) {
   if (!wanted(item) || item.questions) continue
   const files = item.checks ? Object.entries(item.solution).map(([name, code]) => ({ name, code })) : [{ name: item.file ?? 'App.java', code: item.solution }]
-  const all = [...files, ...(item.given ?? [])]
+  const extra = (item.checks ?? item.tests).filter(c => !c.hereOnly).flatMap(c => c.with ?? []) // What a check brings along only adds something, so it can be there from the start.
+  const all = [...files, ...(item.given ?? []), ...new Map(extra.map(f => [f.name, f])).values()]
   programs.push({ name: inPackage(item.id), title: item.id, checks: (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly), files: all })
   if (item.example && !item.exampleOnly) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: item.file ?? 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
 }

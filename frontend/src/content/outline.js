@@ -165,7 +165,8 @@ export const OUTLINE = [
         stops: [['spring-entities', 'Entities', 'Remember it after a restart', 45], ['spring-7', 'Repositories', 'A query with no SQL', 50], ['spring-relations', 'Relationships', 'Whose ticket is it?', 50], ['spring-children', 'Lists that belong to it', 'A stop in the middle of a lake', 55], ['spring-pages', 'Pages', 'Not all of them at once', 50], ['spring-queries', 'Queries of your own', 'One number for each city', 55], ['spring-nplus', 'Too many questions', 'Forty-one for one list', 55], ['spring-dto', 'Hide the inside', 'Too much information', 45], ['spring-migrations', 'When tables change', 'Nine thousand phone numbers', 55], ['spring-fault-data', 'The release that wouldn’t start', 'Friday, a quarter past four', 60, 'incident']],
       },
       {
-        id: 'spring-m6', was: 6, name: 'Rules and transactions', about: 'Keep data right when things fail, and when two people click at once.', build: ['Sell seats', 'Book and cancel without ever selling a seat twice.'],
+        id: 'spring-m6', was: 6, name: 'Rules and transactions', about: 'Keep data right when things fail, and when two people click at once.', build: ['Your own stock exchange', 'An order book, the best price first, and books in which not a single cent gets lost.'], buildId: 'spring-tulip',
+        project: { name: 'Tulip', repo: 'tulip-exchange', about: 'A small stock exchange in Java and Spring Boot: double-entry books, an order book with price and time priority, partial fills, orders at any price, idempotent requests, and row locks that hold when everybody clicks at once.' },
         stops: [['spring-9', 'Transactions', 'The vanishing points', 50],
           ['spring-dirty', 'Changes that save themselves', 'Where did save go?', 45],
           ['spring-rollback', 'What gets undone', 'Fully booked, and half empty', 55],

@@ -481,3 +481,93 @@ class BookingController {
 }
 `,
 }
+
+/** As it is after the old build “Sell seats”: seats can run out, and a booking can be cancelled or moved. */
+const before = BOOKED_OFFICE
+export const SEATED_OFFICE = {
+  ...before,
+  'Trip.java': before['Trip.java']
+    .replace('  private int seats;\n', '  private int seats;\n  private int seatsLeft;\n  @Version\n  private int version;\n')
+    .replace('    this.seats = seats;\n  }', `    this.seats = seats;
+    this.seatsLeft = seats;
+  }
+
+  void take(int wanted) {
+    if (wanted > seatsLeft) {
+      throw new IllegalStateException("Only " + seatsLeft + " seats are left.");
+    }
+    seatsLeft = seatsLeft - wanted;
+  }
+
+  void giveBack(int returned) {
+    seatsLeft = seatsLeft + returned;
+  }`)
+    .replace('  public int getSeats() { return seats; }\n', '  public int getSeats() { return seats; }\n  public int getSeatsLeft() { return seatsLeft; }\n'),
+  'TripView.java': before['TripView.java'].replace('int seats) {', 'int seats, int seatsLeft) {').replace('trip.getSeats())', 'trip.getSeats(), trip.getSeatsLeft())'),
+  'BookingStatus.java': 'enum BookingStatus { BOOKED, CANCELLED }\n',
+  'MoveRequest.java': 'record MoveRequest(@NotNull Long tripId) {}\n',
+  'Booking.java': before['Booking.java']
+    .replace('  private int total;\n', '  private int total;\n  @Enumerated(EnumType.STRING)\n  private BookingStatus status = BookingStatus.BOOKED;\n')
+    .replace('    this.total = total;\n  }', `    this.total = total;
+  }
+
+  void cancel() {
+    mustBeBooked();
+    trip.giveBack(seats);
+    status = BookingStatus.CANCELLED;
+  }
+
+  void moveTo(Trip other) {
+    mustBeBooked();
+    trip.giveBack(seats);
+    other.take(seats);
+    trip = other;
+  }
+
+  private void mustBeBooked() {
+    if (status != BookingStatus.BOOKED) {
+      throw new IllegalStateException("This booking is cancelled.");
+    }
+  }`)
+    .replace('  public int getTotal() { return total; }\n', '  public int getTotal() { return total; }\n  public BookingStatus getStatus() { return status; }\n'),
+  'BookingView.java': before['BookingView.java'].replace('int seats, int total) {', 'int seats, int total, BookingStatus status) {').replace('booking.getTotal())', 'booking.getTotal(), booking.getStatus())'),
+  'BookingService.java': before['BookingService.java']
+    .replace('  Booking book(', '  @Transactional\n  Booking book(')
+    .replace('    return bookings.save(new', '    trip.take(ages.size());\n    return bookings.save(new')
+    .replace('  Booking find(', `  @Transactional
+  Booking cancel(Long id) {
+    Booking booking = find(id);
+    booking.cancel();
+    return booking;
+  }
+
+  @Transactional
+  Booking move(Long id, Long tripId) {
+    Booking booking = find(id);
+    booking.moveTo(trips.find(tripId));
+    return booking;
+  }
+
+  Booking find(`),
+  'BookingController.java': before['BookingController.java'].replace(/\}\n$/, `
+  @PostMapping("/bookings/{id}/cancel")
+  BookingView cancel(@PathVariable Long id) {
+    return BookingView.of(bookings.cancel(id));
+  }
+
+  @PostMapping("/bookings/{id}/move")
+  BookingView move(@PathVariable Long id, @Valid @RequestBody MoveRequest sent) {
+    return BookingView.of(bookings.move(id, sent.tripId()));
+  }
+}
+`),
+  'ApiErrors.java': before['ApiErrors.java'].replace('  @ExceptionHandler\n  @ResponseStatus(HttpStatus.BAD_REQUEST)\n  Problem wrong', `  @ExceptionHandler
+  @ResponseStatus(HttpStatus.CONFLICT)
+  Problem tooLate(OptimisticLockingFailureException e) {
+    return new Problem("Somebody was faster. Please try again.", Map.of());
+  }
+
+  @ExceptionHandler
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  Problem wrong`),
+}

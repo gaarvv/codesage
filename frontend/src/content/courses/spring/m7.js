@@ -2,7 +2,7 @@
 import { ask, asks, careful, gives, status, tidy, works } from '../../checks.js'
 import { travel } from '../../film.js'
 import { file } from './parts.js'
-import m6 from './m6.js'
+import { SEATED_OFFICE } from './office.js'
 
 const ADA = ['ada', 'blue-train']
 const GUARD = ['bo', 'red-signal']
@@ -658,7 +658,7 @@ class Seed implements CommandLineRunner {
   },
 }
 
-const before = m6.build.solution
+const before = SEATED_OFFICE
 const solution = {
   ...before,
   'application.properties': `${before['application.properties']}staff.email=staff@railway.example\nstaff.password=\${STAFF_PASSWORD:open-the-gates}\n`,
