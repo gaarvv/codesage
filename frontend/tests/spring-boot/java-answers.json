@@ -41,7 +41,8 @@
  "proxies": [
   "HIHI no 1 a stand-in",
   "[speak[hi, 2], bow, count, toString, quiet] 0 true true false",
-  "null",
+  "true null",
+  "not a proxy instance",
   "fine",
   "no number",
   "only interfaces"

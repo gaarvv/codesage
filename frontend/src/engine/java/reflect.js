@@ -174,9 +174,11 @@ export function installReflect(rt, { NO, refOf, coerce, evaluate, prepare }) {
         return m.generics.includes(m.returns.name) ? value : coerce(value, m.returns, rt.line)
       }
       proxy.isProxy = true
+      proxy.behind = handler
       proxy.handler = Object.assign(answer, { names: [], knows: name => ['toString', 'equals', 'hashCode'].includes(name) })
       return proxy
     },
+    getInvocationHandler: p => p?.behind ?? raise('IllegalArgumentException', 'not a proxy instance'),
     isProxyClass: r => Boolean(r.cls && /^\$Proxy\d+$/.test(r.cls.name)),
   }
   rt.extraConstants.RetentionPolicy = Object.fromEntries(['SOURCE', 'CLASS', 'RUNTIME'].map(n => [n, new Native('RetentionPolicy', { text: n, same: n })]))

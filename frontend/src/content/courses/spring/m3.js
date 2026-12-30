@@ -1,9 +1,9 @@
 // Module 4: services, and letting Spring connect them. The second half of its lessons is in beans.js.
-import { ask, asks, careful, gives, status, tidy, works } from '../../checks.js'
+import { ask, asks, gives, status } from '../../checks.js'
 import { travel, watch } from '../../film.js'
 import { lessons as life } from './beans.js'
 import { file } from './parts.js'
-import { OFFICE } from './office.js'
+import build from './sprout/build.js'
 
 const lessons = {
   'spring-interfaces': {
@@ -98,171 +98,6 @@ const lessons = {
   ...life,
 }
 
-const fare = `@Service
-class FareService {
-  private final int perZone;
-  private final int booking;
-  private final List<Discount> discounts;
-
-  FareService(@Value("\${fares.per-zone:4}") int perZone, @Value("\${fares.booking:2}") int booking, List<Discount> discounts) {
-    this.perZone = perZone;
-    this.booking = booking;
-    this.discounts = discounts;
-  }
-
-  Quote quote(int zones, List<Integer> ages) {
-    if (ages.isEmpty()) {
-      throw new IllegalArgumentException("Somebody has to travel.");
-    }
-    int total = ages.stream().mapToInt(age -> price(zones, age)).sum();
-    int off = discounts.stream().mapToInt(d -> d.off(zones, ages.size(), total)).sum();
-    return new Quote(zones, ages.size(), Math.max(0, total - off));
-  }
-
-  int price(int zones, int age) {
-    if (age < 0) {
-      throw new IllegalArgumentException("An age can't be below 0.");
-    }
-    int full = zones * perZone + booking;
-    if (age < 6) {
-      return 0;
-    }
-    if (age < 16) {
-      return full / 2;
-    }
-    return full;
-  }
-}
-`
-
-const build = {
-  intro: 'Your controller does everything: it stores trips, finds them and answers requests. That’s fine for a small file, and a mess in a big one. Today you split it, and nobody outside should notice.',
-  steps: [
-    'Move the map of trips and `nextId` from the controller to `TripService`. Give it methods to list, find, add and cancel. `find` returns an `Optional<Trip>`.',
-    'Turn your `Fares` class into the bean `FareService`, then delete `Fares.java`. The price per zone and the booking fee come from `application.properties`.',
-    '`Discount` is a promise: how much comes off this total? Write two components that keep it. `GroupDiscount` takes off a tenth (`total / 10`) for 5 people or more. `LongTripDiscount` takes off 5 for trips of 6 zones or more.',
-    'Let `FareService` ask for a `List<Discount>`. It adds up what they all take off, and the total never drops below 0.',
-    'The controller keeps only the web part: read the request, call a service, answer. Every address still works as before.',
-  ],
-  adds: {
-    'TripService.java': '@Service\nclass TripService {\n\n}\n',
-    'FareService.java': '@Service\nclass FareService {\n\n}\n',
-    'Discount.java': 'interface Discount {\n  /** How much to take off this total. */\n  int off(int zones, int people, int total);\n}\n',
-    'GroupDiscount.java': '',
-    'LongTripDiscount.java': '',
-    'application.properties': 'fares.per-zone=4\nfares.booking=2\n',
-  },
-  before: OFFICE,
-  drops: ['Fares.java'],
-  solution: {
-    'Quote.java': OFFICE['Quote.java'],
-    'Trip.java': OFFICE['Trip.java'],
-    'NewTrip.java': OFFICE['NewTrip.java'],
-    'TripController.java': `@RestController
-@RequestMapping("/trips")
-class TripController {
-  private final TripService trips;
-  private final FareService fares;
-
-  TripController(TripService trips, FareService fares) {
-    this.trips = trips;
-    this.fares = fares;
-  }
-
-  @GetMapping
-  List<Trip> list(@RequestParam(required = false) String to) {
-    return trips.list(to);
-  }
-
-  @GetMapping("/{id}")
-  Trip one(@PathVariable int id) {
-    return find(id);
-  }
-
-  @PostMapping
-  @ResponseStatus(HttpStatus.CREATED)
-  Trip add(@RequestBody NewTrip sent) {
-    return trips.add(sent);
-  }
-
-  @DeleteMapping("/{id}")
-  @ResponseStatus(HttpStatus.NO_CONTENT)
-  void cancel(@PathVariable int id) {
-    trips.cancel(find(id));
-  }
-
-  @GetMapping("/{id}/quote")
-  Quote quote(@PathVariable int id, @RequestParam List<Integer> ages) {
-    return fares.quote(find(id).zones(), ages);
-  }
-
-  private Trip find(int id) {
-    return trips.find(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-  }
-}
-`,
-    'TripService.java': `@Service
-class TripService {
-  private final Map<Integer, Trip> trips = new TreeMap<>(Map.of(
-      1, new Trip(1, "Northam", "Calder", 2, 120),
-      2, new Trip(2, "Calder", "Westry", 3, 80),
-      3, new Trip(3, "Westry", "Calder", 3, 200)));
-  private int nextId = 4;
-
-  /** All trips, or only those to one city. */
-  List<Trip> list(String to) {
-    return trips.values().stream()
-        .filter(trip -> to == null || trip.to().equalsIgnoreCase(to))
-        .toList();
-  }
-
-  Optional<Trip> find(int id) {
-    return Optional.ofNullable(trips.get(id));
-  }
-
-  Trip add(NewTrip sent) {
-    Trip trip = new Trip(nextId++, sent.from(), sent.to(), sent.zones(), sent.seats());
-    trips.put(trip.id(), trip);
-    return trip;
-  }
-
-  void cancel(Trip trip) {
-    trips.remove(trip.id());
-  }
-}
-`,
-    'FareService.java': fare,
-    'Discount.java': 'interface Discount {\n  /** How much to take off this total. */\n  int off(int zones, int people, int total);\n}\n',
-    'GroupDiscount.java': '/** A tenth off for five people or more. */\n@Component\nclass GroupDiscount implements Discount {\n\n  @Override\n  public int off(int zones, int people, int total) {\n    return people >= 5 ? total / 10 : 0;\n  }\n}\n',
-    'LongTripDiscount.java': '/** 5 off for trips of six zones or more. */\n@Component\nclass LongTripDiscount implements Discount {\n\n  @Override\n  public int off(int zones, int people, int total) {\n    return zones >= 6 ? 5 : 0;\n  }\n}\n',
-    'application.properties': 'fares.per-zone=4\nfares.booking=2\n',
-  },
-  checks: [
-    ...works(
-      asks('Listing and filtering still work', ['GET /trips', { has: [{ id: 1 }, { id: 2 }, { id: 3 }] }], ['GET /trips?to=calder', { has: [{ id: 1 }, { id: 3 }] }]),
-      asks('Adding and cancelling still work', ['POST /trips', { send: { from: 'Calder', to: 'Lakeside', zones: 1, seats: 60 }, status: 201, has: { id: 4, to: 'Lakeside' } }], ['DELETE /trips/4', { status: 204 }], ['GET /trips/4', { status: 404 }]),
-      gives('A quote for a family', 'GET /trips/1/quote?ages=40,10', { zones: 2, people: 2, total: 15 }),
-      gives('Five people get a tenth off', 'GET /trips/1/quote?ages=30,30,30,30,30', { zones: 2, people: 5, total: 45 }),
-      { ...gives('The price per zone comes from the settings', 'GET /trips/1/quote?ages=30', { zones: 2, people: 1, total: 22 }), settings: { 'fares.per-zone': '10' } },
-      { ...gives('So does the booking fee', 'GET /trips/1/quote?ages=30', { zones: 2, people: 1, total: 8 }), settings: { 'fares.booking': '0' } },
-      asks('A long trip gets 5 off', ['POST /trips', { send: { from: 'Northam', to: 'Port Ellis', zones: 6, seats: 90 }, status: 201 }], ['GET /trips/4/quote?ages=30', { body: { zones: 6, people: 1, total: 21 } }]),
-      asks('A long trip with five people gets both', ['POST /trips', { send: { from: 'Northam', to: 'Port Ellis', zones: 6, seats: 90 }, status: 201 }], ['GET /trips/4/quote?ages=30,30,30,30,30', { body: { zones: 6, people: 5, total: 112 } }]),
-    ),
-    ...careful(
-      asks('Unknown trips are still a 404', ['GET /trips/99', { status: 404 }], ['DELETE /trips/99', { status: 404 }], ['GET /trips/99/quote?ages=30', { status: 404 }]),
-      asks('A total never drops below 0', ['POST /trips', { send: { from: 'Northam', to: 'Port Ellis', zones: 6, seats: 90 }, status: 201 }], ['GET /trips/4/quote?ages=2', { body: { zones: 6, people: 1, total: 0 } }]),
-      gives('Four people get nothing off', 'GET /trips/1/quote?ages=30,30,30,30', { zones: 2, people: 4, total: 40 }),
-    ),
-    ...tidy(
-      ['The controller no longer stores trips', (code, files) => !/new (TreeMap|HashMap|ArrayList)|nextId/.test(files['TripController.java'] ?? ''), 'Move the map and `nextId` to `TripService`.'],
-      ['FareService doesn’t know the discount rules', (code, files) => !/>= ?(5|6)\b/.test(files['FareService.java'] ?? ''), 'When is there a discount? Only `GroupDiscount` and `LongTripDiscount` should know.'],
-      ['Fares.java is gone', (code, files) => !('Fares.java' in files), 'Two places for prices is one too many. Open `Fares.java` and delete it with the cross in its tab.'],
-    ),
-  ],
-  hints: ['Work in small steps, and check after each one. First `TripService` with the map in it, then the controller asks for it in its constructor.', 'Both prices are constructor parameters: `@Value("${fares.per-zone}") int perZone`. A third parameter, `List<Discount> discounts`, gets you every discount.', 'Adding up what comes off: `int off = discounts.stream().mapToInt(d -> d.off(zones, ages.size(), total)).sum();`. Then use `Math.max(0, total - off)`.'],
-  takeaway: 'From outside, nothing changed. Inside, every class now has one job, and a new discount is one new file.',
-}
-
 const test = {
   questions: [
     ask('What is a **bean**?', ['An object that Spring makes and keeps, and passes to whoever needs it', 'A record with a number and a name', 'A setting in `application.properties`', 'A class with only static methods'], 'Spring creates it when the app starts, and hands the same one to everyone who asks.'),
@@ -274,6 +109,11 @@ const test = {
     ask('When do you need a `@Bean` method, instead of `@Component` on the class?', ['When the class isn’t yours, such as `Clock`', 'When the class has a constructor', 'When the class is used only once', 'Always'], 'You can’t add a label to somebody else’s class. So you write a method that makes one.'),
     ask('What does `@Value("${mail.limit:50}") int limit` do when `mail.limit` isn’t set?', ['It uses 50', 'It uses 0', 'The app doesn’t start', 'It uses `null`'], 'What comes after the colon is used when the setting is missing.'),
     ask('Why ask for a `Clock` instead of calling `LocalDate.now()`?', ['A test can use a clock that stands still', 'It’s faster', '`LocalDate.now()` doesn’t work in Spring', 'It needs less memory'], 'With a fixed clock you can test what happens on the last day of a sale, on any day.'),
+    ask('Spring has made a bean and filled in all it needs. What does it do next?', ['It calls the method with `@PostConstruct`', 'It calls the method with `@PreDestroy`', 'It calls every method once', 'It waits for the first request'], 'First the constructor, then `@PostConstruct`. Only after that does anybody else get the bean.'),
+    ask('Ada adds a book, and Bo sees it in his basket. Why?', ['There’s only one `Basket` service, and its field belongs to everybody', 'The list should be a `Set`', '`add` should be `static`', 'Two requests can’t run at the same time'], 'A bean is one object for all visitors. What belongs to one person must not live in its fields.', '@Service\nclass Basket {\n  private final List<String> books = new ArrayList<>();\n\n  void add(String book) {\n    books.add(book);\n  }\n}'),
+    ask('`isAnnotationPresent(Secret.class)` says no, although `@Secret` stands right there. What’s missing?', ['`@Retention(RetentionPolicy.RUNTIME)` on `@Secret` itself', '`@Component` on the class', 'A value in brackets', 'An import of Spring'], 'Unless you say so, Java forgets a label when it compiles. Then the running program can’t see it.', '@interface Secret {}\n\nrecord Login(String user, @Secret String password) {}'),
+    ask('Somebody calls `importAll()` from outside. How often does the aspect behind `@Timed` run?', ['Never', 'Once', 'Once for each line', 'Twice for each line'], 'The stand-in only sees calls from outside. `importAll` has no label, and it calls `importLine` on itself, past the stand-in.', '@Service\nclass Importer {\n\n  void importAll(List<String> lines) {\n    lines.forEach(line -> importLine(line));\n  }\n\n  @Timed\n  void importLine(String line) {\n    // …\n  }\n}'),
+    ask('The app doesn’t start. What’s the best way out?', ['Ask for a `List<Mailer>` or a `Map`, if you want to use both', 'Delete one of the two classes', 'Start it again, sometimes it works', 'Write `new Mailer()`'], 'Two fit, and Spring doesn’t guess. Do you want all of them, a certain one with `@Qualifier`, or a usual one with `@Primary`? Only you can know.', 'Parameter 0 of constructor in com.example.shop.Letters\nrequired a single bean, but 2 were found:\n    - fastMailer\n    - slowMailer'),
     ask('A price rule changes. Which file should you have to open?', ['The service with the rule', 'The controller', 'Both the service and the controller', '`application.properties`, always'], 'If a rule lives in one place, a change happens in one place. The controller only deals with requests.'),
   ],
   tasks: [
@@ -281,6 +121,159 @@ const test = {
     { name: 'Find a guide', task: '`GuideService.find(city)` returns an `Optional<String>`. Answer `GET /guides/{city}` with the name in it, or with 404 if it’s empty.', starter: '@RestController\nclass GuideController {\n\n}\n', solution: '@RestController\nclass GuideController {\n  private final GuideService guides;\n\n  GuideController(GuideService guides) {\n    this.guides = guides;\n  }\n\n  @GetMapping("/guides/{city}")\n  String guide(@PathVariable String city) {\n    return guides.find(city).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));\n  }\n}\n', given: [file('GuideService.java', '@Service\nclass GuideService {\n  private final Map<String, String> guides = Map.of("Calder", "Ines", "Westry", "Tomas");\n\n  Optional<String> find(String city) {\n    return Optional.ofNullable(guides.get(city));\n  }\n}\n')], tests: [gives('Ines knows Calder', 'GET /guides/Calder', 'Ines'), gives('Tomas knows Westry', 'GET /guides/Westry', 'Tomas'), status('Nobody knows Atlantis', 'GET /guides/Atlantis', 404)] },
     { name: 'Seats from the settings', task: 'Write a `@Service` called `SeatLimit` with a method `boolean allows(int seats)`. The most seats somebody may book is the setting `booking.max-seats`, or 6 if it isn’t set. 0 seats or fewer is never allowed.', starter: '', solution: '@Service\nclass SeatLimit {\n  private final int max;\n\n  SeatLimit(@Value("${booking.max-seats:6}") int max) {\n    this.max = max;\n  }\n\n  boolean allows(int seats) {\n    return seats > 0 && seats <= max;\n  }\n}\n', given: [file('Desk.java', '@RestController\nclass Desk {\n  private final SeatLimit limit;\n\n  Desk(SeatLimit limit) {\n    this.limit = limit;\n  }\n\n  @GetMapping("/allowed")\n  boolean allowed(@RequestParam int seats) {\n    return limit.allows(seats);\n  }\n}\n')], tests: [gives('6 seats are fine', 'GET /allowed?seats=6', true), gives('7 are too many', 'GET /allowed?seats=7', false), gives('0 seats are refused', 'GET /allowed?seats=0', false), { ...gives('With booking.max-seats=2, 3 are too many', 'GET /allowed?seats=3', false), settings: { 'booking.max-seats': '2' } }, { ...gives('With booking.max-seats=10, 7 are fine', 'GET /allowed?seats=7', true), settings: { 'booking.max-seats': '10' } }] },
     { name: 'Another snack', task: 'The kiosk sells everything that implements `Snack`. Add two components: `Apple` with the label `apple` and price 1, and `Pretzel` with the label `pretzel` and price 3.', starter: '', solution: '@Component\nclass Apple implements Snack {\n  public String label() {\n    return "apple";\n  }\n\n  public int price() {\n    return 1;\n  }\n}\n\n@Component\nclass Pretzel implements Snack {\n  public String label() {\n    return "pretzel";\n  }\n\n  public int price() {\n    return 3;\n  }\n}\n', given: [file('Snack.java', 'interface Snack {\n  String label();\n  int price();\n}\n'), file('Kiosk.java', '@Component\nclass Water implements Snack {\n  public String label() {\n    return "water";\n  }\n\n  public int price() {\n    return 2;\n  }\n}\n\n@RestController\nclass Kiosk {\n  private final List<Snack> snacks;\n\n  Kiosk(List<Snack> snacks) {\n    this.snacks = snacks;\n  }\n\n  @GetMapping("/kiosk")\n  Map<String, Integer> prices() {\n    Map<String, Integer> prices = new TreeMap<>();\n    for (Snack snack : snacks) {\n      prices.put(snack.label(), snack.price());\n    }\n    return prices;\n  }\n}\n')], tests: [gives('The kiosk sells all three', 'GET /kiosk', { apple: 1, pretzel: 3, water: 2 }), asks('An apple costs 1', ['GET /kiosk', { has: { apple: 1 } }]), asks('A pretzel costs 3', ['GET /kiosk', { has: { pretzel: 3 } }])] },
+    {
+      name: 'Every desk has its own queue', task: 'A bakery hands out numbers. Each desk counts for itself, from 1. Give `Numbers` its own scope, and let `Desks` make a new one for each desk that it hasn’t seen yet. `next(desk)` returns the next number of that desk.',
+      starter: `@Component
+class Numbers {
+  private int last = 0;
+
+  int next() {
+    return ++last;
+  }
+}
+
+@Service
+class Desks {
+  private final Numbers numbers;
+
+  Desks(Numbers numbers) {
+    this.numbers = numbers;
+  }
+
+  int next(String desk) {
+    return numbers.next();
+  }
+}
+`,
+      solution: `@Component
+@Scope("prototype")
+class Numbers {
+  private int last = 0;
+
+  int next() {
+    return ++last;
+  }
+}
+
+@Service
+class Desks {
+  private final ObjectProvider<Numbers> numbers;
+  private final Map<String, Numbers> open = new HashMap<>();
+
+  Desks(ObjectProvider<Numbers> numbers) {
+    this.numbers = numbers;
+  }
+
+  int next(String desk) {
+    return open.computeIfAbsent(desk, name -> numbers.getObject()).next();
+  }
+}
+`,
+      given: [file('Bakery.java', `@RestController
+class Bakery {
+  private final Desks desks;
+
+  Bakery(Desks desks) {
+    this.desks = desks;
+  }
+
+  @PostMapping("/desks/{desk}/numbers")
+  int next(@PathVariable String desk) {
+    return desks.next(desk);
+  }
+}
+`)],
+      tests: [asks('One desk counts from 1', ['POST /desks/bread/numbers', { body: 1 }], ['POST /desks/bread/numbers', { body: 2 }], ['POST /desks/bread/numbers', { body: 3 }]), asks('Another desk begins at 1 as well', ['POST /desks/bread/numbers', { body: 1 }], ['POST /desks/bread/numbers', { body: 2 }], ['POST /desks/cakes/numbers', { body: 1 }], ['POST /desks/bread/numbers', { body: 3 }], ['POST /desks/cakes/numbers', { body: 2 }])],
+    },
+    {
+      name: 'Not after closing time', task: 'Write the aspect behind `@OpenOnly`: if `Hours.open()` is false, the method doesn’t run, and the caller gets an `IllegalStateException` with the message `We’re closed`. If it’s true, everything goes on as usual.',
+      starter: `@Retention(RetentionPolicy.RUNTIME)
+@interface OpenOnly {}
+
+@Aspect
+@Component
+class Doorman {
+
+}
+`,
+      solution: `@Retention(RetentionPolicy.RUNTIME)
+@interface OpenOnly {}
+
+@Aspect
+@Component
+class Doorman {
+  private final Hours hours;
+
+  Doorman(Hours hours) {
+    this.hours = hours;
+  }
+
+  @Around("@annotation(OpenOnly)")
+  Object check(ProceedingJoinPoint call) throws Throwable {
+    if (!hours.open()) {
+      throw new IllegalStateException("We’re closed");
+    }
+    return call.proceed();
+  }
+}
+`,
+      given: [file('Hours.java', `@Component
+class Hours {
+  private boolean open = true;
+
+  boolean open() {
+    return open;
+  }
+
+  void set(boolean open) {
+    this.open = open;
+  }
+}
+
+@Service
+class Kitchen {
+
+  @OpenOnly
+  String cook(String dish) {
+    return dish + " is on its way";
+  }
+
+  String menu() {
+    return "Soup, and more soup";
+  }
+}
+`), file('Restaurant.java', `@RestController
+class Restaurant {
+  private final Kitchen kitchen;
+  private final Hours hours;
+
+  Restaurant(Kitchen kitchen, Hours hours) {
+    this.kitchen = kitchen;
+    this.hours = hours;
+  }
+
+  @PostMapping("/orders")
+  String order(@RequestParam String dish) {
+    try {
+      return kitchen.cook(dish);
+    } catch (IllegalStateException e) {
+      return "Sorry: " + e.getMessage();
+    }
+  }
+
+  @GetMapping("/menu")
+  String menu() {
+    return kitchen.menu();
+  }
+
+  @PutMapping("/open/{open}")
+  void open(@PathVariable boolean open) {
+    hours.set(open);
+  }
+}
+`)],
+      tests: [gives('In the daytime, the kitchen cooks', 'POST /orders?dish=Soup', 'Soup is on its way'), asks('After closing time, it doesn’t', ['PUT /open/false', {}], ['POST /orders?dish=Soup', { body: 'Sorry: We’re closed' }]), asks('It opens again the next day', ['PUT /open/false', {}], ['PUT /open/true', {}], ['POST /orders?dish=Stew', { body: 'Stew is on its way' }]), asks('The menu can always be read', ['PUT /open/false', {}], ['GET /menu', { body: 'Soup, and more soup' }])],
+    },
   ],
 }
 

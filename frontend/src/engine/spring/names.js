@@ -78,5 +78,6 @@ export const MORE_IMPORTS = [
   [/@interface\b/, ['java.lang.annotation.Retention', 'java.lang.annotation.RetentionPolicy', 'java.lang.annotation.Target', 'java.lang.annotation.ElementType']],
   [/\b(InvocationHandler|Proxy\.|getDeclared\w+|getRecordComponents|newInstance|RecordComponent)\b/, ['java.lang.reflect.*']],
   [/\bParameter\b/, ['java.lang.reflect.Parameter']],
+  [/\bAnnotation\b/, ['java.lang.annotation.Annotation']],
   [/@Test\b/, ['org.junit.jupiter.api.*', 'static org.junit.jupiter.api.Assertions.*']],
 ]

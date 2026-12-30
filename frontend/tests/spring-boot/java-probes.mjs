@@ -96,7 +96,8 @@ export const JAVA = [
     speaker.quiet();
     say(seen, real.count(), speaker instanceof Speaker, Proxy.isProxyClass(speaker.getClass()), Proxy.isProxyClass(Loud.class));
     Speaker broken = (Speaker) Proxy.newProxyInstance(Speaker.class.getClassLoader(), new Class<?>[] { Speaker.class }, (proxy, method, args) -> null);
-    say(broken.speak("x", 1));
+    say(Proxy.getInvocationHandler(speaker) == handler, broken.speak("x", 1));
+    try { Proxy.getInvocationHandler("text"); } catch (IllegalArgumentException e) { say(e.getMessage()); }
     fails(() -> broken.quiet());
     try { broken.count(); } catch (NullPointerException e) { say("no number"); }
     fails(() -> Proxy.newProxyInstance(Loud.class.getClassLoader(), new Class<?>[] { Loud.class }, handler));`.replace('fails(() -> Proxy', 'try { Proxy').replace('handler));', 'handler); } catch (IllegalArgumentException e) { say("only interfaces"); }'), LABELS),

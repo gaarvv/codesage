@@ -2,7 +2,7 @@
 import { ask, asks, careful, gives, status, tidy, works } from '../../checks.js'
 import { travel } from '../../film.js'
 import { file } from './parts.js'
-import m3 from './m3.js'
+import { OFFICE } from './office.js'
 
 const GROUP = { leader: 'Ines', travellers: [{ name: 'Ada', age: 34 }, { name: 'Bo', age: 9 }] }
 const group = change => ({ send: { ...GROUP, ...change }, status: 400 })
@@ -278,9 +278,8 @@ class ApiErrors {
   },
 }
 
-const before = m3.build.solution
 const solution = {
-  ...before,
+  ...OFFICE,
   'NewTrip.java': `record NewTrip(
     @NotBlank String from,
     @NotBlank String to,
@@ -322,10 +321,10 @@ class ApiErrors {
   }
 }
 `,
-  'TripService.java': before['TripService.java']
+  'TripService.java': OFFICE['TripService.java']
     .replace('  Optional<Trip> find(int id) {\n    return Optional.ofNullable(trips.get(id));\n  }', '  Trip find(int id) {\n    return Optional.ofNullable(trips.get(id)).orElseThrow(() -> new TripNotFoundException(id));\n  }')
     .replace('  Trip add(NewTrip sent) {\n', '  Trip add(NewTrip sent) {\n    if (sent.from().equalsIgnoreCase(sent.to())) {\n      throw new IllegalArgumentException("A trip has to go somewhere else.");\n    }\n'),
-  'TripController.java': before['TripController.java']
+  'TripController.java': OFFICE['TripController.java']
     .replace('return find(id);', 'return trips.find(id);')
     .replace('add(@RequestBody', 'add(@Valid @RequestBody')
     .replace('trips.cancel(find(id))', 'trips.cancel(trips.find(id))')
@@ -345,6 +344,7 @@ const trip = (change, field) => ['POST /trips', { send: { ...TRIP, ...change }, 
 const people = (...ages) => ({ travellers: ages.map((age, i) => ({ name: `Traveller ${i + 1}`, age })) })
 
 const build = {
+  before: OFFICE,
   intro: 'Your API believes anything: trips from nowhere to nowhere, with minus twenty seats. Today it learns to say no, and to say why.',
   steps: [
     'Put rules on `NewTrip`: `from` and `to` must not be blank, zones go from 1 to 9, and seats from 1 to 500. Then let the controller check them.',
