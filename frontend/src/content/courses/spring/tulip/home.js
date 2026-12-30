@@ -3,7 +3,7 @@ import { file } from '../parts.js'
 
 export const NOTES = [
   '## Try it with a crowd',
-  'Open the page in two windows, be Ada in one of them and Bo in the other, and trade with yourself. Or let the robots do it. The lamp at the top asks the audit every few seconds whether the books are still right.',
+  'Open the page in two windows, be Ada in one of them and Bo in the other, and trade with yourself. Or let the robots do it. The lamp at the top asks the audit after each order whether the books are still right. Click it to ask again.',
   '`ExchangeTest` is less polite: eight threads send 400 orders at once, while the audit looks at the books again and again. Take the `@Lock` away in `Registry.java`, and run it once more. It’s worth seeing.',
   'Your exchange is in the folder `data`, and is still there after a restart.',
 ]

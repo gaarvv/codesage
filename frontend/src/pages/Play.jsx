@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Rich, Stars } from '../components/Bits.jsx'
 import Celebrate, { BigStars } from '../components/Celebrate.jsx'
 import { CodeBlock, Editor } from '../components/Code.jsx'
+import { pin, Spots, withFault } from '../components/fault.js'
 import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
 import { Details, Upcoming } from '../components/Output.jsx'
@@ -149,7 +150,7 @@ function Level({ level }) {
   const [work, setWork] = useState({})
   // What you wrote before gets the same step as everything else.
   const begin = useMemo(() => { const draft = getProgress().drafts[key]; return draft === undefined || byHand ? draft : reindent(draft, step, writes(level)) }, [key, byHand, step, level])
-  const { code = begin ?? level.starter ?? '', placed = {}, result = null, reward = null } = work[key] ?? {}
+  const { code = begin ?? level.starter ?? '', placed = {}, result = null, reward = null, light = null } = work[key] ?? {}
   const update = useCallback(change => setWork(all => ({ ...all, [key]: { ...all[key], ...change } })), [key])
   const [picked, setPicked] = useState([])
   const [order] = useState(() => shuffle(level.tiles?.map((_, i) => i) ?? []))
@@ -176,7 +177,18 @@ function Level({ level }) {
 
   const edit = useCallback(value => { update({ code: value }); saveDraft(key, value) }, [key, update])
 
-  const mark = outcome => { setParty(null); update({ result: outcome, reward: outcome.ok ? finishLevel(level.id, { ...effort, isDaily }) : null }) }
+  // The line that an error leads to is lit up. In an incident, the log leads to one as well, once you've read it.
+  // It's made anew after each run, because the results may have covered the line.
+  const clue = useMemo(() => (incident && found && !result?.ok ? pin({ line: level.find.leads, note: 'The log leads to this line.' }, level.starter) : null), [incident, found, level, result])
+  const spots = {
+    show: building || byHand ? undefined : at => {
+      unfold(halves, 'right')
+      update({ light: { ...at, asked: true } })
+      if (inColumn()) bench.current.querySelector('.bench-code').scrollIntoView({ block: 'start', behavior: 'smooth' })
+    },
+  }
+
+  const mark = said => { const outcome = withFault(said, source); setParty(null); update({ result: outcome, light: outcome.fault, reward: outcome.ok ? finishLevel(level.id, { ...effort, isDaily }) : null }) }
   const tell = outcome => {
     if (outcome.ok) {
       play('depart')
@@ -220,11 +232,11 @@ function Level({ level }) {
   const startAgain = () => {
     if (typing || byHand) { clearDraft(key); update({ code: level.starter ?? '' }) } else { setPicked([]); update({ placed: {} }) }
     setRound(n => n + 1)
-    update({ result: null, reward: null })
+    update({ result: null, reward: null, light: null })
   }
   // What the reset button puts away, and how it brings it back.
   const [mine, fresh, bring] = typing ? [code, code === (level.starter ?? ''), edit] : building ? [picked, !picked.length, setPicked] : [placed, !Object.keys(placed).length, now => update({ placed: now })]
-  const answerBy = way => { setTyping(way); update({ result: null }) }
+  const answerBy = way => { setTyping(way); update({ result: null, light: null }) }
 
   const problem = result && !result.ok ? result.failure ?? result.error?.message ?? [...new Set([result.message, ...(result.tests ?? []).filter(t => !t.ok).map(t => t.message)])].join(' ') : ''
   const onward = reward && party !== 'now' && <Link className="btn btn-line" to={next?.to ?? '/map'}>{next ? go(next) : 'Back to the map'}</Link>
@@ -271,9 +283,9 @@ function Level({ level }) {
         {!byHand && (
           <section className="bench-code" aria-label="Your code">
             <div className="code-bar"><span>{level.file ?? NAMES[writes(level)]}</span><Reset key={`${key} ${typing}`} value={mine} fresh={fresh} onReset={startAgain} onBack={now => { bring(now); setRound(n => n + 1) }} /></div>
-            {typing ? <Editor key={`${key} ${round}`} kind={writes(level)} schema={schema} value={code} onChange={edit} onRun={run} placeholder="Write your code here" label="Code editor. Press Escape then Tab to leave." />
+            {typing ? <Editor key={`${key} ${round}`} kind={writes(level)} schema={schema} value={code} onChange={edit} onRun={run} fault={light ?? clue} placeholder="Write your code here" label="Code editor. Press Escape then Tab to leave." />
               : building ? <Tiles tiles={level.tiles} order={order} picked={picked} onChange={setPicked} stacked={level.joiner === '\n'} guide={nextTile(level, picked)} />
-              : <Gaps key={`${key} ${round}`} gaps={gaps} kind={writes(level)} placed={placed} done={Boolean(reward)} onChange={now => update({ placed: now, ...(result?.early && { result: null }) })} />}
+              : <Gaps key={`${key} ${round}`} gaps={gaps} kind={writes(level)} placed={placed} fault={light} done={Boolean(reward)} onChange={now => update({ placed: now, ...(result?.early && { result: null }) })} />}
           </section>
         )}
         {!drawn && (
@@ -283,11 +295,11 @@ function Level({ level }) {
             picture={!busy && result?.ok && <Rails line={level.line} state={party ? 'here' : 'go'} />}
             tools={onward || (!busy && result && !result.ok && part !== 'help' && <button className="btn btn-quiet" onClick={() => show('help')}>Get a hint</button>)}
           >
-            <div className="details">
+            <Spots value={spots}><div className="details">
               {result ? <Details level={level} result={result} /> : level.tests ? <Upcoming checks={level.tests} /> : <p className="quiet">Your output will stand here, next to the expected one.</p>}
               {reward && incident && <Afterwards after={level.after} errors={level.errors.length} />}
               {reward && !spoken && <SageReview language={level.language ?? level.kind} code={source} />}
-            </div>
+            </div></Spots>
           </Result>
         )}
       </div>

@@ -5,13 +5,13 @@ import { dispatch } from './node/express.js'
 import { openDatabase, resetDatabase } from './node/pg.js'
 import { jsObjects } from './node/objects.js'
 import { NodeProblem, startProgram, syntaxError } from './node/program.js'
-import { assert, complaint, explain, placeIn, projectOf, wait, withLimit } from './node/project.js'
+import { assert, complaint, explain, placeIn, projectOf, spotOf, wait, withLimit } from './node/project.js'
 import { nodeTurns } from './node/turns.js'
 import { Problem, tools } from './objects.js'
 import { createRedis } from './redis/server.js'
 import { redisTools } from './redis/tools.js'
 import { startServices } from './node/services.js'
-import { extras, inOrder, look, MISFIT, planted } from './sources.js'
+import { extras, inOrder, look, MISFIT, planted, spotIn } from './sources.js'
 import { folder, servicesIn } from './world/make.js'
 import { complaintIn, playIn, sceneOf } from './world/scene.js'
 
@@ -35,7 +35,7 @@ function helpers(program, level, project, db, trace = []) { // `trace`: what was
     const errors = program.unhandled.length
     const res = await send(app, method, url, options)
     const thrown = program.unhandled[errors]
-    trace.push({ method, url, body: options?.body ?? options?.rawBody, status: res.status, reply: res.body, thrown: thrown && explain(thrown, project).message })
+    trace.push({ method, url, body: options?.body ?? options?.rawBody, status: res.status, reply: res.body, thrown: thrown && explain(thrown, project).message, spot: thrown && spotOf(thrown, project.mine) })
     return { ...res, unhandled: Boolean(thrown) }
   }
   let app
@@ -61,6 +61,7 @@ function helpers(program, level, project, db, trace = []) { // `trace`: what was
 }
 
 const lineAt = (text, position) => (position ? text.slice(0, Number(position) - 1).split('\n').length : null)
+const schemaSpot = (text, e) => { const line = lineAt(text, e.position); return { line, ...(line && { spot: { file: 'schema.sql', line, note: e.message } }) } }
 const usesDatabase = level => level?.database !== undefined
 const setupOf = (level, files) => (typeof level.database === 'function' ? level.database(files) : level.database)
 
@@ -98,7 +99,7 @@ async function runSuite(test, level, project, start) {
   const right = await go(files)
   if (!right.length) throw new Error('There are no tests yet. A test looks like this: test(\'what should be true\', () => { … })')
   const failed = right.find(r => !r.ok)
-  if (failed) throw new Error(`“${failed.name}” fails, but the code it tests is right: ${complaint(failed.error, project)}`)
+  if (failed) throw new Error(`“${failed.name}” fails, but the code it tests is right: ${complaint(failed.error, project)}`, { cause: failed.error })
   if (test.suite === 'fails' && !(await go(planted(test.swap, files))).some(r => !r.ok)) throw new Error('All your tests still passed with this mistake in the code. Add one that notices it.')
 }
 
@@ -114,7 +115,7 @@ function typo(project) {
 // ---- Several services, for the levels that have them (see world/world.js) ----
 const openWorld = async (level, all, env) => startServices(servicesIn(level, Object.keys(all)), all, { env: { ...ENV, ...level.env, ...env }, db: usesDatabase(level) ? await openDatabase() : undefined, peers: level.peers, topics: level.topics })
 const sceneIn = (world, level, project, trace) => sceneOf({
-  world, level, trace, words: e => explain(e, project).message,
+  world, level, trace, words: e => explain(e, project).message, spot: e => spotOf(e, project.mine),
   objectsOf: ({ program }, name) => jsObjects({ load: file => program.load(file.slice(name.length + 1)) }, folder(name, project.all), e => complaint(e, project)),
   redis: ({ program }) => world.run(() => program.redisModule.createClient({ disableOfflineQueue: true }).on('error', () => {}).connect()),
 })
@@ -131,7 +132,7 @@ export async function open({ level, files }) {
   if (level.services) {
     try {
       const world = await openWorld(level, project.all)
-      app = { world, play: playIn(world, e => explain(e, project).message) }
+      app = { world, play: playIn(world, e => explain(e, project).message, e => spotOf(e, project.mine)) }
       return { ok: true, states: app.play.states() }
     } catch (e) { return { ok: false, error: explain(e, project) } }
   }
@@ -157,7 +158,7 @@ export async function ask({ method, url, headers, body }) {
   const before = program.unhandled.length
   const { status, headers: given, text } = await dispatch(handle, { method, url, headers, rawBody: body, patience: 5000 })
   const thrown = program.unhandled[before]
-  return { status, headers: given, text, thrown: thrown && explain(thrown, project).message, logs: program.logs.splice(0) }
+  return { status, headers: given, text, thrown: thrown && explain(thrown, project).message, spot: thrown && spotOf(thrown, project.mine), logs: program.logs.splice(0) }
 }
 
 /** Switches one of the services on or off, or makes it slow. */
@@ -193,7 +194,7 @@ async function gradeWorld({ level, project, beat }) {
       const message = complaintIn(trace, complaint(e, scene))
       if (said?.ok !== false) said = { ok: false, logs: world?.logs ?? [] }
       const misfit = group === 'rule' && (e instanceof NodeProblem || e instanceof Problem || e instanceof TypeError || e instanceof ReferenceError)
-      return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace, talk: world?.talk }
+      return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace, spot: spotIn(trace, e, x => spotOf(x, project.mine)), talk: world?.talk }
     } finally { await world?.close() }
   }, beat)
   return verdict(level, project, checks, tests, said?.logs.length ? said.logs : first.logs)
@@ -213,7 +214,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
   let first
   try { first = (await start(project.all)).program } catch (e) {
     // The only thing that can go wrong this early is the learner's own schema.
-    return { ok: false, error: { message: `schema.sql: ${e.message}`, hint: null, ...('schema.sql' in project.mine && { file: 'schema.sql', line: lineAt(project.all['schema.sql'], e.position) }) }, logs: [] }
+    return { ok: false, error: { message: `schema.sql: ${e.message}`, hint: null, ...('schema.sql' in project.mine && { file: 'schema.sql', ...schemaSpot(project.mine['schema.sql'], e) }) }, logs: [] }
   }
   try {
     if (!/\.test\.js$/.test(project.main)) {
@@ -231,7 +232,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
     const { name, group } = test
     if (slow >= 4) return { name, group, ok: false, message: 'Not checked yet, as too many checks before this one got no answer.' }
     if (test.suite) {
-      try { await withLimit(() => runSuite(test, level, project, start), 9000); return { name, group, ok: true } } catch (e) { return { name, group, ok: false, message: e.message } }
+      try { await withLimit(() => runSuite(test, level, project, start), 9000); return { name, group, ok: true } } catch (e) { return { name, group, ok: false, message: e.message, spot: spotOf(e, project.mine) ?? undefined } }
     }
     const more = Object.fromEntries(extras(level, test).map(f => [f.name, f.code]))
     const scene = { ...project, all: { ...project.all, ...more }, ours: Object.keys(more) }
@@ -252,7 +253,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
       if (TOO_SLOW.test(message)) slow++
       if (said?.ok !== false) said = { ok: false, logs: program.logs }
       const misfit = group === 'rule' && (e instanceof NodeProblem || e instanceof Problem || e instanceof TypeError || e instanceof ReferenceError)
-      return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace }
+      return { name, group, ok: false, message: misfit ? MISFIT + message : message, trace, spot: spotIn(trace, e, x => spotOf(x, project.mine)) }
     } finally { program.stop() }
   }, beat)
   return verdict(level, project, checks, tests, said?.logs.length ? said.logs : first.logs)

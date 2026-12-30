@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Bullet, Rich } from '../components/Bits.jsx'
 import { News } from '../components/Celebrate.jsx'
 import { CodeBlock, Editor } from '../components/Code.jsx'
+import { Spots, withFault } from '../components/fault.js'
 import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
 import { Check, Coin, Cross, Go } from '../components/Icons.jsx'
@@ -187,7 +188,7 @@ function Glance({ task, result }) {
   if (result.error) return <Problem error={result.error} />
   return (
     <>
-      {result.tests && <Checks tests={result.tests.slice(0, 1).map(t => ({ ...t, trace: t.ok ? undefined : t.trace }))} />}
+      {result.tests && <Checks tests={result.tests.map(t => ({ ...t, trace: t.ok ? undefined : t.trace }))} />}
       {task.kind === 'sql' && !result.tests && (result.table ? <DataTable table={result.table} caption="Your output" /> : <p className="quiet">No rows were returned.</p>)}
       {task.kind === 'mongo' && !result.tests && <Docs docs={result.docs} />}
       <Logs logs={result.logs} />
@@ -226,8 +227,9 @@ function Write({ task, attempt, change, grader }) {
     if (grader.busy || !code.trim()) return
     edit(code)
     const outcome = await grader.check(task.id, code, { as: task.kind })
-    if (outcome) setResult(outcome)
+    if (outcome) setResult(withFault(outcome.tests ? { ...outcome, tests: outcome.tests.slice(0, 1) } : outcome, code)) // Only what may be seen.
   }
+  const show = at => setResult(r => ({ ...r, fault: { ...at, asked: true } }))
   const more = task.given || task.tables || task.collections || task.extraTables || task.data
   return (
     <div className="exam-task">
@@ -241,14 +243,14 @@ function Write({ task, attempt, change, grader }) {
       )}
       <div className="exam-editor">
         <div className="bench-bar"><button className="btn btn-quiet" onClick={run} disabled={grader.busy || !code.trim()}><Go size={17} />{grader.busy ? 'Running…' : 'Run it'}</button><span className="quiet" role="status">{grader.busy ? waiting(grader.status, task.kind) : ''}</span><Reset value={code} fresh={code === (task.starter ?? '')} onReset={() => swap(task.starter ?? '')} onBack={swap} /></div>
-        <Editor key={round} kind={writes(task)} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." />
+        <Editor key={round} kind={writes(task)} value={code} onChange={edit} onRun={run} fault={result?.fault} label="Code editor. Press Escape then Tab to leave." />
       </div>
-      {result && !grader.busy && <div className="exam-out" role="status"><Glance task={task} result={result} /></div>}
+      {result && !grader.busy && <Spots value={{ show }}><div className="exam-out" role="status"><Glance task={task} result={result} /></div></Spots>}
     </div>
   )
 }
 
-const Work = ({ task, children }) => (task.kind === 'traffic' ? <Suspense fallback={null}><System text={children} scene={task.scene} label={task.name} /></Suspense> : <CodeBlock kind={writes(task)}>{children}</CodeBlock>)
+const Work = ({ task, fault, children }) => (task.kind === 'traffic' ? <Suspense fallback={null}><System text={children} scene={task.scene} label={task.name} /></Suspense> : <CodeBlock kind={writes(task)} fault={fault}>{children}</CodeBlock>)
 
 function Outcome({ test, m, outcome, onAgain }) {
   const { score, right, reward, results } = outcome
@@ -305,7 +307,7 @@ function Outcome({ test, m, outcome, onAgain }) {
               <h3>{task.name}<span>{Math.round(solved(result) * 30)} of 30</span></h3>
               <p><Rich>{task.task}</Rich></p>
               {result.failure ? <p>{result.failure}</p> : result.error ? <Problem error={result.error} /> : result.tests ? <Checks tests={result.tests} /> : <p>{result.ok ? 'Your result is exactly right.' : result.message}</p>}
-              {code?.trim() && <details><summary>What you {task.kind === 'traffic' ? 'drew' : 'wrote'}</summary><Work task={task}>{code}</Work></details>}
+              {code?.trim() && <details><summary>What you {task.kind === 'traffic' ? 'drew' : 'wrote'}</summary><Work task={task} fault={withFault(result, code).fault}>{code}</Work></details>}
               {!result.ok && <details><summary>One way to do it</summary><Work task={task}>{task.solution}</Work></details>}
             </section>
           )

@@ -3,6 +3,8 @@
 .visual .code-block { border-radius: 0; background: none; padding: 16px 18px 12px; }
 /* What doesn't fit on a line goes on below, a little further in than the line began. */
 .code-line { display: block; min-height: 1.65em; margin: 0 -8px; padding: 0 8px 0 calc(8px + (var(--in, 0) + 2) * 1ch); text-indent: calc((var(--in, 0) + 2) * -1ch); border-radius: 6px; transition: background-color 0.25s; }
+.code-line.is-fault { background: var(--bad-wash); box-shadow: inset 4px 0 0 var(--bad); }
+.code-fault { display: block; padding: 0 0 5px; text-indent: 0; white-space: normal; font: 650 0.9rem/1.4 var(--sans); color: var(--bad); }
 .has-lit .code-line.is-lit { background: var(--code-lit); box-shadow: inset 4px 0 0 var(--line); }
 .v-stage { min-width: 0; background: var(--panel); }
 .brief .v-stage { position: sticky; bottom: calc(var(--under, 0px) - var(--foot)); z-index: 1; }

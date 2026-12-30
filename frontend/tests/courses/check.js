@@ -84,6 +84,7 @@ function checkItems(line, course, wanted, fits = () => true) {
           expect(from <= to && to <= lines.length && !right.some(n => n >= from && n <= to), `${key} in wrong`).toBe(true)
         }
         expect(find.ask && find.right && find.otherwise && after.first && after.never).toBeTruthy()
+        expect(level.starter.split('\n')[find.leads - 1], 'find.leads is the line of the starter that the log leads to').toMatch(/\w/)
         expect(errors.length).toBeGreaterThanOrEqual(3)
         for (const e of errors) expect(e.name && e.says && e.means && e.fix, e.name).toBeTruthy()
         expect(level.incident, 'the map has to know that it is one').toBe(true)

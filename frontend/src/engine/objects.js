@@ -95,7 +95,7 @@ export function tools(driver, trace = []) {
     try { out = await work() } catch (e) {
       const told = driver.refused(e)
       if (!told) throw e
-      if (told.accident) throw new Error(`${what} should be refused with a message of its own, but your code broke: ${driver.tell(e)}`)
+      if (told.accident) throw new Error(`${what} should be refused with a message of its own, but your code broke: ${driver.tell(e)}`, { cause: e })
       return { type: told.type, message: told.message ?? '' }
     }
     throw new Error(`${what} should be refused, but it went through${out === null ? '' : ` and gave ${short(write(out, true), 60)}`}.`)

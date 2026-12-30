@@ -50,8 +50,8 @@ export function installKafka(rt, { kafka, name, thrown = [] }) {
       },
       complain(e, record) {
         const text = `${called(cls)}.${method.name} couldn’t deal with the event ${record.key ?? ''} of ${record.topic}${e.fatal ? '' : `, ${TRIES} times`}, so it was skipped: ${e.obj ? rt.str(e.obj) : e.message}`
-        rt.log('error', text)
-        thrown.push({ service: name, error: { text, line: e.line ?? null } })
+        rt.log('error', text, { thrown: true })
+        thrown.push({ service: name, error: { text, line: e.line ?? null, obj: e.obj } })
       },
     })
   }

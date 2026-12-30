@@ -216,6 +216,7 @@ java.lang.StackOverflowError
     find: {
       ask: 'The error is a `StackOverflowError`, and the list of calls below it was more than a thousand lines long. Click the line that goes round and round.',
       line: [6, 7, 8, 9, 10, 11],
+      leads: 15,
       right: 'Yes. `path` was called by `path`, at the same line, again and again. When a stack trace repeats itself, a method calls itself and never reaches the case where it should stop.',
       wrong: {
         1: 'That’s the wrapping. It says which request failed, and in which thread. The reason stands at its end, and then again on the next line.',

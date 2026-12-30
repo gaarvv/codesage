@@ -187,7 +187,7 @@ export function createRuntime(program) {
   const valuesOf = v => { const cls = v instanceof ClassRef ? v.cls : classes.get(v.cls.name); ready(cls); return cls.constants.map(c => cls.statics[c.name]) }
   const blankLike = a => (a.of ? blank(a.of) : typeof a.items[0] === 'number' ? 0 : a.items[0] instanceof Dbl ? new Dbl(0) : typeof a.items[0] === 'boolean' ? false : a.items[0] instanceof Chr ? new Chr('\0') : null)
 
-  Object.assign(rt, { raise, throwObject, makeException, messageOf, equals, key, compare, str, fn, isA, chain, interfacesOf, identity, long, valuesOf, blankLike, findMethods, fits, classes, log: (level, text) => { if (logs.length < 200) logs.push({ level, text }) } })
+  Object.assign(rt, { raise, throwObject, makeException, messageOf, equals, key, compare, str, fn, isA, chain, interfacesOf, identity, long, valuesOf, blankLike, findMethods, fits, classes, log: (level, text, more) => { if (logs.length < 200) logs.push({ level, text, ...more }) } })
   /** A call that comes from outside, so it passes through whatever stands in front of the object. */
   const passThrough = (target, method, args) => { const go = () => invokeMethod(target, method, args, rt.line); return rt.intercept && target instanceof JObj ? rt.intercept(target, method, go, args) : go() }
   Object.assign(rt, { invoke, invokeMethod, passThrough })
@@ -374,6 +374,7 @@ export function createRuntime(program) {
       return free ? value : coerce(value, method.returns, done?.line ?? method.line)
     } catch (e) {
       if (isTooDeep(e)) tooDeep()
+      if (e instanceof Thrown) e.passes(before)
       throw e
     } finally { depth--; rt.line = before }
   }

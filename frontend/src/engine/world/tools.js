@@ -8,9 +8,13 @@ const parse = ({ text, headers }) => { if (text === '' || text === undefined) re
 /**
  * @param trace gets every request, to show next to a failed check
  * @param words puts an exception that nobody caught into words
+ * @param spot  finds the line of the learner's code that it leads to (see spotOf in sources.js)
  */
-export function worldTools(world, trace, words = e => String(e?.message ?? e)) {
-  const told = () => { world.hear?.forEach(f => f()); const [first] = world.thrown.splice(0); return first && words(first.error) }
+export function worldTools(world, trace, words = e => String(e?.message ?? e), spot = () => undefined) {
+  const first = () => { world.hear?.forEach(f => f()); return world.thrown.splice(0)[0]?.error }
+  const told = () => { const error = first(); return error && words(error) }
+  /** The same for the trace, where it's called `thrown` or `upset`. */
+  const note = name => { const error = first(); return { [name]: error && words(error), ...(error && { spot: spot(error) }) } }
   async function knock(name, method, url, { body, rawBody, headers = {} } = {}) {
     const s = world.find(name)
     const sent = rawBody ?? (body === undefined ? undefined : JSON.stringify(body))
@@ -21,7 +25,7 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e)) {
     if (world.circle) throw world.circle
     const { reply, fail } = call
     const out = { status: reply?.status ?? 0, body: reply && parse(reply), headers: reply?.headers ?? {}, ms: world.now - before, fail }
-    trace.push({ method, url, body: body ?? rawBody, at: name, status: out.status, reply: fail ? { off: `${name} is off`, lost: `${name} went away before it could answer` }[fail] : out.body, thrown: told() })
+    trace.push({ method, url, body: body ?? rawBody, at: name, status: out.status, reply: fail ? { off: `${name} is off`, lost: `${name} went away before it could answer` }[fail] : out.body, ...note('thrown') })
     return out
   }
   const some = async (what, name, work) => { trace.push({ call: `${what} ${name}` }); return work() }
@@ -36,7 +40,7 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e)) {
     start: async (...names) => { for (const n of names) await some('start', n, async () => { world.note({ kind: 'starts', from: n }); await world.start(n) }) },
     restart: async name => { await t.stop(name); await t.start(name) },
     /** Somebody has thrown its data away. It starts with nothing, and hears every event again. */
-    wipe: async name => { trace.push({ call: `${name} loses its data, and starts again with nothing` }); world.note({ kind: 'wiped', from: name }); await world.wipe(name); await world.start(name); if (await kafka.settle()) trace.push({ call: 'every event is told again', upset: told() }) },
+    wipe: async name => { trace.push({ call: `${name} loses its data, and starts again with nothing` }); world.note({ kind: 'wiped', from: name }); await world.wipe(name); await world.start(name); if (await kafka.settle()) trace.push({ call: 'every event is told again', ...note('upset') }) },
     slow: (name, ms) => { trace.push({ call: ms ? `${name} takes ${ms / 1000} s to answer` : `${name} is quick again` }); world.find(name).slow = ms },
     lose: (name, count = 1) => { trace.push({ call: count ? `${name} does its work, but its answer gets lost${count === Infinity ? ', every time' : count > 1 ? `, ${count} times` : ''}` : `the answers of ${name} arrive again` }); world.find(name).lose = count },
     dies: (name, plan) => { trace.push({ call: `${name} will die ${plan.telling ? `just before it says something in ${plan.telling}` : `while it asks ${plan.asking}`}` }); world.find(name).dies = plan },
@@ -44,7 +48,7 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e)) {
     calls: (to, wanted = '') => world.calls.filter(c => c.to === to && `${c.method} ${c.path}`.startsWith(wanted)).map(c => ({ from: c.from, method: c.method, path: c.path, headers: c.headers, body: parse({ text: c.body, headers: { 'content-type': 'json' } }), status: c.reply?.status, fail: c.fail })),
     talk: world.talk,
     // ---- Events ----
-    settle: async () => { const count = await kafka.settle(); if (count) trace.push({ call: 'the events arrive', upset: told() }) },
+    settle: async () => { const count = await kafka.settle(); if (count) trace.push({ call: 'the events arrive', ...note('upset') }) },
     events: topic => kafka.read(topic),
     tell: async (topic, key, value) => { trace.push({ call: `an event in ${topic}: ${key}` }); kafka.send(YOU, topic, { key: key === null ? null : String(key), value: typeof value === 'string' ? value : JSON.stringify(value) }) },
     /** The last events come once more, as they do after a crash. Gives back what a listener didn’t catch, in words. */

@@ -399,6 +399,7 @@ Caused by: java.time.DateTimeException: Invalid value for HourOfDay (valid value
     find: {
       ask: 'One error, told three times, each time from closer by. Which line says what was really wrong? Click it.',
       line: [9, 18],
+      leads: 18,
       right: 'Yes. No clock has 24 hours, and this one text, `24:10`, stopped the whole list. The two `Caused by` say the same: the upper one names the text, the lowest one is where it began.',
       wrong: {
         1: 'This is what we wrote into the log ourselves, when we had no idea what it was.',

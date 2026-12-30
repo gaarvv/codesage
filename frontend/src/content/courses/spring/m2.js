@@ -107,6 +107,7 @@ const lessons = {
     find: {
       ask: 'Each line is a request that Spring refused, with the reason in it. Which one can only be a mistake in our own code? Click it.',
       line: 3,
+      leads: 24,
       right: 'Yes. Whoever sent this did everything right. It’s our own method that asks for a part of the address called `id`, and there’s no such part. Compare the address in `@GetMapping` with the parameter below it.',
       wrong: {
         1: 'Somebody asked for `/bikes/abc`. That isn’t a number, and Spring said so with a 400. That’s just what should happen.',

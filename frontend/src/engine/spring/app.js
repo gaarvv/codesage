@@ -114,9 +114,11 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     line = f.from ?? line
     if (f.name.endsWith('.properties')) settings = { ...readSettings(f.code), ...settings }
     else if (isMigration(f.name)) scripts.push({ ...f, from: line })
-    else if (!/\.(html|css|js|sql|sh)$/.test(f.name)) java.push({ code: f.code, line })
+    else if (!/\.(html|css|js|sql|sh)$/.test(f.name)) java.push({ name: f.name, code: f.code, line })
     line += f.code.split('\n').length
   }
+  /** A line of the whole program, as the line of a file. */
+  const whereIs = at => { const f = java.findLast(j => j.line <= at); return `${files.length > 1 && f ? `${f.name}, ` : ''}line ${f ? at - f.line + 1 : at}` }
   const rt = createRuntime(programOf(java))
   rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, 'ObjectProvider'])
   rt.now = () => world.now
@@ -397,7 +399,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   }
 
   /** The answer when something went wrong that nobody took care of. */
-  const lost = (e, status, path) => ({ status, body: errorBody(status, path), headers: {}, errorPage: true, thrown: status === 500 ? { text: rt.str(e.obj), hint: e.obj.hint, line: e.line } : null })
+  const lost = (e, status, path) => ({ status, body: errorBody(status, path), headers: {}, errorPage: true, thrown: status === 500 ? { text: rt.str(e.obj), hint: e.obj.hint, line: e.line, obj: e.obj } : null })
   /** Which exceptions a method with @ExceptionHandler answers. */
   const answersTo = m => { const listed = mark(m, 'ExceptionHandler').args.value; return listed ? (listed.items ?? [listed]).map(l => l.name) : m.params.map(p => p.type.name).filter(n => !['HttpServletRequest', 'HttpServletResponse', 'Principal'].includes(n)) }
   for (const cls of own.filter(c => mark(c, 'RestControllerAdvice', 'ControllerAdvice'))) {
@@ -432,7 +434,10 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
         const options = cls.methods.filter(m => mark(m, 'ExceptionHandler')).map(m => {
           return { m, distance: Math.min(...answersTo(m).map(n => { const at = rt.chain(x.cls).findIndex(c => c.name === n); return at < 0 ? Infinity : at })) }
         }).filter(o => o.distance < Infinity).sort((a, b) => a.distance - b.distance)
-        if (options[0]) return respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(p => ({ Principal: req.me, HttpServletRequest: requestOf(req), HttpServletResponse: responseOf(req) }[p.type.name] ?? (p.type.name === 'Principal' ? null : x)))), options[0].m)
+        if (options[0]) {
+          const reply = respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(p => ({ Principal: req.me, HttpServletRequest: requestOf(req), HttpServletResponse: responseOf(req) }[p.type.name] ?? (p.type.name === 'Principal' ? null : x)))), options[0].m)
+          return reply.status >= 500 ? { ...reply, handled: e } : reply
+        }
       }
     }
     const marked = rt.chain(obj.cls).map(c => mark(c, 'ResponseStatus')).find(Boolean)
@@ -441,7 +446,10 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     return { ...(known === null ? {} : { status: known }), ...lost(e, known ?? 500, path), loose: known === null ? obj : null }
   }
 
-  /** Sends one pretend HTTP request, and gives back the status, body and headers. */
+  /**
+   * Sends one pretend HTTP request, and gives back the status, body and headers. `thrown` is an exception that nobody
+   * caught, and `handled` one that a method with @ExceptionHandler made a 500 of.
+   */
   /** `ms` is how long it took, on the clock in here. `queries` is how often it asked the database, and `sql` is what. */
   function request(...sent) {
     const began = world.now
@@ -457,7 +465,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     const req = { verb, path, search, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower, notes: new Map() }
     const reply = through(req, serve)
     const full = reply.errorPage && !reply.body ? { ...lost(reply, reply.status, path), ...reply, body: errorBody(reply.status, path) } : reply
-    if (full.thrown) rt.log('error', `${full.thrown.text}${full.thrown.line ? ` (line ${full.thrown.line})` : ''}${full.thrown.hint ? `. ${full.thrown.hint}` : ''}`)
+    if (full.thrown) rt.log('error', `${full.thrown.text}${full.thrown.line ? ` (${whereIs(full.thrown.line)})` : ''}${full.thrown.hint ? `. ${full.thrown.hint}` : ''}`, { thrown: true })
     // Spring answers most errors from the page /error, and that page has the same guard as all others.
     const again = guard && full.errorPage ? guard.allows('GET', '/error', req.me) : true
     return again === true ? full : { status: again, body: undefined, headers: full.headers }

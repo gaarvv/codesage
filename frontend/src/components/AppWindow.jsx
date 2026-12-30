@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { use, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { framed, openWindow } from '../engine/window.js'
+import { pin, Spots } from './fault.js'
 import { Logs, Problem } from './Output.jsx'
 import Switches from './services/Switches.jsx'
 import Talk from './services/Talk.jsx'
@@ -31,6 +32,19 @@ export default function AppWindow({ build, files, loses, active }) {
   const services = build.services
   const [said, setSaid] = useState([]) // { looks, talk } for each request of the last click
   const click = useRef({ open: 0, ended: 0 })
+  const light = useRef()
+  const spots = use(Spots)
+  useEffect(() => { light.current = spots?.light })
+  const lit = useRef(new Set()) // A page that keeps asking lights each line up only once.
+  /** The line that an error in the running app leads to, lit up in the editor. `ran` is the code that it runs. */
+  const point = useCallback((spot, ran) => {
+    const at = spot && pin(spot, ran)
+    if (!at) return undefined
+    const key = `${at.file} ${at.line}`
+    if (!lit.current.has(key)) light.current?.(at)
+    lit.current.add(key)
+    return at
+  }, [])
 
   const start = useCallback(async () => {
     const number = ++count.current
@@ -40,13 +54,14 @@ export default function AppWindow({ build, files, loses, active }) {
     setLogs([])
     setLost(false)
     setSaid([])
+    lit.current.clear()
     try {
       const { ok, error, states } = await link.ready
-      mine(ok ? { state: 'open', states } : { state: 'broken', error })
+      mine(ok ? { state: 'open', states } : { state: 'broken', error: { ...error, spot: point(error?.spot, files) } })
     } catch (e) {
       mine({ state: 'broken', error: { message: e.message } })
     }
-  }, [build, files])
+  }, [build, files, point])
 
   const old = app && app.files !== files
   const wanted = active && (!app || old)
@@ -63,9 +78,9 @@ export default function AppWindow({ build, files, loses, active }) {
       const now = click.current
       const fresh = !now.open++ && performance.now() - now.ended > SAME_CLICK
       try {
-        const { status, headers, text, thrown, logs: printed, talk: words, meanwhile = [], states } = await app.link.ask(data)
+        const { status, headers, text, thrown, spot, logs: printed, talk: words, meanwhile = [], states } = await app.link.ask(data)
         if (states) { setSaid(all => told(all, { looks: data.method === 'GET', talk: words }, meanwhile, fresh)); setApp(a => (a.number === app.number ? { ...a, states } : a)) }
-        print([...printed, ...(thrown ? [{ level: 'error', text: thrown }] : [])])
+        print([...printed, ...(thrown ? [{ level: 'error', text: thrown, spot: point(spot, app.files) }] : [])])
         source.postMessage({ type: 'answer', id: data.id, status, headers, text }, '*')
       } catch (e) {
         print([{ level: 'error', text: `${data.method} ${data.url}: ${e.message}` }])
@@ -77,7 +92,7 @@ export default function AppWindow({ build, files, loses, active }) {
     }
     addEventListener('message', answer)
     return () => removeEventListener('message', answer)
-  }, [app])
+  }, [app, point])
 
   // A page that has done something looks at everything again. That isn’t what the click was about.
   const talk = useMemo(() => { const acts = said.filter(s => !s.looks); return (acts.length ? acts : said).flatMap(s => s.talk) }, [said])
@@ -85,12 +100,12 @@ export default function AppWindow({ build, files, loses, active }) {
   const flip = async (service, state) => {
     setApp(a => ({ ...a, states: { ...a.states, [service]: state } })) // At once. The engine says it again.
     try {
-      const { talk: words, states, logs: printed, thrown } = await app.link.flip({ service, state })
+      const { talk: words, states, logs: printed, thrown, spot } = await app.link.flip({ service, state })
       setSaid([{ talk: words }])
       click.current.ended = performance.now() // What the page asks now still belongs to the switch.
       frame.current?.contentWindow.postMessage({ type: 'look' }, '*')
       setApp(a => (a.number === app.number ? { ...a, states } : a))
-      setLogs(all => [...all, ...printed, ...(thrown ? [{ level: 'error', text: thrown }] : [])].slice(-LINES))
+      setLogs(all => [...all, ...printed, ...(thrown ? [{ level: 'error', text: thrown, spot: point(spot, app.files) }] : [])].slice(-LINES))
     } catch (e) {
       setLogs(all => [...all, { level: 'error', text: e.message }].slice(-LINES))
     }

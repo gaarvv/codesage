@@ -1,5 +1,5 @@
-import { useMemo } from 'react'
-import CodeMirror, { EditorSelection, EditorView, keymap, Prec } from '@uiw/react-codemirror'
+import { useEffect, useMemo, useState } from 'react'
+import CodeMirror, { Decoration, EditorSelection, EditorView, GutterMarker, gutterLineClass, keymap, Prec, RangeSet, StateEffect, StateField, WidgetType } from '@uiw/react-codemirror'
 import { java, javaLanguage } from '@codemirror/lang-java'
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript'
 import { PostgreSQL, SQLDialect, sql } from '@codemirror/lang-sql'
@@ -8,6 +8,7 @@ import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/lang
 import { highlightCode, tagHighlighter, tags as t } from '@lezer/highlight'
 import { reindent } from '../content/indent.js'
 import { useStep } from '../game/store.js'
+import { lineNow } from './fault.js'
 
 // Postgres has hundreds of keywords, including "name" and "id". Suggesting and
 // colouring them all would confuse beginners, so only the taught ones count.
@@ -43,6 +44,9 @@ const theme = EditorView.theme({
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection': { backgroundColor: 'var(--code-select) !important' },
   '.cm-tooltip': { backgroundColor: 'var(--panel)', color: 'var(--ink)', border: '1px solid var(--rule)', borderRadius: '6px', overflow: 'hidden' },
   '.cm-tooltip-autocomplete ul li[aria-selected]': { backgroundColor: 'var(--sign)', color: '#fff' },
+  '.cm-fault': { backgroundColor: 'var(--bad-wash)', boxShadow: 'inset 3px 0 0 var(--bad)' },
+  '.cm-gutterElement.cm-fault-number': { color: 'var(--bad)', fontWeight: '700' },
+  '.cm-fault-note': { padding: '3px 14px 6px 12px', backgroundColor: 'var(--bad-wash)', boxShadow: 'inset 3px 0 0 var(--bad)', color: 'var(--bad)', fontFamily: 'var(--sans)', fontSize: '0.9em', fontWeight: '650', lineHeight: '1.4', whiteSpace: 'normal', overflowWrap: 'anywhere' },
   '.cm-matchingBracket': { backgroundColor: 'var(--code-select) !important', color: 'inherit !important' },
 })
 
@@ -86,9 +90,50 @@ function moveLines(view, change) {
 // Escape and then Tab still leaves the editor, for people who don’t use a mouse. CodeMirror sees to that.
 const tabKeys = Prec.highest(keymap.of([{ key: 'Tab', run: view => acceptCompletion(view) || tab(view), shift: untab }]))
 
+// ---- The line that an error leads to ----
+const setFault = StateEffect.define() // { line, note }, or null
+/** What the error says, right below the line. */
+class Note extends WidgetType {
+  constructor(text) { super(); this.text = text }
+  eq(other) { return other.text === this.text }
+  toDOM() { const p = document.createElement('div'); p.className = 'cm-fault-note'; p.textContent = this.text; return p }
+}
+const NUMBER = new (class extends GutterMarker { elementClass = 'cm-fault-number' })()
+const LINE = Decoration.line({ class: 'cm-fault' })
+const DARK = { line: null, marks: Decoration.none }
+function litUp(doc, line, note) {
+  const { from, to, text } = doc.line(line)
+  return { line, note, text: text.trim(), marks: Decoration.set([LINE.range(from), ...(note ? [Decoration.widget({ widget: new Note(note), block: true, side: 1 }).range(to)] : [])]) }
+}
+/** It stays with its line while others come and go, and goes out as soon as the line itself is changed. */
+const lights = StateField.define({
+  create: () => DARK,
+  update(lit, tr) {
+    const now = tr.effects.find(e => e.is(setFault))
+    if (now) return now.value ? litUp(tr.state.doc, now.value.line, now.value.note) : DARK
+    if (!tr.docChanged || !lit.line) return lit
+    const old = tr.startState.doc.line(lit.line)
+    const line = tr.state.doc.lineAt(tr.changes.mapPos(old.from + old.text.search(/\S|$/), 1))
+    return line.text.trim() === lit.text ? litUp(tr.state.doc, line.number, lit.note) : DARK
+  },
+  provide: f => [
+    EditorView.decorations.from(f, lit => lit.marks),
+    gutterLineClass.compute([f], state => { const { line } = state.field(f); return line ? RangeSet.of([NUMBER.range(state.doc.line(line).from)]) : RangeSet.empty }),
+  ],
+})
+const OPENS = 260 // ms, how long the results take to open (see .bench[data-split] in play.css)
+/** Brings a line into view, by moving only the code and never the page around it. */
+function reveal(view, line) {
+  const { scrollDOM: box, state } = view
+  const { top, bottom } = view.lineBlockAt(state.doc.line(line).from) // With the note below it
+  if (top < box.scrollTop || bottom + 14 > box.scrollTop + box.clientHeight) box.scrollTop = top - box.clientHeight / 3
+}
+
 /** It holds back a new `value` for as long as somebody types. If the text comes from anywhere else, give it a new `key`. */
-export function Editor({ kind, schema, value, onChange, onRun, label, placeholder }) {
+/** `fault` is a line to light up: { line, text, note } (see fault.js). If it was `asked` for, the cursor goes there too. */
+export function Editor({ kind, schema, value, onChange, onRun, label, placeholder, fault = null }) {
   const step = useStep()
+  const [view, setView] = useState(null)
   const extensions = useMemo(() => [
     kind === 'sql' ? railwayEditor(schema) : kind === 'spring' ? java() : javascript(),
     // Nothing is preselected, so Enter always means "new line" unless you pick a suggestion.
@@ -98,14 +143,30 @@ export function Editor({ kind, schema, value, onChange, onRun, label, placeholde
     indentUnit.of(' '.repeat(step)),
     EditorView.lineWrapping,
     EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0' }),
+    lights,
     theme,
   ], [kind, schema, label, step])
+  useEffect(() => {
+    if (!view) return
+    const { doc } = view.state
+    const line = lineNow(fault, doc.toString())
+    view.dispatch({ effects: setFault.of(line && { line, note: fault.note }) })
+    if (!line && !fault?.asked) return
+    const to = Math.min(line ?? fault.line, doc.lines)
+    if (fault.asked) { view.dispatch({ selection: { anchor: doc.line(to).from } }); view.focus() }
+    reveal(view, to)
+    // Lines that were far away are measured only now.
+    const again = () => reveal(view, Math.min(to, view.state.doc.lines))
+    const frame = requestAnimationFrame(again)
+    const later = setTimeout(again, OPENS) // The results may be on their way up over it.
+    return () => { cancelAnimationFrame(frame); clearTimeout(later) }
+  }, [view, fault])
 
   return (
     <div className="editor" onKeyDownCapture={e => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onRun() }
     }}>
-      <CodeMirror value={value} placeholder={placeholder} onChange={onChange} extensions={extensions} theme="none" height="100%" indentWithTab={false} basicSetup={{ autocompletion: false, foldGutter: false, highlightSelectionMatches: false, syntaxHighlighting: false }} />
+      <CodeMirror value={value} placeholder={placeholder} onChange={onChange} onCreateEditor={setView} extensions={extensions} theme="none" height="100%" indentWithTab={false} basicSetup={{ autocompletion: false, foldGutter: false, highlightSelectionMatches: false, syntaxHighlighting: false }} />
     </div>
   )
 }
@@ -128,9 +189,10 @@ const AS_IT_IS = /\.(ya?ml|properties|md|sh)$|Dockerfile$/
 
 /**
  * Coloured code that can't be edited, without the weight of an editor. It's as tall as the code, and a long line
- * goes on below, a little further in. `lit` lists line numbers to light up. `file` is its name, if it has one.
+ * goes on below, a little further in. `lit` lists line numbers to light up. `fault` is a line
+ * that an error leads to: { line, note }. `file` is its name, if it has one.
  */
-export function CodeBlock({ kind, lit, file, children }) {
+export function CodeBlock({ kind, lit, fault, file, children }) {
   const step = useStep()
   const lines = useMemo(() => {
     const out = [[]]
@@ -139,7 +201,7 @@ export function CodeBlock({ kind, lit, file, children }) {
   }, [kind, file, children, step])
   return (
     <pre className={`code-block${lit?.length ? ' has-lit' : ''}`}><code>
-      {lines.map((parts, i) => <span key={i} className={`code-line${lit?.includes(i + 1) ? ' is-lit' : ''}`} style={{ '--in': /^ */.exec(parts.map(p => p[0]).join(''))[0].length }}>{parts.map(([text, cls], j) => <span key={j} className={cls}>{text}</span>)}{'\n'}</span>)}
+      {lines.map((parts, i) => <span key={i} className={`code-line${lit?.includes(i + 1) ? ' is-lit' : ''}${fault?.line === i + 1 ? ' is-fault' : ''}`} style={{ '--in': /^ */.exec(parts.map(p => p[0]).join(''))[0].length }}>{parts.map(([text, cls], j) => <span key={j} className={cls}>{text}</span>)}{fault?.line === i + 1 ? <span className="code-fault">{fault.note}</span> : '\n'}</span>)}
     </code></pre>
   )
 }

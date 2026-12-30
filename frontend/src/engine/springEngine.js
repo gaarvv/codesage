@@ -11,7 +11,7 @@ import { javaTurns, Stuck } from './java/turns.js'
 import { Problem, tools } from './objects.js'
 import { createRedis } from './redis/server.js'
 import { redisTools } from './redis/tools.js'
-import { createSources, extras, inOrder, look, MISFIT, planted } from './sources.js'
+import { createSources, exceptThrown, extras, inOrder, look, MISFIT, planted, spotIn, spotOf } from './sources.js'
 import { startServices } from './spring/services.js'
 import { servicesIn } from './world/make.js'
 import { complaintIn, playIn, sceneOf } from './world/scene.js'
@@ -24,8 +24,9 @@ function sourcesOf(level, code, files, more = []) {
 
 function explain(e, sources) {
   const at = sources.find(e?.line)
-  if (e instanceof JavaError) return { message: `${at.where}${e.message}`, hint: e.hint, line: at.line, file: at.file }
-  if (e instanceof Thrown) return { message: `${at.where}${e.obj.cls.name}${e.obj.message ? `: ${e.obj.message}` : ''}`, hint: e.obj.hint ?? null, line: at.line, file: at.file }
+  const spot = spotOf(e, sources) ?? undefined
+  if (e instanceof JavaError) return { spot, message: `${at.where}${e.message}`, hint: e.hint, line: at.line, file: at.file }
+  if (e instanceof Thrown) return { spot, message: `${at.where}${e.obj.cls.name}${e.obj.message ? `: ${e.obj.message}` : ''}`, hint: e.obj.hint ?? null, line: at.line, file: at.file }
   if (e instanceof RangeError) return { message: 'A method keeps calling itself and never stops.', hint: null }
   return { message: `${e?.message ?? e}`, hint: null }
 }
@@ -36,7 +37,7 @@ function client(app, sources, trace = []) {
     try {
       const res = app.request(method, url, options)
       const { thrown } = res
-      trace.push({ method, url, body: options?.body ?? options?.rawBody, headers: options?.headers, status: res.status, reply: res.body, quoted: res.quoted, doubles: res.doubles, thrown: thrown ? `${sources.find(thrown.line).where.replace(/^In .*/, '')}${thrown.text.replace('java.lang.', '')}${thrown.hint ? `. ${thrown.hint}` : ''}` : null })
+      trace.push({ method, url, body: options?.body ?? options?.rawBody, headers: options?.headers, status: res.status, reply: res.body, quoted: res.quoted, doubles: res.doubles, spot: spotOf(thrown ?? res.handled, sources) ?? undefined, thrown: thrown ? `${sources.find(thrown.line).where.replace(/^In .*/, '')}${thrown.text.replace('java.lang.', '')}${thrown.hint ? `. ${thrown.hint}` : ''}` : null })
       return res
     } catch (e) {
       if (e instanceof Stuck || e instanceof Later) throw e
@@ -79,7 +80,7 @@ export async function open({ level, files }) {
   const sources = sourcesOf(level, undefined, files)
   try {
     if (level?.services) {
-      running = { world: playIn(await openWorld(level, sources), e => uncaught(sources, e)) }
+      running = { world: playIn(await openWorld(level, sources), e => uncaught(sources, e), e => spotOf(e, sources)) }
       return { ok: true, states: running.world.states() }
     }
     running = { app: startApp(sources.list, { page: level?.page }), sources }
@@ -98,7 +99,7 @@ export async function ask({ method, url, headers, body }) {
   const { request, trace } = client(app, sources)
   const { status, body: reply, headers: own, quoted } = request(method, url, { rawBody: body, headers })
   const [type, text] = reply === undefined ? [] : typeof reply === 'string' && !quoted ? ['text/plain;charset=UTF-8', reply] : ['application/json', JSON.stringify(reply)]
-  return { status, headers: { ...(type && { 'content-type': type }), ...own }, text: text ?? '', thrown: trace.at(-1).thrown, logs: app.logs.splice(0) }
+  return { status, headers: { ...(type && { 'content-type': type }), ...own }, text: text ?? '', thrown: trace.at(-1).thrown, spot: trace.at(-1).spot, logs: exceptThrown(app.logs.splice(0), trace.at(-1).thrown) }
 }
 
 /** Switches one of the services on or off, or makes it slow. */
@@ -109,11 +110,12 @@ export const flip = async ({ service, state }) => running?.world?.flip({ service
  * code. `suite: 'fails'` plants a mistake in it, and one of them must notice.
  */
 function runSuite(test, sources) {
-  if (test.suite === 'fails' && startApp(sources.list).runTests().some(r => !r.ok)) throw new Error('One of your tests fails on the right code. Repair that first.')
+  const early = test.suite === 'fails' && startApp(sources.list).runTests().find(r => !r.ok)
+  if (early) throw new Error('One of your tests fails on the right code. Repair that first.', { cause: early.error })
   const results = startApp(planted(test.swap, sources.list)).runTests()
   if (!results.length) throw new Error('There are no tests yet. A test is a void method with @Test above it.')
   const failed = results.filter(r => !r.ok)
-  if (test.suite === 'passes' && failed.length) throw new Error(`${failed[0].name}() fails, but the code it tests is right: ${failed[0].message}`)
+  if (test.suite === 'passes' && failed.length) throw new Error(`${failed[0].name}() fails, but the code it tests is right: ${failed[0].message}`, { cause: failed[0].error })
   if (test.suite === 'fails' && !failed.length) throw new Error('All your tests still passed with this mistake in the code. Add one that notices it.')
 }
 
@@ -139,7 +141,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
         world = await openWorld(level, all, test.settings)
         app = world
         const tell = e => explain(e, all).message
-        await test.run(sceneOf({ world, level, trace, words: e => uncaught(all, e), objectsOf: made => javaObjects(made.app.rt, tell), redis: made => made.app.redis.template }))
+        await test.run(sceneOf({ world, level, trace, words: e => uncaught(all, e), spot: e => spotOf(e, all), objectsOf: made => javaObjects(made.app.rt, tell), redis: made => made.app.redis.template }))
         said ??= { ok: true, logs: app.logs }
         return { name, group, ok: true, trace }
       }
@@ -164,7 +166,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
       const thrown = trace.at(-1)?.thrown
       const message = thrown ?? (e instanceof JavaError || e instanceof Thrown ? explain(e, all).message : (e?.message ?? String(e)).replace(/but got undefined$/, 'but nothing came back'))
       const misfit = group === 'rule' && (e instanceof JavaError || e instanceof Problem)
-      return { name, group, ok: false, message: misfit ? MISFIT + message : world ? complaintIn(trace, message) : message, trace, ...(world && { talk: world.talk }) }
+      return { name, group, ok: false, message: misfit ? MISFIT + message : world ? complaintIn(trace, message) : message, trace, spot: spotIn(trace, e, x => (x instanceof JavaError || x instanceof Thrown ? spotOf(x, all) : null)), ...(world && { talk: world.talk }) }
     }
   }, beat)
   tests.push(...look(checks, sources.list.filter(f => f.mine), undefined, level.given))

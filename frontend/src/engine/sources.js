@@ -20,6 +20,32 @@ export function createSources(files) {
   }
 }
 
+/**
+ * The learner's own line that a Java error leads to, to light it up: { file, line, note }, or null. In a chain of causes
+ * the first one counts, where it all began. If it was thrown in a file that they were given, it's the line that called it.
+ */
+export function spotOf(e, sources) {
+  const at = (line, note) => { const found = sources.find(line); return found.line && { file: found.file, line: found.line, note } }
+  if (!e?.obj) return (e?.line && at(e.line, e.message ?? e.text)) || null
+  const causes = []
+  for (let x = e.obj; x && !causes.includes(x); x = x.cause) causes.unshift(x)
+  for (const x of causes) for (const line of x.frames ?? []) {
+    const found = at(line, `${x.cls.name}${x.message ? `: ${x.message}` : ''}`)
+    if (found) return found
+  }
+  return null
+}
+
+/** What an app printed, without the exception that's shown on its own, together with its place. */
+export const exceptThrown = (logs, thrown) => { const at = thrown ? logs.findIndex(l => l.thrown) : -1; return logs.filter((_, i) => i !== at) }
+
+/** Where a check that failed leads to: what the last step threw, or what the complaint `e` itself was made from. `find` looks for one error in the learner's code. */
+export function spotIn(trace, e, find) {
+  const last = trace.at(-1)
+  if (last?.thrown || last?.spot) return last.spot ?? undefined
+  return find(e) ?? (e?.cause ? find(e.cause) : null) ?? trace.findLast(s => s.upset)?.spot ?? undefined
+}
+
 /** Code without its comments, for checks that look at how something was written. */
 export const bare = code => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:"'])\/\/.*$/gm, '$1')
 

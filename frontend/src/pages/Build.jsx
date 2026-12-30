@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { Rich } from '../components/Bits.jsx'
 import Celebrate from '../components/Celebrate.jsx'
 import { CodeBlock, Editor, languageOf } from '../components/Code.jsx'
+import { lineNow, Spots, withFault } from '../components/fault.js'
 import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
 import FileTabs from '../components/FileTabs.jsx'
@@ -179,6 +180,7 @@ function Workshop({ build, m, tab, setTab }) {
   const [open, setOpen] = useState(() => Object.keys(build.adds ?? {})[0] ?? Object.keys(start.files)[0])
   const [round, setRound] = useState(0) // Goes up when the code changes without anybody typing, so the editor opens anew.
   const [result, setResult] = useState(null)
+  const [light, setLight] = useState(null) // the line that an error leads to (see fault.js)
   const [reward, setReward] = useState(null)
   const [party, setParty] = useState(null) // 'first' or 'again', and then 'over'
   const front = build.services || !build.language ? 'app' : 'classes' // What the stage shows first. In system design, that's the classes.
@@ -223,13 +225,17 @@ function Workshop({ build, m, tab, setTab }) {
     setOpen(Object.keys(build.adds ?? now)[0])
     setRound(n => n + 1)
     setResult(null)
+    setLight(null)
   }
 
   const news = useRef(null) // What to celebrate, once the evening has been played.
-  const mark = outcome => {
+  const mark = said => {
+    const outcome = withFault(said, files)
     setResult(outcome)
+    setLight(outcome.fault)
     setParty(null)
-    if (outcome.error?.file) setOpen(outcome.error.file)
+    const at = outcome.fault?.file ?? outcome.error?.file
+    if (at in files) setOpen(at)
     const judged = outcome.tests && scoreBuild(outcome.tests)
     if (judged?.passed) {
       const before = getProgress().builds[build.id]?.best
@@ -271,6 +277,17 @@ function Workshop({ build, m, tab, setTab }) {
     if (party === 'first' && isDesign && tab !== 'files') { setTab('job'); setStage({ view: front, open: true }); brief.current.scrollTo({ top: 0, behavior: 'smooth' }) }
     setParty('over')
   }
+
+  const spots = {
+    named: names.length > 1, light: setLight,
+    show: at => {
+      unfold(halves, 'right')
+      setOpen(at.file)
+      setLight({ ...at, asked: true })
+      if (inColumn()) bench.current.querySelector('.bench-code').scrollIntoView({ block: 'start', behavior: 'smooth' })
+    },
+  }
+  const wrong = light ? lineNow(light, files[light.file] ?? '') && light.file : result?.error?.file // the file that needs a look
 
   const passed = report?.passed
   const steps = stepsOf(build, result)
@@ -339,7 +356,7 @@ function Workshop({ build, m, tab, setTab }) {
       </article>
       <Divider name={halves} left="Job" right={drawn ? 'Drawing' : 'Code'} />
 
-      <div className="bench" ref={bench} data-result={result ? (passed ? 'go' : 'stop') : undefined} data-folded={(staged && !stage.open) || undefined} data-big={(staged && stage.open && (stage.view === 'app' || (best !== undefined && stage.view === 'classes'))) || undefined}>
+      <Spots value={spots}><div className="bench" ref={bench} data-result={result ? (passed ? 'go' : 'stop') : undefined} data-folded={(staged && !stage.open) || undefined} data-big={(staged && stage.open && (stage.view === 'app' || (best !== undefined && stage.view === 'classes'))) || undefined}>
         {drawn && (
           <Suspense fallback={<div className="board-sky" />}>
             <Board item={build} value={files[FILE] ?? ''} onChange={v => keep({ ...files, [FILE]: v })} {...evenings.board}>
@@ -359,18 +376,18 @@ function Workshop({ build, m, tab, setTab }) {
             <div role="status">{(result || busy) && <p className="verdict" data-tone={busy ? undefined : passed && copes !== 'no' ? 'good' : 'bad'}>{!busy && (passed && copes !== 'no' ? <Check size={26} /> : <Cross size={26} />)}{busy ? waiting(status, build.kind) : says.text}</p>}</div>
           </>
         )}
-        {!drawn && <FileTabs files={names} services={build.services} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]}>
+        {!drawn && <FileTabs files={names} services={build.services} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={wrong} ending={ENDINGS[build.kind]}>
           <Reset key={open} value={files[open] ?? ''} fresh={(files[open] ?? '') === first} onReset={() => swap(first)} onBack={swap} />
         </FileTabs>}
         {!drawn && <section className="bench-code" aria-label={open}>
-          <Editor key={`${open} ${round}`} kind={languageOf(open, build.kind)} schema={SCHEMA} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} label={`${open}. Press Escape then Tab to leave the editor.`} />
+          <Editor key={`${open} ${round}`} kind={languageOf(open, build.kind)} schema={SCHEMA} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} fault={light?.file === open ? light : null} label={`${open}. Press Escape then Tab to leave the editor.`} />
         </section>}
         {!staged && !drawn && (
           <Result title="Test cases" busy={busy} fresh={!result} says={slow ? { mood: 'thinking', text: waiting(status, build.kind) } : says} picture={rails} tools={!busy && result && !passed && at !== 'help' && <button className="btn btn-quiet" onClick={() => show('help')}>Get a hint</button>}>
             {details || <div className="details"><Ahead checks={ahead} /></div>}
           </Result>
         )}
-      </div>
+      </div></Spots>
       {celebrating && (
         <Celebrate
           line={build.line} reward={reward} next={next} onClose={leaveParty}

@@ -1159,6 +1159,7 @@ $ jcmd 1 Thread.print
     find: {
       ask: 'The timetable complains, but it isn’t to blame. At the end, somebody asked the app what each thread is doing right now. Which line of **your** code has a connection, and is waiting for something that isn’t the database? Click it.',
       line: [34, 35],
+      leads: 18,
       right: 'Yes. `buy` got a connection when its transaction began. Now it’s standing in line 18, where it talks to the bank, and the connection is just lying there. Ten customers do that, and the pool is empty.',
       wrong: {
         1: 'Good, that’s the trail! Somebody has had a connection for more than 20 seconds. Who, and what for?',

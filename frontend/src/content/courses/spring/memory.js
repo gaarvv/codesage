@@ -979,6 +979,7 @@ $ jcmd 1 GC.class_histogram
     find: {
       ask: 'Before the restart, somebody quickly asked the app what’s in its memory: how many objects of each class, and how many bytes. There are twelve maps. Which line can’t be right? Click it.',
       line: 15,
+      leads: 2,
       right: 'Yes. There are 64 keys for only 12 maps. So the same map is in there five times and more, and each has its own picture.',
       wrong: {
         '1-3': 'The memory is full, that’s all it says. **What** has filled it, you’ll find further down.',

@@ -715,6 +715,7 @@ INSERT INTO "PUBLIC"."TICKET_COPY_4_0"("ID", "HOLDER", "PRICE_CENTS") OVERRIDING
     find: {
       ask: 'Between all these lines, one says exactly what the database didn’t like. Click it.',
       line: [12, 25, 36],
+      leads: 2,
       right: 'That’s it. The column must not be empty, and the tickets from before would have nothing in it.',
       wrong: {
         '1-6': 'Up to here, all was well: the database answers, and Flyway knows that it has to run script 3.',

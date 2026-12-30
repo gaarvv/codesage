@@ -32,13 +32,17 @@ export class JObj { constructor(cls) { this.cls = cls; this.f = Object.create(nu
 /** A class used as a value, for calls like Math.max or Status.OPEN. */
 export class ClassRef { constructor(name, cls = null, array = 0) { this.name = name; this.cls = cls; this.array = array } }
 
-/** A Java exception on its way up the call stack. */
+const MOST_FRAMES = 60
+/** A Java exception on its way up the call stack. The object remembers in `frames` where it was thrown first, and from where each method was called. */
 export class Thrown extends Error {
   constructor(obj, line) {
     super(obj.message ?? obj.cls.name)
     this.obj = obj
     this.line = line
+    obj.frames ??= [line]
   }
+  /** It leaves a method that was called in this line. */
+  passes(line) { if (this.obj.frames.length < MOST_FRAMES) this.obj.frames.push(line) }
 }
 
 export const isNumber = v => typeof v === 'number' || v instanceof Dbl || v instanceof Chr

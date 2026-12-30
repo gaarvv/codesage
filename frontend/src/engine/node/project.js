@@ -47,8 +47,19 @@ export function explain(e, { mine, all, alone, ours = [] }) {
   const at = e instanceof NodeProblem ? (e.cause?.line ? { name: e.file, line: e.cause.line } : placeOf(e, all)) : placeOf(e, all)
   const own = at && at.name in mine
   const where = !at ? '' : !own ? `In ${at.name}, ${ours.includes(at.name) ? 'a file of ours' : 'which you were given'}: ` : alone ? `Line ${at.line}: ` : `${at.name}, line ${at.line}: `
-  const what = e instanceof NodeProblem ? e.message : `${e?.name ?? 'Error'}: ${readable(e?.message ?? e)}`
-  return { message: `${where}${what}`, hint: null, ...(own && { line: at.line, file: at.name }) }
+  const what = said(e)
+  return { message: `${where}${what}`, hint: null, spot: spotOf(e, mine) ?? undefined, ...(own && { line: at.line, file: at.name }) }
+}
+const said = e => (e instanceof NodeProblem ? e.message : `${e?.name ?? 'Error'}: ${readable(e?.message ?? e)}`)
+/** The learner's own line that an error leads to: { file, line, note }, or null. Like the one for Java in sources.js. */
+export function spotOf(e, mine) {
+  const causes = []
+  for (let x = e; x instanceof Error && !causes.includes(x); x = x.cause) causes.unshift(x)
+  for (const x of causes) {
+    const at = x instanceof NodeProblem && x.cause?.line ? { name: x.file, line: x.cause.line } : placeOf(x, mine)
+    if (at && at.name in mine) return { file: at.name, line: at.line, note: said(x) }
+  }
+  return null
 }
 /** Messages of the checks stand on their own. Errors out of the learner's code also say where. */
 export function complaint(e, project) {

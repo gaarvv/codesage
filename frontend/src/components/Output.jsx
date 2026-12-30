@@ -1,6 +1,7 @@
-import { lazy, Suspense, useMemo } from 'react'
+import { lazy, Suspense, use, useMemo } from 'react'
 import { lastPart } from '../services/talk.js'
 import { Rich } from './Bits.jsx'
+import { Spots } from './fault.js'
 import { Check, Chevron, Cross, Pause } from './Icons.jsx'
 import { marks, offRows } from './marks.js'
 
@@ -70,7 +71,7 @@ export const Trace = ({ trace }) => {
   return (
     <ol className="trace">
       {before > 0 && <li className="trace-more">{before} {before === 1 ? 'step' : 'steps'} before these</li>}
-      {trace.slice(before).map((t, i) => <li key={before + i}>{t.call ? <Called of={t} /> : <Asked of={t} />}</li>)}
+      {trace.slice(before).map((t, i) => <li key={before + i}>{t.call ? <Called of={t} /> : <Asked of={t} />}<ShowLine spot={t.spot} /></li>)}
     </ol>
   )
 }
@@ -111,6 +112,13 @@ function Words({ children: [, wanted, happened], tip }) {
   )
 }
 
+/** Lights up the line that an error leads to. */
+function ShowLine({ spot }) {
+  const { show, named } = use(Spots) ?? {}
+  if (spot?.text === undefined || !show) return null
+  return <button className="show-line" onClick={() => show(spot)}>Show line {spot.line}{named && ` of ${spot.file}`}</button>
+}
+
 /** One test case. Open it to see your output next to the expected one, and what the test did to get there. */
 function TestCase({ test: t, open }) {
   const state = t.waiting ? 'is-waiting' : t.ok ? 'is-ok' : 'is-bad'
@@ -127,6 +135,7 @@ function TestCase({ test: t, open }) {
         <div className="check-body">
           {t.sides && <Sides sides={t.sides} wrong={!t.ok} />}
           {said}
+          <ShowLine spot={t.ok ? undefined : t.spot} />
           {t.trace?.length > 0 && <><p className="check-label">What the test did</p><Trace trace={t.trace} /></>}
           {t.tables && <Tables tables={t.tables} />}
           {spoke(t) && <details><summary>What the services said to each other</summary><Suspense fallback={null}><Talk talk={t.talk} last={lastPart(t.talk)} /></Suspense></details>}
@@ -146,13 +155,14 @@ export const Checks = ({ tests }) => {
 export const Upcoming = ({ checks }) => <Checks tests={checks.map(({ name }) => ({ name, waiting: true }))} />
 
 export const Logs = ({ logs, as: Name = 'h3' }) => logs?.length > 0 && (
-  <div className="logs"><Name>Console</Name><pre tabIndex={0}>{logs.map((l, i) => <span key={i} className={`log-${l.level}`}>{l.text}{'\n'}</span>)}</pre></div>
+  <div className="logs"><Name>Console</Name><pre tabIndex={0}>{logs.map((l, i) => <span key={i} className={`log-${l.level}`}>{l.text}{l.spot && <>{' '}<ShowLine spot={l.spot} /></>}{'\n'}</span>)}</pre></div>
 )
 
 export const Problem = ({ error }) => (
   <div className="problem">
     <pre>{error.message}</pre>
     {error.hint && <p>{error.hint}</p>}
+    <ShowLine spot={error.spot} />
   </div>
 )
 

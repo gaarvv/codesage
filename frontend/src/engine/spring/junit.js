@@ -43,7 +43,7 @@ export function installJunit(rt) {
           results.push({ name: m.name, ok: true })
         } catch (e) {
           if (!(e instanceof Thrown)) throw e
-          results.push({ name: m.name, ok: false, message: e.obj.cls.name === 'AssertionFailedError' ? e.obj.message : rt.str(e.obj).replace('java.lang.', ''), line: e.line })
+          results.push({ name: m.name, ok: false, message: e.obj.cls.name === 'AssertionFailedError' ? e.obj.message : rt.str(e.obj).replace('java.lang.', ''), line: e.line, error: e })
         }
       }
     }

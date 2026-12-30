@@ -8,7 +8,7 @@ import { Collection, Cursor, GLOBALS, shell } from './mongo/shell.js'
 import { createStore } from './mongo/store.js'
 import { ObjectId, shown } from './mongo/values.js'
 import { startProgram, syntaxError } from './node/program.js'
-import { assert, complaint, explain as explainFile, projectOf, wait, withLimit } from './node/project.js'
+import { assert, complaint, explain as explainFile, projectOf, spotOf as fileSpot, wait, withLimit } from './node/project.js'
 import { halfway, look } from './sources.js'
 
 /** The collections of a level: those of the railway, and its own. */
@@ -18,15 +18,28 @@ export const dataOf = (level, change) => {
   return Object.fromEntries(Object.entries(all).filter(([, docs]) => docs !== null))
 }
 
-function evaluate(db, code) {
+/** The name that the learner's code has in a stack, so that the line of an error can be found. */
+const MINE = '/app/shell.js'
+const DEEP = 50 // Between the learner's line and the place that complains there are many calls of ours.
+/** The line of the learner's code that an error leads to. The browser doesn't say where code can't be read, so we look for that. */
+function spotOf(e, code) {
+  const line = e instanceof SyntaxError ? syntaxError('code', code)?.cause?.line : Number(/\/app\/shell\.js:(\d+)/.exec(e?.stack ?? '')?.[1]) - 1
+  return line > 0 ? { file: null, line, note: explain(e).message } : undefined
+}
+
+/** `mine` is for the code of the learner, and not for ours. */
+function evaluate(db, code, mine = false) {
   const names = { db, ...GLOBALS }
+  const limit = Error.stackTraceLimit
   const before = Object.keys(names).map(n => [n, globalThis[n]])
   Object.assign(globalThis, names)
+  if (mine) Error.stackTraceLimit = DEEP
   try {
     // Indirect eval returns the value of the last line, as the MongoDB shell does.
-    const value = (0, eval)(`'use strict';\n${code}`)
+    const value = (0, eval)(`'use strict';\n${code}${mine ? `\n//# sourceURL=${MINE}` : ''}`)
     return value instanceof Cursor ? value.toArray() : value instanceof Collection ? value.find().toArray() : value
   } finally {
+    Error.stackTraceLimit = limit
     for (const [n, v] of before) if (v === undefined) delete globalThis[n]; else globalThis[n] = v
   }
 }
@@ -41,9 +54,9 @@ export async function run({ code, level }) {
   try {
     const db = shell(start(level))
     if (level?.setup) evaluate(db, level.setup)
-    return { docs: shown(evaluate(db, code)) }
+    return { docs: shown(evaluate(db, code, true)) }
   } catch (e) {
-    return { error: explain(e) }
+    return { error: { ...explain(e), spot: spotOf(e, code) } }
   }
 }
 
@@ -58,15 +71,15 @@ function compare(level, code) {
   let mine, expected
   // Some tasks run again on other data, so that a lucky answer doesn't pass.
   for (const change of [null, ...(level.also ?? [])]) {
-    const attempt = source => {
+    const attempt = (source, own) => {
       const db = shell(start(level, change))
       if (level.setup) evaluate(db, level.setup)
-      const value = evaluate(db, source)
+      const value = evaluate(db, source, own)
       return shown(level.verify ? evaluate(db, level.verify) : value)
     }
     let got
     const wanted = attempt(level.solution)
-    try { got = attempt(code) } catch (e) { return { ok: false, error: explain(e), expected: wanted } }
+    try { got = attempt(code, true) } catch (e) { return { ok: false, error: { ...explain(e), spot: spotOf(e, code) }, expected: wanted } }
     if (!change) { mine = got; expected = wanted }
     const result = compareDocs(got, wanted, level.ordered)
     if (!result.ok) return change
@@ -92,18 +105,18 @@ async function judge(level, code) {
   const open = change => {
     const db = shell(start(level, change))
     if (level.setup) evaluate(db, level.setup)
-    return { db, returned: shown(evaluate(db, code)) }
+    return { db, returned: shown(evaluate(db, code, true)) }
   }
   let docs
-  try { docs = open().returned } catch (e) { return { ok: false, error: explain(e) } }
+  try { docs = open().returned } catch (e) { return { ok: false, error: { ...explain(e), spot: spotOf(e, code) } } }
   const tests = []
   for (const test of level.tests.filter(c => !c.look)) {
     forget()
     try {
       const { db, returned } = open(test.data)
-      await test.run(shellHelpers({ code, returned, run: source => shown(evaluate(db, source)) }))
+      await test.run(shellHelpers({ code, returned, run: source => shown(evaluate(db, source, source === code)) }))
       tests.push(withSides({ name: test.name, ok: true }))
-    } catch (e) { tests.push(withSides({ name: test.name, ok: false, message: `${e.message}${e.hint ? ` (${e.hint})` : ''}` })) }
+    } catch (e) { tests.push(withSides({ name: test.name, ok: false, message: `${e.message}${e.hint ? ` (${e.hint})` : ''}`, spot: spotOf(e, code) })) }
   }
   tests.push(...look(level.tests, [{ name: 'code', code }]))
   const failed = tests.filter(t => !t.ok)
@@ -165,7 +178,7 @@ async function judgeFiles(level, project, beat) {
       tests.push(withSides({ name, group, ok: true }))
       said ??= { ok: true, logs: opened.program.logs }
     } catch (e) {
-      tests.push(withSides({ name, group, ok: false, message: `${complaint(e, project)}${e?.hint ? ` (${e.hint})` : ''}` }))
+      tests.push(withSides({ name, group, ok: false, message: `${complaint(e, project)}${e?.hint ? ` (${e.hint})` : ''}`, spot: fileSpot(e, project.mine) ?? undefined }))
       if (said?.ok !== false) said = { ok: false, logs: opened.program.logs }
     } finally { opened.program.stop() }
   }

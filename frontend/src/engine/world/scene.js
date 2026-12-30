@@ -2,6 +2,7 @@
 import { assert } from '../node/project.js'
 import { tools } from '../objects.js'
 import { redisTools } from '../redis/tools.js'
+import { exceptThrown } from '../sources.js'
 import { homeOf } from './make.js'
 import { worldTools } from './tools.js'
 
@@ -12,7 +13,7 @@ const RUNS = new Set(['make', 'call', 'read', 'shake']) // These may wait for so
  * @param objectsOf gives the driver for the classes of one running service (see objects.js)
  * @param redis     gives a client for Redis, made by a running service
  */
-export function sceneOf({ world, level, trace, words, objectsOf, redis }) {
+export function sceneOf({ world, level, trace, words, spot, objectsOf, redis }) {
   /** A service can be started anew, and then it has other classes and other objects. */
   function driverFor(name) {
     let app
@@ -29,7 +30,7 @@ export function sceneOf({ world, level, trace, words, objectsOf, redis }) {
   const classesOf = name => { if (!made.has(name)) made.set(name, tools(driverFor(name), trace)); return made.get(name) }
   const home = homeOf(level)
   const own = classesOf(home)
-  const t = worldTools(world, trace, words)
+  const t = worldTools(world, trace, words, spot)
   return {
     ...t, ...own, assert, logs: world.logs,
     at: name => ({ ...classesOf(name), ...t.at(name) }),
@@ -49,7 +50,7 @@ const SLOW = 5000 // A service that is slow takes this long.
 const IDLE = 60_000
 
 /** A world that keeps running, for the window beside the editor. */
-export function playIn(world, words) {
+export function playIn(world, words, spot = () => undefined) {
   let turn = Promise.resolve()
   /** One thing after the other, so that the drawing shows one click at a time. */
   const alone = work => { const mine = turn.then(work); turn = mine.catch(() => {}); return mine }
@@ -68,7 +69,7 @@ export function playIn(world, words) {
     await world.clock?.calm()
     world.hear?.forEach(f => f())
     const [first] = world.thrown.splice(0)
-    return { ...out, ms, meanwhile, talk: world.talk.slice(), logs: world.logs.splice(0), thrown: first && words(first.error), states: states() }
+    return { ...out, ms, meanwhile, talk: world.talk.slice(), logs: exceptThrown(world.logs.splice(0), first), thrown: first && words(first.error), spot: first && spot(first.error), states: states() }
   }
   const states = () => Object.fromEntries([...world.services.values()].map(s => [s.name, !s.up ? 'off' : s.slow ? 'slow' : 'on']))
   return {

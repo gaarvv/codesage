@@ -16,7 +16,8 @@ function aside({ wrong = {}, otherwise }, n) {
 
 /**
  * The log of an incident. The learner clicks the line that says where to look: reading comes before repairing.
- * @param find  { ask, line, right, wrong, otherwise }. `line` counts from 1, and may be a list if several are right
+ * @param find  { ask, line, leads, right, wrong, otherwise }. `line` counts from 1, and may be a list if several are right.
+ *              `leads` is the line of the code that it leads to, which lights up once it's found
  */
 function Log({ log, find, found, onFind }) {
   const lines = log.split('\n')

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Editor } from '../components/Code.jsx'
+import { Spots, withFault } from '../components/fault.js'
 import DataPeek from '../components/DataPeek.jsx'
 import Grip, { Divider } from '../components/Grip.jsx'
 import { Go } from '../components/Icons.jsx'
@@ -52,6 +53,8 @@ export default function Sandbox() {
   const [busy, setBusy] = useState(false)
   const [round, setRound] = useState(0) // Goes up with every reset, so the editor opens anew.
   const result = results[mode]
+  const light = result?.fault
+  const show = at => setResults(r => ({ ...r, [mode]: { ...r[mode], fault: { ...at, asked: true } } }))
   const first = reindent(MODES[mode].start, step, mode)
   const write = code => setDrafts(d => ({ ...d, [mode]: code }))
   const swap = code => { write(code); setRound(n => n + 1) }
@@ -60,7 +63,7 @@ export default function Sandbox() {
     if (busy) return
     setBusy(true)
     const outcome = await run(mode, drafts[mode]).catch(e => ({ failure: e.message }))
-    setResults(r => ({ ...r, [mode]: outcome }))
+    setResults(r => ({ ...r, [mode]: withFault(outcome, drafts[mode]) }))
     setBusy(false)
     countSandbox()
   }
@@ -88,10 +91,10 @@ export default function Sandbox() {
             <span className="quiet wide-only">Ctrl or ⌘ + Enter runs your code</span>
             <Reset key={mode} value={drafts[mode]} fresh={drafts[mode] === first} onReset={() => swap(first)} onBack={swap} />
           </div>
-          <Editor key={`${mode} ${round}`} kind={mode} schema={SCHEMA} value={drafts[mode]} onChange={write} onRun={go} label="Code editor. Press Escape then Tab to leave." />
+          <Editor key={`${mode} ${round}`} kind={mode} schema={SCHEMA} value={drafts[mode]} onChange={write} onRun={go} fault={light} label="Code editor. Press Escape then Tab to leave." />
         </section>
         <Grip name="sandbox" label="the output" />
-        <section className="bench-out" aria-label="Output" aria-live="polite">
+        <Spots value={{ show }}><section className="bench-out" aria-label="Output" aria-live="polite">
           {!result && <p className="quiet">{busy ? 'Starting the engine. Postgres downloads about 5 MB the first time.' : 'Run your code to see the result here.'}</p>}
           {result?.failure && <div className="problem"><b>{result.failure}</b></div>}
           {result?.error && <Problem error={result.error} />}
@@ -103,7 +106,7 @@ export default function Sandbox() {
               {mode === 'spring' && <>{result.trace.length ? <Trace trace={result.trace} /> : <p className="quiet">The app started. To send it a request, add a comment such as <code>// GET /trains/1</code>.</p>}<Logs logs={result.logs} /></>}
             </>
           )}
-        </section>
+        </section></Spots>
       </div>
     </div>
   )

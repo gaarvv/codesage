@@ -204,6 +204,7 @@ java.lang.NullPointerException: Cannot invoke "java.lang.Integer.intValue()" bec
     find: {
       ask: 'This is what the server wrote. Which line tells you where in your own code it went wrong? Click it.',
       line: 5,
+      leads: 6,
       right: 'That’s the one. In `Prices.java`, line 6, inside the method `label`. Everything below it only says how Java got there.',
       wrong: {
         1: 'A line with `INFO` is only the server talking. Nothing went wrong here.',

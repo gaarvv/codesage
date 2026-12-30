@@ -44,14 +44,52 @@ const printable = t => t && {
   })),
 }
 
-const explain = e => ({ message: e.message, hint: e.hint || null, position: e.position ? Number(e.position) : null })
+const explain = e => ({ message: e.message, hint: e.hint || null, position: e.position ? Number(e.position) : null, spot: e.spot })
+
+const lineAt = (text, position) => (position ? text.slice(0, Number(position) - 1).split('\n').length : null)
+/** The statements of a script: { text, line }. A ; in a text, a comment or a function's body doesn't end one. */
+export function statementsOf(script) {
+  const out = []
+  let from = 0
+  const end = to => {
+    const text = script.slice(from, to)
+    const code = /^(?:\s|--.*(?:\n|$)|\/\*[\s\S]*?\*\/)*/.exec(text)[0].length
+    if (code < text.length) out.push({ text, line: lineAt(script, from + code + 1) })
+    from = to + 1
+  }
+  for (const { 0: found, index } of script.matchAll(/'(?:[^']|'')*'|"[^"]*"|--.*|\/\*[\s\S]*?\*\/|\$(\w*)\$[\s\S]*?\$\1\$|;/g)) if (found === ';') end(index)
+  end(script.length)
+  return out
+}
+const MOST_AGAIN = 60 // statements
+/**
+ * The line of the learner's script that an error leads to: { file, line, note }. For a rule that was broken, Postgres doesn't say
+ * where. Then the statements run again, one by one, until the same thing happens. Everything is as before afterwards.
+ */
+async function spotOf(db, text, e, file = null) {
+  const spot = line => (line ? { file, line, note: e.message } : undefined)
+  if (e.position) return spot(lineAt(text, e.position))
+  const all = statementsOf(text)
+  if (all.length < 2) return spot(all[0]?.line)
+  if (all.length > MOST_AGAIN || /\b(begin|commit|rollback|start\s+transaction)\b/i.test(text)) return undefined
+  await db.exec('rollback').catch(() => {})
+  try {
+    await db.exec('begin')
+    for (const { text: one, line } of all) try { await db.exec(one) } catch (x) { return x.message === e.message ? spot(line) : undefined }
+  } finally { await db.exec('rollback').catch(() => {}) }
+  return undefined
+}
+/** Runs something that the learner wrote. */
+async function executeMine(db, code) {
+  try { return await execute(db, code) } catch (e) { throw Object.assign(e, { spot: await spotOf(db, code, e) }) }
+}
 
 /** Free play: run anything against a fresh railway. */
 export async function run({ code, setup, level }) {
   const db = await open()
   await reset(db, setup ?? level?.setup, level?.railway)
   try {
-    const { table, affected } = await execute(db, code)
+    const { table, affected } = await executeMine(db, code)
     return { table: printable(table), affected }
   } catch (e) {
     return { error: explain(e) }
@@ -69,17 +107,17 @@ async function compare(level, code) {
   let shown, affected, expected
   // Some tasks run a second time on other data, so that a lucky answer doesn't pass.
   for (const change of [null, ...(level.also ? [level.also] : [])]) {
-    const attempt = async source => {
+    const attempt = async (source, go = execute) => {
       await reset(db, level.setup, level.railway)
       if (change) await db.exec(change)
-      const out = await execute(db, source)
+      const out = await go(db, source)
       if (level.verify) out.state = (await execute(db, level.verify)).table
       return out
     }
     const target = level.verify ? 'state' : 'table'
     let mine, inspected
     try {
-      mine = await attempt(code)
+      mine = await attempt(code, executeMine)
       if (level.inspect) inspected = await level.inspect(sql => execute(db, sql).then(r => r.table))
     } catch (e) {
       return { ok: false, error: explain(e), expected: printable((await attempt(level.solution))[target]) }
@@ -101,7 +139,6 @@ async function compare(level, code) {
 }
 
 // ---- Checks of their own: for builds, and for tasks where a table isn't enough ----
-const lineAt = (text, position) => (position ? text.slice(0, Number(position) - 1).split('\n').length : null)
 const plain = (v, type) => (type === NUMERIC && v !== null ? Number(v) : normalise(v))
 const objects = t => (t ? t.rows.map(r => Object.fromEntries(t.columns.map((c, i) => [c, plain(r[i], t.types?.[i])]))) : [])
 const show = v => (typeof v === 'string' ? v : JSON.stringify(v))
@@ -115,12 +152,13 @@ const assert = {
 
 /** An error in one of the learner's files, with the place. */
 class FileProblem extends Error {
-  constructor(file, text, cause) {
-    const line = lineAt(text, cause.position)
+  constructor(file, spot, cause) {
+    const line = spot?.line
     super(`${file}${line ? `, line ${line}` : ''}: ${cause.message}${cause.hint ? ` (${cause.hint})` : ''}`)
-    Object.assign(this, { file, line, hint: cause.hint || null })
+    Object.assign(this, { file, line, spot, hint: cause.hint || null })
   }
 }
+const problemIn = async (db, file, text, cause) => new FileProblem(file, await spotOf(db, text, cause, file), cause)
 
 async function judge(level, code, files, beat) {
   const db = await open()
@@ -132,19 +170,19 @@ async function judge(level, code, files, beat) {
   const start = async (before = '') => {
     await reset(db, `${level.setup ?? ''} ${before}`, level.railway)
     problem = null
-    if (!files) { shown = (await execute(db, code)).table; return }
+    if (!files) { shown = (await executeMine(db, code)).table; return }
     for (const name of parts) {
       if (isEmpty(mine[name])) continue
-      try { await db.exec(mine[name]) } catch (e) { problem = new FileProblem(name, mine[name], e); throw problem }
+      try { await db.exec(mine[name]) } catch (e) { problem = await problemIn(db, name, mine[name], e); throw problem }
     }
   }
   try { await start() } catch (e) {
-    return problem ? { ok: false, error: { message: problem.message, hint: null, file: problem.file, line: problem.line } } : { ok: false, error: explain(e) }
+    return problem ? { ok: false, error: { message: problem.message, hint: null, file: problem.file, line: problem.line, spot: problem.spot } } : { ok: false, error: explain(e) }
   }
   const outputs = {}
   for (const name of Object.keys(mine).filter(n => !parts.includes(n) && /\.sql$/.test(n) && !isEmpty(mine[n]))) {
     await db.exec('begin')
-    try { outputs[name] = { table: printable((await execute(db, mine[name])).table) } } catch (e) { outputs[name] = { error: { message: new FileProblem(name, mine[name], e).message, hint: null } } }
+    try { outputs[name] = { table: printable((await execute(db, mine[name])).table) } } catch (e) { const { message, spot } = await problemIn(db, name, mine[name], e); outputs[name] = { error: { message, hint: null, spot } } }
     await db.exec('rollback').catch(() => {})
   }
 
@@ -163,7 +201,7 @@ async function judge(level, code, files, beat) {
       /** Runs one of the learner's files, and gives back what its last query returned. */
       file: async file => {
         if (isEmpty(mine[file])) throw new Error(`${file} is still empty.`)
-        try { return (await execute(db, mine[file])).table } catch (e) { throw new FileProblem(file, mine[file], e) }
+        try { return (await execute(db, mine[file])).table } catch (e) { throw await problemIn(db, file, mine[file], e) }
       },
       /** Postgres has to refuse this. Gives back its error. */
       refuses: async (sql, message) => {
@@ -187,7 +225,7 @@ async function judge(level, code, files, beat) {
       await test.run(t)
       tests.push(withSides({ name, group, ok: true }))
     } catch (e) {
-      tests.push(withSides({ name, group, ok: false, message: `${e.message}${e.hint && !(e instanceof FileProblem) ? ` (${e.hint})` : ''}`, ...(tables.length && { tables }) }))
+      tests.push(withSides({ name, group, ok: false, message: `${e.message}${e.hint && !(e instanceof FileProblem) ? ` (${e.hint})` : ''}`, spot: e.spot, ...(tables.length && { tables }) }))
     }
   }
   await db.exec('rollback').catch(() => {})

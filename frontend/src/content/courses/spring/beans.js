@@ -655,6 +655,7 @@ Consider marking one of the beans as @Primary, updating the consumer to accept m
     find: {
       ask: 'This is all that the server wrote before it gave up. Which line tells you what’s wrong? Click it.',
       line: [14, 15, 16],
+      leads: 5,
       right: 'Yes. Read it word by word: the constructor of `Till`, its first parameter (programmers count from 0), wanted a single bean, and there are two. The next two lines even name them.',
       wrong: {
         '1-3': 'Here everything was still fine. An `INFO` line only tells you how far it got.',
