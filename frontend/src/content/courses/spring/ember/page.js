@@ -13,8 +13,13 @@ button { background: var(--main); color: #2a1609; }
 button.quiet { color: var(--main); }
 button:disabled { opacity: .45; cursor: default; }
 #state { margin: 0; color: var(--dim); font-variant-numeric: tabular-nums; }
-#hearth { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); gap: .5rem; margin: 1rem 0; padding: .9rem; border-radius: 1.2rem; background: var(--dark); list-style: none; }
+#hearth { display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); gap: .5rem; margin: 1rem 0; padding: .9rem; border-radius: 1.2rem; background: var(--dark); list-style: none; }
 #hearth li { height: 4.7rem; }
+/* 24 places, in full rows. */
+:root { --across: 3; }
+@media (min-width: 26rem) { :root { --across: 4; } }
+@media (min-width: 38rem) { :root { --across: 6; } }
+@media (min-width: 46rem) { :root { --across: 8; } }
 .coal, .cold { width: 100%; height: 100%; border-radius: var(--shape); }
 .cold { border: 2px solid #3a2c28; }
 .coal { position: relative; display: grid; align-content: center; gap: .1rem; padding: .3rem .55rem; overflow: hidden; color: var(--on); background: radial-gradient(ellipse at 45% 35%, var(--hot), var(--rim)); box-shadow: 0 0 var(--glow) var(--rim); line-height: 1.2; text-align: center; transition: box-shadow .5s, transform .5s; }
@@ -45,6 +50,7 @@ button:disabled { opacity: .45; cursor: default; }
 .sheet p { margin: 0; padding-left: 1.2rem; text-indent: -1.2rem; overflow-wrap: anywhere; }
 .sheet b { color: #8c2f10; }
 .sheet .empty { padding: 0; text-indent: 0; font: 1rem/1.5 system-ui, sans-serif; }
+.pair { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; }
 label { display: flex; align-items: center; gap: .4rem; }
 label input { width: 1.1rem; height: 1.1rem; accent-color: var(--main); }
 #note { min-height: 1.5rem; margin: .7rem 0 0; }
@@ -57,8 +63,8 @@ label input { width: 1.1rem; height: 1.1rem; accent-color: var(--main); }
     <button id="wait" class="quiet">Wait 10 seconds</button>
     <button id="sweep" class="quiet">Sweep the ashes</button>
     <button id="rush" class="quiet">500 visitors at once</button>
-    <button id="plug">Pull the plug</button>
-    <label><input type="checkbox" id="torn"> while it’s writing</label>
+    <span class="pair"><button id="plug">Pull the plug</button>
+    <label><input type="checkbox" id="torn"> while it’s writing</label></span>
   </div>
   <p id="note" role="status"></p>
   <div class="below">
