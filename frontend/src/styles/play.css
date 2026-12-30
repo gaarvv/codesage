@@ -145,6 +145,8 @@
 .hints { display: grid; gap: 8px; counter-reset: hint; }
 .hints li { counter-increment: hint; position: relative; padding: 12px 16px 9px 46px; border-radius: 14px; background: var(--panel); }
 .hints li::before { content: counter(hint); position: absolute; left: 18px; font-weight: 900; }
+.help-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.help-actions:empty { display: none; }
 .sage { display: grid; gap: 12px; justify-items: start; }
 /* Cloudflare’s tick box, which few people ever see. */
 .sage-check { width: min(100%, 340px); }
