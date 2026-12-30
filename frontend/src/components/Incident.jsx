@@ -32,7 +32,7 @@ function Log({ log, find, found, onFind }) {
   return (
     <section className="inc" aria-labelledby="log">
       <h2 id="log">The log</h2>
-      <p>{find.ask}</p>
+      <p><Rich>{find.ask}</Rich></p>
       <ol className="inc-log" aria-label="Lines of the log">
         {lines.map((line, i) => {
           const state = picked === i + 1 ? (good ? 'good' : 'bad') : undefined

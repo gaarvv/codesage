@@ -571,7 +571,7 @@ class Audit {
 
   @Transactional(readOnly = true)
   public AuditReport check() {
-    ${NOT_YET(8)}
+    return null;
   }
 }
 `,

@@ -292,7 +292,7 @@ interface LineRepository extends JpaRepository<Line, Long> {}
     visual: film('both tables', ['table', 'content', 'safe'], [{ key: 1, table: 'jar', content: 'shut', safe: 'yes' }])
       .step([11, 14], 'The first transaction begins, and the jar is open. Nothing of it is certain yet.', { rows: [{ key: 1, table: 'jar', content: 'open', safe: 'not yet' }], hot: ['content', 'safe'] })
       .step([15, 29], '`write` belongs to another bean. So its label counts, and the first transaction is put on hold.', { rows: [{ key: 1, table: 'jar', content: 'open', safe: 'on hold' }], hot: ['safe'] })
-      .step([30, 31], 'The second transaction writes its line, and ends. This line is safe now.', { rows: [{ key: 1, table: 'jar', content: 'open', safe: 'on hold' }, { key: 2, table: 'line', content: 'the dog was at the jar', safe: 'yes' }], hot: ['table', 'content', 'safe'], on: [1] })
+      .step([30, 31], 'The second transaction writes its line, and ends. This line is safe now.', { rows: [{ key: 1, table: 'jar', content: 'open', safe: 'on hold' }, { key: 2, table: 'line', content: 'the dog was at the jar', safe: 'yes' }], hot: ['table', 'content', 'safe'], fresh: [1] })
       .step([16, 17], 'Back to the first one. It’s the dog, so an exception leaves the method.', { rows: [{ key: 1, table: 'jar', content: 'open', safe: 'not yet' }, { key: 2, table: 'line', content: 'the dog was at the jar', safe: 'yes' }] })
       .step(11, 'The jar is shut again. But the notebook still knows who it was.', { rows: [{ key: 1, table: 'jar', content: 'shut', safe: 'yes' }, { key: 2, table: 'line', content: 'the dog was at the jar', safe: 'yes' }] })
       .done(),
@@ -511,11 +511,11 @@ class Tank {
 }
 `)],
     visual: film('table: tank', ['id', 'litres', 'belongs to'], [{ key: 1, id: 1, litres: 100, 'belongs to': null }])
-      .step([14, 16], 'Ada’s request asks for the row with a lock. It’s free, so it’s hers.', { rows: [{ key: 1, id: 1, litres: 100, 'belongs to': 'Ada' }], hot: ['belongs to'] })
-      .step([2, 3], 'Bo asks for the same row. He gets no answer yet, and waits in this line.', { hot: ['belongs to'] })
+      .step([14, 16], 'Ada’s request asks for the row with a lock. It’s free, so Ada gets it.', { rows: [{ key: 1, id: 1, litres: 100, 'belongs to': 'Ada' }], hot: ['belongs to'] })
+      .step([2, 3], 'Bo asks for the same row. There’s no answer yet, so Bo waits in this line.', { hot: ['belongs to'] })
       .step(17, 'Ada takes 70 litres. Nobody can get in between.', { rows: [{ key: 1, id: 1, litres: 30, 'belongs to': 'Ada' }], hot: ['litres'] })
-      .step(19, 'Her transaction ends. The number is saved, and the row is free.', { rows: [{ key: 1, id: 1, litres: 30, 'belongs to': null }], hot: ['belongs to'] })
-      .step(16, 'Now Bo gets his answer. He sees 30, not 100, and nobody had to start again.', { rows: [{ key: 1, id: 1, litres: 30, 'belongs to': 'Bo' }], hot: ['litres', 'belongs to'] })
+      .step(19, 'Ada’s transaction ends. The number is saved, and the row is free.', { rows: [{ key: 1, id: 1, litres: 30, 'belongs to': null }], hot: ['belongs to'] })
+      .step(16, 'Now Bo gets an answer, and it’s 30, not 100. Nobody had to start again.', { rows: [{ key: 1, id: 1, litres: 30, 'belongs to': 'Bo' }], hot: ['litres', 'belongs to'] })
       .done(),
     task: 'Write `findAndLock` in `BoatRepository`, and use it in both methods. Two bookings at the same moment should both succeed as long as there’s room. `move` takes people from one boat to another. Two moves in opposite directions must not get stuck, so always lock the boat with the smaller id first.',
     file: 'Harbour.java',
@@ -718,10 +718,10 @@ class Counter {
 }
 `)],
     visual: film('table: parcel', ['id', 'slip'], [])
-      .step([22, 28], 'The first try, with the slip `k7`. Nobody knows it, so the parcel is saved.', { rows: [{ key: 1, id: 1, slip: 'k7' }], on: [1], hot: ['slip'] })
+      .step([22, 28], 'The first try, with the slip `k7`. Nobody knows it, so the parcel is saved.', { rows: [{ key: 1, id: 1, slip: 'k7' }], fresh: [1], hot: ['slip'] })
       .step([22, 24], 'The answer gets lost, and the app asks again with `k7`. It’s known, so it gets the same parcel.', { rows: [{ key: 1, id: 1, slip: 'k7' }], hot: ['id', 'slip'] })
       .step(22, 'Now two tries with `k8` at the same moment. Both look, and both find nothing.')
-      .step(28, 'One of them is faster, and its row is there.', { rows: [{ key: 1, id: 1, slip: 'k7' }, { key: 2, id: 2, slip: 'k8' }], on: [2], hot: ['slip'] })
+      .step(28, 'One of them is faster, and its row is there.', { rows: [{ key: 1, id: 1, slip: 'k7' }, { key: 2, id: 2, slip: 'k8' }], fresh: [2], hot: ['slip'] })
       .step([5, 6], 'The other one wants to write `k8` as well. The table says no.', { hot: ['slip'] })
       .step([29, 30], 'It looks up who was faster, and gives back the same parcel. Nobody notices anything.', { hot: ['id'] })
       .done(),
@@ -957,10 +957,10 @@ class PocketMoney {
 `)],
     visual: film('table: entry', ['transfer', 'account', 'cents'], [{ key: 1, transfer: 1, account: 'parents', cents: '−500' }, { key: 2, transfer: 1, account: 'Finn', cents: '+500' }])
       .step([25, 26], 'Last Sunday, 5.00 went from the parents to Finn. Two rows, and together they make zero.', { hot: ['cents'] })
-      .step(25, 'The next Sunday. What the parents give is a new row, and the old ones stay as they are.', { rows: [{ key: 1, transfer: 1, account: 'parents', cents: '−500' }, { key: 2, transfer: 1, account: 'Finn', cents: '+500' }, { key: 3, transfer: 2, account: 'parents', cents: '−500' }], on: [3] })
-      .step(26, 'And what Finn gets. Without this row, 5.00 would be gone, and the sum would tell.', { rows: [{ key: 1, transfer: 1, account: 'parents', cents: '−500' }, { key: 2, transfer: 1, account: 'Finn', cents: '+500' }, { key: 3, transfer: 2, account: 'parents', cents: '−500' }, { key: 4, transfer: 2, account: 'Finn', cents: '+500' }], on: [4] })
+      .step(25, 'The next Sunday. What the parents give is a new row, and the old ones stay as they are.', { rows: [{ key: 1, transfer: 1, account: 'parents', cents: '−500' }, { key: 2, transfer: 1, account: 'Finn', cents: '+500' }, { key: 3, transfer: 2, account: 'parents', cents: '−500' }], fresh: [3] })
+      .step(26, 'And what Finn gets. Without this row, 5.00 would be gone, and the sum would tell.', { rows: [{ key: 1, transfer: 1, account: 'parents', cents: '−500' }, { key: 2, transfer: 1, account: 'Finn', cents: '+500' }, { key: 3, transfer: 2, account: 'parents', cents: '−500' }, { key: 4, transfer: 2, account: 'Finn', cents: '+500' }], fresh: [4] })
       .step(23, '`@Transactional` around both: either two rows or none. Half a movement can’t happen.')
-      .step([5, 7], 'Finn’s balance is 500 + 500. It’s in no table, and still everybody can check it.', { on: [2, 4], hot: ['cents'] })
+      .step([5, 7], 'Finn’s balance is 500 + 500. It’s in no table, and still everybody can check it.', { off: [1, 3], hot: ['cents'] })
       .done(),
     task: 'Write the query for the `balance`. `move` writes the two rows of a transfer, and gives back its number. Nobody but `world` can spend more than there is: then throw an `IllegalStateException`. `undo` writes a new transfer with the opposite of each row.',
     file: 'Ledger.java',

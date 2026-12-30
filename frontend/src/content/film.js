@@ -4,13 +4,14 @@ import { each } from './language.js'
 
 const lines = on => each(on, v => [v].flat())
 
-/** Builds the frames of a table animation. Each step says what changes. */
+/** Builds the frames of a table animation. Each step says what changes. Rows can be `fresh`, `off`, `soft` or `bad`, and columns `hot`. */
 export function film(title, cols, rows, as = 'table') {
   let now = { title, cols, rows }
   const frames = []
   const api = {
     step(on, say, change = {}) {
       const { title: t, cols: c, rows: r, ...marks } = typeof change === 'function' ? change(now) : change
+      if (marks.on) throw new Error(`“${say}” lights lines with \`on\`, but the lines come first. For rows, it’s \`fresh\`.`)
       now = { title: t ?? now.title, cols: c ?? now.cols, rows: r ?? now.rows }
       frames.push({ on: lines(on), say, ...now, ...marks })
       return api

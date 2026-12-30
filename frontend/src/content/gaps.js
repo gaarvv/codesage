@@ -52,7 +52,7 @@ function apart(a, b) {
   if (/[,;]$/.test(a)) return 4 + size
   if (/^(AND|OR|&&|\|\||\?|=>)/.test(b)) return 3.5 + size
   if (/^\./.test(b)) return 3 + size
-  if (open.test(a) || close.test(b)) return 0.8 + size
+  if (open.test(a) || close.test(b) || b === '{') return 0.8 + size
   if (/^(=|<|>|<=|>=|<>|\+|-|\*|\/|::|->|->>|@@|===|!==|\+=|-=|AS|IN|BETWEEN)$/.test(a) || /:$/.test(a)) return 1 + size
   return 2 + size
 }
@@ -75,8 +75,8 @@ function shrink(runs, most, cost, join) {
 
 const glueWords = (a, b) => ({ text: a.text + b.gap + b.text, gap: a.gap })
 
-const TIED_AFTER = /^([([)\]}.]|::|->>?|\+\+)$/ // These stay with what's before them,
-const TIED_BEFORE = /([([{.!#]|\.\.\.|::|->>?|-)$/ // and these with what follows, if there's no space.
+const TIED_AFTER = /^([([)\]}.<>]|::|->>?|\+\+)$/ // These stay with what's before them,
+const TIED_BEFORE = /([([{.!#<]|\.\.\.|::|->>?|-)$/ // and these with what follows, if there's no space.
 /** Signs stay with the word they belong to, and GROUP BY is one word. */
 function words(list) {
   const out = []
