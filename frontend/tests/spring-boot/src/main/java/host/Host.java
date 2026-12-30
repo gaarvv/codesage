@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Scanner;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
+import org.junit.platform.engine.TestExecutionResult;
+import org.junit.platform.launcher.TestExecutionListener;
+import org.junit.platform.launcher.TestIdentifier;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
 import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
@@ -41,6 +44,22 @@ public class Host {
       if (app != null) app.close();
       app = null;
       try {
+        if (words[0].equals("tests")) {
+          // Each test of a package: its class, its name, and what went wrong.
+          for (String own : List.of(words).subList(2, words.length)) System.setProperty(own.substring(0, own.indexOf('=')), own.substring(own.indexOf('=') + 1));
+          List<String> told = Collections.synchronizedList(new ArrayList<>());
+          LauncherFactory.create().execute(LauncherDiscoveryRequestBuilder.request().selectors(DiscoverySelectors.selectPackage(words[1])).build(), new TestExecutionListener() {
+            @Override public void executionSkipped(TestIdentifier id, String reason) { told.add(id.getParentId().map(x -> x.replaceAll(".*\\.", "").replaceAll("].*", "")).orElse("") + "\u0001" + id.getDisplayName() + "\u0001skipped\u0001" + reason); }
+            @Override public void executionFinished(TestIdentifier id, TestExecutionResult result) {
+              if (!id.isTest() && result.getThrowable().isEmpty()) return;
+              String home = id.getUniqueId().replaceAll(".*\\[class:[^\\]]*\\.([^\\].]*)\\].*", "$1");
+              told.add(home + "\u0001" + id.getDisplayName() + "\u0001" + result.getStatus() + "\u0001" + result.getThrowable().map(e -> e.getClass().getSimpleName() + ": " + e.getMessage()).orElse(""));
+            }
+          });
+          for (String own : List.of(words).subList(2, words.length)) System.clearProperty(own.substring(0, own.indexOf('=')));
+          System.out.println("HOST tests " + String.join("\u0002", told).replace("\n", "\u0003").replace("\r", ""));
+          continue;
+        }
         if (words[0].equals("junit")) {
           var listener = new SummaryGeneratingListener();
           LauncherFactory.create().execute(LauncherDiscoveryRequestBuilder.request().selectors(DiscoverySelectors.selectPackage(words[1])).build(), listener);

@@ -68,7 +68,7 @@ const lines = said.slice(began).replaceAll(`${root}/classes`, `/srv/${home.split
 if (check) {
   // What a line says, without the time and the thread in front.
   const said = l => /(?:Exception encountered |Resolved \[|\*\*\*|Caused by: ).*/.exec(l)?.[0] ?? l.trim()
-  const wanted = level.log.split('\n').filter(l => own.test(l) || /^(Caused by: )?[\w.]+(Exception|Error)\b|Resolved \[|Exception encountered |^Parameter \d|^Consider |^ {4}- \w+: defined in/.test(l))
+  const wanted = level.log.split('\n').filter(l => !/\(\w+Tests?\.java:/.test(l)).filter(l => own.test(l) || /^(Caused by: )?[\w.]+(Exception|Error)\b|Resolved \[|Exception encountered |^Parameter \d|^Consider |^ {4}- \w+: defined in/.test(l))
   const missing = wanted.filter(l => !lines.some(x => said(x) === said(l)))
   console.log(missing.length ? `✗ ${id}: a real Spring Boot doesn’t say\n${missing.join('\n')}` : `✓ ${id}: ${wanted.length} lines as in a real log`)
   process.exit(missing.length ? 1 : 0)

@@ -5,12 +5,12 @@ import { ADVICE, ASPECT_TYPES } from './aspects.js'
 import { DATA_TYPES, REPOSITORIES } from './data.js'
 import { FILTER_TYPES } from './filters.js'
 import { JSON_TYPES } from './json.js'
-import { ASSERTIONS } from './junit.js'
 import { KAFKA_TYPES } from './kafka.js'
 import { REDIS_TYPES } from './redis.js'
 import { REST_TYPES } from './rest.js'
 import { RULE_TYPES } from './rules.js'
 import { SECURITY_TYPES } from './security.js'
+import { IN_TESTS, TEST_ANNOTATIONS, TEST_TYPES } from './tests.js'
 import { TRANSACTION_TYPES } from './transactions.js'
 
 /** Every status that Spring 7.1 knows. Of those on their way out, only the teapot is still here. */
@@ -49,10 +49,10 @@ export const KNOWN = {
     'Autowired', 'Bean', 'Primary', 'Transactional', 'Valid', 'Validated', 'NotNull', 'NotBlank', 'NotEmpty', 'Min', 'Max', 'Positive', 'PositiveOrZero', 'Size', 'Email', 'Pattern',
     'Negative', 'NegativeOrZero', 'DecimalMin', 'DecimalMax', 'Future', 'FutureOrPresent', 'Past', 'PastOrPresent', 'AssertTrue', 'AssertFalse', 'Constraint',
     'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'OneToMany', 'JoinColumn', 'EntityGraph', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param', 'Lock',
-    'EnableWebSecurity', 'EnableMethodSecurity', 'PreAuthorize', 'PostAuthorize', 'AuthenticationPrincipal', 'CrossOrigin', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
+    'EnableWebSecurity', 'EnableMethodSecurity', 'PreAuthorize', 'PostAuthorize', 'AuthenticationPrincipal', 'CrossOrigin', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', ...TEST_ANNOTATIONS, 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
-  calls: new Set(ASSERTIONS),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
+  inTests: IN_TESTS,
 }
 
 /** What every file would import. The app says “imports are added for you”. */
@@ -117,5 +117,17 @@ export const MORE_IMPORTS = [
   [/\b(InvocationHandler|Proxy\.|getDeclared\w+|getRecordComponents|newInstance|RecordComponent)\b/, ['java.lang.reflect.*']],
   [/\bParameter\b/, ['java.lang.reflect.Parameter']],
   [/\bAnnotation\b/, ['java.lang.annotation.Annotation']],
-  [/@Test\b/, ['org.junit.jupiter.api.*', 'static org.junit.jupiter.api.Assertions.*']],
+  [/@(Parameterized|Repeated)?Test\b/, ['org.junit.jupiter.api.*', 'static org.junit.jupiter.api.Assertions.*']],
+  [/\bMediaType\b/, ['org.springframework.http.MediaType']], // JUnit has one as well
+  [/@ParameterizedTest\b/, ['org.junit.jupiter.params.*', 'org.junit.jupiter.params.provider.*']],
+  [/@ExtendWith\b/, ['org.junit.jupiter.api.extension.ExtendWith']],
+  [/\bmock\(|@Mock\w*|\bMockito\b|\bArgumentCaptor\b/, ['org.mockito.*', 'org.mockito.junit.jupiter.MockitoExtension', 'static org.mockito.Mockito.*']],
+  [/@Mockito(Spy)?Bean\b/, ['org.springframework.test.context.bean.override.mockito.*']],
+  [/\bassertThat(ThrownBy|Code)?\(/, ['static org.assertj.core.api.Assertions.assertThat', 'static org.assertj.core.api.Assertions.assertThatThrownBy', 'static org.assertj.core.api.Assertions.assertThatCode', 'static org.assertj.core.api.Assertions.tuple', 'static org.assertj.core.api.Assertions.within']],
+  [/@SpringBootTest\b/, ['org.springframework.boot.test.context.*']],
+  [/\bMockMvc\b/, ['org.springframework.test.web.servlet.*', 'org.springframework.test.web.servlet.request.MockMvcRequestBuilders', 'static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*', 'static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*']],
+  [/@(WebMvcTest|AutoConfigureMockMvc)\b/, ['org.springframework.boot.webmvc.test.autoconfigure.*']],
+  [/@DataJpaTest\b/, ['org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest', 'org.springframework.boot.jpa.test.autoconfigure.TestEntityManager']],
+  [/@WithMockUser\b/, ['org.springframework.security.test.context.support.WithMockUser']],
+  [/\.with\((user|csrf|httpBasic)\(/, ['static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.*']],
 ]

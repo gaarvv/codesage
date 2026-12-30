@@ -204,6 +204,7 @@ export function check(program, known) {
     const homes = outers(cls)
     const fields = new Set(homes.flatMap(c => [...c.fields.map(f => f.name), ...c.constants.map(k => k.name), ...(c.components ?? []).map(k => k.name)]))
     const methods = new Set(homes.flatMap(c => [...c.methods.map(m => m.name), ...(c.components ?? []).map(k => k.name)]))
+    const inTests = known.inTests?.isTest(top(cls)) ? known.inTests : null // what only test classes may call
     const openEnded = homes.some(c => parentsOf(c).some(p => !classes.has(p.name)))
     const me = typeOf(cls)
     let allowed = throws // checked exceptions somebody deals with; null means anything goes
@@ -292,10 +293,16 @@ export function check(program, known) {
         announce(hit.throws, `${n.name}()`, n.line)
         return resultOf(hit)
       }
+      const known = inTests?.gives(null, n.name, given, n, fail)
+      if (known !== undefined) return known
       return isJob(n.name) ? type(JOBS[n.name][0]) : n.name === 'name' ? type('String') : n.name === 'ordinal' ? type('int') : null
     }
     function callOn(t, n, given) {
       const target = classes.get(t.name)
+      const special = !target && inTests?.gives(t.name, n.name, given, n, fail)
+      if (special) return special
+      // thenReturn( … ) has to give what the method gives.
+      if (t.name === 'OngoingStubbing' && n.name === 'thenReturn' && t.args[0]) given.forEach(g => mustFit(g, t.args[0], n.line))
       if (t.isClass) {
         if (!target) { announce(libraryThrows(t.name, n.name, given), `${t.name}.${n.name}()`, n.line); n.long = given.some(g => plain(g) === 'long'); return givesStatic(t.name, n.name, given) }
         const options = methodsOf(typeOf(target), n.name).filter(o => o.mods.has('static'))
@@ -393,7 +400,7 @@ export function check(program, known) {
           return swapped(hit.f.type, on.isClass ? null : types.viewed(on, hit.home))
         }
         case 'call': {
-          if (!n.on && !methods.has(n.name) && !openEnded && !['this', 'super', 'getClass', 'hashCode', 'toString', 'equals', 'name', 'ordinal', 'values', 'valueOf'].includes(n.name) && !known.calls?.has(n.name)) fail(`There is no method called ${n.name}() here`, n.line, typeNames.has(n.name) ? `To create one, write new ${n.name}( … ).` : didYouMean(n.name, methods))
+          if (!n.on && !methods.has(n.name) && !openEnded && !['this', 'super', 'getClass', 'hashCode', 'toString', 'equals', 'name', 'ordinal', 'values', 'valueOf'].includes(n.name) && !known.calls?.has(n.name) && !inTests?.calls.has(n.name)) fail(`There is no method called ${n.name}() here`, n.line, typeNames.has(n.name) ? `To create one, write new ${n.name}( … ).` : didYouMean(n.name, [...methods, ...(inTests?.calls ?? [])]))
           const on = n.on && expr(n.on, env)
           const given = n.args.map(a => expr(a, env))
           if (!n.on) return ownCall(n, given)

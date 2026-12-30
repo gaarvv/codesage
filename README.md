@@ -10,7 +10,7 @@ Learn backend development by building it. You run a railway, and the trains only
 
 ## What's in it
 
-Six courses, 45 modules and 271 lessons:
+Six courses, 45 modules and 276 lessons:
 
 | Course | Modules | What you build |
 |---|---|---|

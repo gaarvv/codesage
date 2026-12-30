@@ -1,5 +1,6 @@
 // Turns the learner's files into a Spring Boot project that Maven can build.
 import { bare } from '../engine/sources.js'
+import { ASSERTIONS, LOOKS, MATCHERS, MOCK_CALLS, SENDS, THAT_CALLS, WITH } from '../engine/spring/calls.js'
 import { address, code, readme } from './readme.js'
 import { SETTINGS, withRedis } from './redis.js'
 
@@ -7,7 +8,7 @@ const SPRING_BOOT = '4.2.1'
 
 /** Where every name comes from that a learner may use without an import on CodeSage. */
 export const PACKAGES = {
-  'java.io': 'IOException EOFException InputStream OutputStream ByteArrayInputStream ByteArrayOutputStream BufferedInputStream BufferedOutputStream Closeable',
+  'java.io': 'IOException EOFException InputStream OutputStream ByteArrayInputStream ByteArrayOutputStream BufferedInputStream BufferedOutputStream Closeable UnsupportedEncodingException',
   'java.lang.annotation': 'Annotation Retention RetentionPolicy Target ElementType',
   'java.lang.reflect': 'Constructor Method Parameter Field Proxy InvocationHandler InvocationTargetException RecordComponent ParameterizedType Type',
   'java.net': 'ConnectException URI',
@@ -32,23 +33,49 @@ export const PACKAGES = {
   'jakarta.servlet': 'DispatcherType Filter FilterChain ServletException ServletRequest ServletResponse',
   'jakarta.servlet.http': 'Cookie HttpServletRequest HttpServletResponse',
   'org.apache.kafka.clients.consumer': 'ConsumerRecord',
-  'org.junit.jupiter.api': 'Test BeforeEach DisplayName',
+  'org.junit.jupiter.api': 'Test BeforeEach AfterEach BeforeAll AfterAll DisplayName Disabled Nested Tag RepeatedTest RepetitionInfo TestInfo Assertions',
+  'org.junit.jupiter.api.extension': 'ExtendWith ParameterResolutionException',
+  'org.junit.jupiter.params': 'ParameterizedTest',
+  'org.junit.jupiter.params.provider': 'ValueSource CsvSource NullSource EmptySource NullAndEmptySource EnumSource MethodSource Arguments',
+  'org.junit.platform.commons': 'JUnitException',
+  'org.opentest4j': 'AssertionFailedError MultipleFailuresError',
+  'org.assertj.core.error': 'AssertJMultipleFailuresError',
+  'org.json': 'JSONException',
+  'org.mockito': 'Mock Spy Captor InjectMocks Mockito ArgumentMatchers ArgumentCaptor InOrder MockitoAnnotations',
+  'org.mockito.exceptions.base': 'MockitoException MockitoAssertionError',
+  'org.mockito.exceptions.misusing': 'NotAMockException NullInsteadOfMockException MissingMethodInvocationException InvalidUseOfMatchersException UnfinishedStubbingException UnfinishedVerificationException WrongTypeOfReturnValue CannotStubVoidMethodWithReturnValue UnnecessaryStubbingException PotentialStubbingProblem',
+  'org.mockito.exceptions.verification': 'WantedButNotInvoked NeverWantedButInvoked TooManyActualInvocations TooFewActualInvocations MoreThanAllowedActualInvocations NoInteractionsWanted VerificationInOrderFailure ArgumentsAreDifferent',
+  'org.mockito.invocation': 'InvocationOnMock',
+  'org.mockito.junit.jupiter': 'MockitoExtension',
+  'org.mockito.quality': 'Strictness',
+  'org.mockito.stubbing': 'OngoingStubbing',
   'org.aspectj.lang': 'JoinPoint ProceedingJoinPoint',
   'org.aspectj.lang.annotation': 'Aspect Around Before After AfterReturning AfterThrowing Pointcut',
   'org.slf4j': 'Logger LoggerFactory',
   'org.springframework.beans': 'BeansException',
-  'org.springframework.beans.factory': 'ObjectProvider NoSuchBeanDefinitionException NoUniqueBeanDefinitionException',
+  'org.springframework.beans.factory': 'ObjectProvider NoSuchBeanDefinitionException NoUniqueBeanDefinitionException UnsatisfiedDependencyException',
   'org.springframework.beans.factory.annotation': 'Autowired Qualifier Value',
   'org.springframework.boot': 'CommandLineRunner',
   'org.springframework.boot.autoconfigure': 'SpringBootApplication',
-  'org.springframework.boot.test.context': 'SpringBootTest',
+  'org.springframework.boot.data.jpa.test.autoconfigure': 'DataJpaTest',
+  'org.springframework.boot.jpa.test.autoconfigure': 'TestEntityManager',
+  'org.springframework.boot.test.context': 'SpringBootTest TestConfiguration',
   'org.springframework.boot.test.context.SpringBootTest': 'WebEnvironment',
   'org.springframework.boot.test.web.server': 'LocalServerPort',
+  'org.springframework.boot.webmvc.test.autoconfigure': 'AutoConfigureMockMvc WebMvcTest',
+  'org.springframework.mock.web': 'MockHttpServletResponse',
+  'org.springframework.security.test.context.support': 'WithAnonymousUser WithMockUser',
+  'org.springframework.security.test.web.servlet.request': 'SecurityMockMvcRequestPostProcessors',
   'org.springframework.test.annotation': 'DirtiesContext',
+  'org.springframework.test.context': 'TestPropertySource',
+  'org.springframework.test.context.bean.override.mockito': 'MockitoBean MockitoSpyBean',
+  'org.springframework.test.web.servlet': 'MockMvc MvcResult ResultActions ResultMatcher',
+  'org.springframework.test.web.servlet.request': 'MockHttpServletRequestBuilder MockMvcRequestBuilders',
+  'org.springframework.test.web.servlet.result': 'MockMvcResultHandlers MockMvcResultMatchers',
   'org.springframework.test.annotation.DirtiesContext': 'ClassMode',
   'org.springframework.test.web.servlet.client': 'RestTestClient',
   'org.springframework.cache.annotation': 'EnableCaching Cacheable CacheEvict CachePut',
-  'org.springframework.context.annotation': 'Bean Configuration Primary Scope Lazy',
+  'org.springframework.context.annotation': 'Bean Configuration Import Primary Scope Lazy',
   'org.springframework.core.annotation': 'Order',
   'org.springframework.dao': 'DataAccessException DataAccessResourceFailureException DataIntegrityViolationException EmptyResultDataAccessException IncorrectResultSizeDataAccessException InvalidDataAccessApiUsageException CannotAcquireLockException ConcurrencyFailureException OptimisticLockingFailureException PessimisticLockingFailureException QueryTimeoutException',
   'org.springframework.data.redis': 'RedisConnectionFailureException RedisSystemException',
@@ -119,6 +146,7 @@ export const PACKAGES = {
   'org.springframework.transaction.support': 'TransactionTemplate',
   'org.springframework.validation': 'FieldError ObjectError BindingResult',
   'org.springframework.validation.annotation': 'Validated',
+  'org.springframework.web': 'HttpMediaTypeNotSupportedException',
   'org.springframework.web.bind': 'MethodArgumentNotValidException MissingServletRequestParameterException',
   'org.springframework.web.bind.annotation': 'RestController RestControllerAdvice ControllerAdvice RequestMapping GetMapping PostMapping PutMapping PatchMapping DeleteMapping PathVariable RequestParam RequestBody RequestHeader ResponseStatus ResponseBody ExceptionHandler CrossOrigin',
   'org.springframework.web.client': 'RestClient RestClientException ResourceAccessException UnknownContentTypeException RestClientResponseException HttpStatusCodeException HttpClientErrorException HttpServerErrorException',
@@ -127,7 +155,20 @@ export const PACKAGES = {
   'org.springframework.web.server': 'ResponseStatusException',
 }
 const HOME_OF = Object.fromEntries(Object.entries(PACKAGES).flatMap(([home, names]) => names.split(' ').map(n => [n, `${home}.${n}`])))
-const ASSERT = /(?<![.\w])(assert(?:Equals|ArrayEquals|NotEquals|True|False|Null|NotNull|Throws)|fail)(?=\s*\()/g
+/** Where the calls come from that a test may write without a class in front of them. */
+const CALLS = {
+  'org.assertj.core.api.Assertions': THAT_CALLS, 'org.junit.jupiter.api.Assertions': ASSERTIONS, 'org.mockito.ArgumentMatchers': MATCHERS, 'org.mockito.Mockito': MOCK_CALLS.filter(c => !MATCHERS.includes(c)),
+  'org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors': WITH,
+  'org.springframework.test.web.servlet.request.MockMvcRequestBuilders': SENDS, 'org.springframework.test.web.servlet.result.MockMvcResultHandlers': ['print'], 'org.springframework.test.web.servlet.result.MockMvcResultMatchers': LOOKS,
+}
+const FROM = new Map(Object.entries(CALLS).flatMap(([home, names]) => names.map(n => [n, home])))
+/** Such calls in a test, without the ones to methods of its own. */
+function borrowed(plain) {
+  const called = [...new Set([...plain.matchAll(/(?<![.\w@])([a-z]\w*)(?=\s*\()/g)].map(m => m[1]))].filter(n => FROM.has(n))
+  const isOwn = n => new RegExp(`(?<=[\\w>\\]])(?<!\\b(?:return|else|throw|new|yield))\\s+${n}\\s*\\(`).test(plain)
+  return called.filter(n => !isOwn(n)).map(n => `static ${FROM.get(n)}.${n}`)
+}
+const isTestFile = (name, plain) => /@(Parameterized|Repeated)?Test\b/.test(plain) || /Tests?\.java$/.test(name)
 
 /** The code without its texts and comments, so that a word in a message doesn't count. */
 const words = text => bare(text).replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'/g, '""')
@@ -146,8 +187,9 @@ export function javaFile(name, text, own, home) {
   if (/@Lock\b/.test(plain) && used.add('org.springframework.data.jpa.repository.Lock') && !/(?<!@)\bLock\b/.test(plain)) used.delete(HOME_OF.Lock)
   // Their own imports stay, unless they name a file of this project.
   for (const [, fixed = '', path] of text.matchAll(/^\s*import (static )?([\w.*]+);/gm)) if (/^(java|jakarta|org|com)\./.test(path) && !Object.values(HOME_OF).includes(path) && !path.endsWith('*')) used.add(fixed + path)
-  const checks = [...new Set([...plain.matchAll(ASSERT)].map(m => m[1]))].sort()
-  const imports = [...[...used].sort().map(i => `import ${i};`), ...(checks.length ? ['', ...checks.map(c => `import static org.junit.jupiter.api.Assertions.${c};`)] : [])]
+  if (isTestFile(name, plain)) for (const call of borrowed(plain)) used.add(call)
+  const [fixed, normal] = [true, false].map(is => [...used].filter(i => i.startsWith('static ') === is).sort().map(i => `import ${i};`))
+  const imports = [...normal, ...(fixed.length ? ['', ...fixed] : [])]
   // Java wants a public type to be in a file of its own name.
   const main = name.replace(/\.java$/, '').split('/').pop()
   const visible = body.replace(/^public (?=(?:final |abstract |sealed )*(?:class|interface|record|enum)\s+(\w+))/gm, (all, type) => (type === main ? all : ''))
@@ -188,6 +230,9 @@ export const dependencies = (all, postgres, scripts = false) => [
   /springframework\.cache/.test(all) && starter('cache'),
   /springframework\.kafka/.test(all) && starter('kafka'),
   starter('test', 'test'),
+  /springframework\.boot\.webmvc\.test/.test(all) && starter('webmvc-test', 'test'),
+  /springframework\.boot\.(data\.)?jpa\.test/.test(all) && starter('data-jpa-test', 'test'),
+  /springframework\.security\.test/.test(all) && starter('security-test', 'test'),
   /springframework\.kafka\.test/.test(all) && starter('kafka-test', 'test'),
 ].filter(Boolean).join('\n')
 
@@ -280,7 +325,7 @@ export function springFiles({ all, project, page, home, service }) {
   const own = new Set(Object.values(java).flatMap(declared))
   const out = {}
   for (const [name, text] of Object.entries(java)) {
-    const isTest = /@Test\b/.test(bare(text)) || /Tests?\.java$/.test(name)
+    const isTest = isTestFile(name, bare(text))
     out[`src/${isTest ? 'test' : 'main'}/java/${home}/${name.split('/').pop()}`] = javaFile(name, text, own, home)
   }
   const written = Object.values(out).join('\n')

@@ -460,6 +460,13 @@ export function createStore(rt, mapping, settings) {
     session.objects.delete(h)
     session.standIns.delete(h)
   }
+  /** From now on, the session doesn't know this object any more. */
+  function detach(obj) {
+    const h = handle(obj.cls, idOf(obj))
+    session.objects.delete(h)
+    session.standIns.delete(h)
+    session.fresh = session.fresh.filter(o => o !== obj)
+  }
   /** delete(): works for objects from outside the session too. */
   function drop(cls, obj) {
     const id = idOf(obj)
@@ -587,13 +594,14 @@ export function createStore(rt, mapping, settings) {
   }
 
   return {
-    ask, aside, before, bring, clear, drop, dump, find, flush, glimpsesOf, idOf, inSession, lock, pool, prepare, refer, remove, same, save, said, transaction, deleteRow, updateRow, checkRow, write, table, plainLink: obj => (obj instanceof JObj && isEntity(obj.cls) ? new Link(obj.cls, idOf(obj)) : obj),
+    ask, aside, before, bring, clear, detach, drop, dump, find, flush, glimpsesOf, idOf, inSession, lock, persist, pool, prepare, refer, remove, same, save, said, transaction, deleteRow, updateRow, checkRow, write, table, plainLink: obj => (obj instanceof JObj && isEntity(obj.cls) ? new Link(obj.cls, idOf(obj)) : obj),
     get open() { return open },
     /**
      * Each request has its own objects and its own transaction, also if another one comes in between.
      * Work without a request, such as a timer's, has no session of its own: `view` is false.
      */
     inRequest(work, { view = true } = {}) {
+      if (open?.joins) return work() // A test has begun a transaction, and takes everything back at its end.
       const outer = [open, session]
       open = null
       session = view && inView ? begin() : null

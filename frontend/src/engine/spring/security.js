@@ -336,6 +336,7 @@ export function installSecurity(rt) {
     })
     if (h.csrf.on) step('CsrfFilter', (req, door) => {
       if (h.csrf.spa) giveToken(req, door)
+      if (req.test?.safe) return door.on()
       if (SAFE.includes(req.verb) || h.csrf.ignore.some(p => p(req.path)) || (bearerOn && hasBearer(req))) return door.on()
       const plain = req.headers[h.csrf.spa ? 'x-xsrf-token' : 'x-csrf-token']
       const sent = plain !== undefined ? (h.csrf.spa ? plain : unmasked(plain)) : unmasked(req.query.get('_csrf') ?? '')
@@ -419,7 +420,7 @@ export function installSecurity(rt) {
       steps: all,
       fits: req => !h.only || h.only.some(p => p(req.path)),
       /** Before the first step: whoever has logged in before is still known. */
-      begin(req) { const s = sessionOf(req); contexts.set(thread(), blank(s?.who ?? null)); req.proved = s?.who ?? null },
+      begin(req) { const a = (req.test ? req.test.who : sessionOf(req)?.who) ?? null; contexts.set(thread(), blank(a)); req.proved = a },
       end() { contexts.delete(thread()) },
       /** Spring answers most errors from the page /error, and that page has the same guard as all others. */
       mayError: req => decide('GET', '/error', 'ERROR', req.proved ?? nobody()),
@@ -483,8 +484,14 @@ export function installSecurity(rt) {
 
   /** Somebody comes in with a new request, on a thread that may have served others before. */
   const fresh = work => { const t = thread(); const before = contexts.get(t); contexts.delete(t); try { return work() } finally { if (before) contexts.set(t, before); else contexts.delete(t) } }
+  /** Somebody made up, for a test: by name and what they may do, or as the user that's given. */
+  const named = (one, names = one instanceof JObj ? namesOf([rt.invoke(one, 'getAuthorities', [])]) : one.authorities) => auth('UsernamePasswordAuthenticationToken', nameFrom(typeof one === 'string' ? person(one, null, names) : one), typeof one === 'string' ? person(one, 'password', names) : one, names)
+  /** For as long as `work` runs, that's who is asking. */
+  const as = (a, work) => fresh(() => { contexts.set(thread(), blank(a)); return work() })
+  /** What stands at the door if nobody says anything: a login, for everything. */
+  const standard = () => new Native('SecurityFilterChain', { http: Object.assign(http(), { rules: [{ test: () => true, may: isKnown }], basic: true, form: { page: null, url: null, to: null, always: false, failed: null, success: null, failure: null } }) })
   const me = () => { const a = who(); return isNative(a, 'AnonymousAuthenticationToken') ? null : a }
-  return { http, guard, manager, managers, me, ask, denied, treeOf, fresh, cors }
+  return { http, now: who, named, as, standard, guard, manager, managers, me, ask, denied, treeOf, fresh, cors }
 }
 
 export const isClass = v => v instanceof ClassRef

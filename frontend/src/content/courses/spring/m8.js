@@ -3,9 +3,8 @@ import { ask, asks, careful, gives, tidy, works } from '../../checks.js'
 import { travel } from '../../film.js'
 import { file } from './parts.js'
 import { ADA_LOGIN, BO_LOGIN, book, GUARDED_OFFICE, join, STAFF, travellers } from './office.js'
+import { catches, lessons as more, passes } from './trust.js'
 
-const passes = name => ({ name, suite: 'passes' })
-const catches = (name, swap) => ({ name, suite: 'fails', swap })
 /** Checks that look at the log. Only the browser version hands it over. */
 const logged = (name, calls, look) => ({ name, hereOnly: true, run: async t => { await asks(name, ...calls).run(t); const complaint = look(t.logs.filter(l => l.level !== 'hint')); if (complaint) throw new Error(complaint) } })
 
@@ -985,4 +984,4 @@ class GateController {
   ],
 }
 
-export default { lessons, build, test }
+export default { lessons: { ...lessons, ...more }, build, test }

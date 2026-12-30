@@ -17,13 +17,29 @@ const HELD = { Optional: JOptional, Stream: JStream, IntStream: JStream, LongStr
 const FUNCTIONS = new Set(Object.keys(FACES).filter(n => !['Comparable', 'Iterable', 'Iterator', 'CommandLineRunner'].includes(n)))
 const DOUBLES = new Set(['DoubleSupplier', 'ToDoubleFunction', 'ToDoubleBiFunction', 'DoubleUnaryOperator', 'DoubleBinaryOperator'])
 const PACKAGE = {
-  'java.lang.': ['Throwable', 'Error', 'IllegalThreadStateException', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NullPointerException', 'UnsupportedOperationException', 'ArithmeticException', 'ClassCastException', 'IndexOutOfBoundsException', 'ArrayIndexOutOfBoundsException', 'StringIndexOutOfBoundsException', 'NegativeArraySizeException', 'NumberFormatException', 'IllegalMonitorStateException', 'StackOverflowError', 'InterruptedException', 'CloneNotSupportedException'],
-  'java.util.': ['NoSuchElementException', 'ConcurrentModificationException', 'EmptyStackException'], 'java.util.concurrent.': ['TimeoutException', 'ExecutionException', 'CompletionException', 'CancellationException', 'RejectedExecutionException'], 'java.time.': ['DateTimeException'], 'java.time.format.': ['DateTimeParseException'], 'java.io.': ['IOException', 'EOFException'], 'java.net.': ['ConnectException'], 'java.security.': ['GeneralSecurityException', 'NoSuchAlgorithmException', 'InvalidKeyException'], 'java.net.http.': ['HttpTimeoutException'],
+  'org.opentest4j.': ['AssertionFailedError', 'MultipleFailuresError'],
+  'java.lang.': ['Throwable', 'Error', 'AssertionError', 'IllegalThreadStateException', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NullPointerException', 'UnsupportedOperationException', 'ArithmeticException', 'ClassCastException', 'IndexOutOfBoundsException', 'ArrayIndexOutOfBoundsException', 'StringIndexOutOfBoundsException', 'NegativeArraySizeException', 'NumberFormatException', 'IllegalMonitorStateException', 'StackOverflowError', 'InterruptedException', 'CloneNotSupportedException'],
+  'java.util.': ['NoSuchElementException', 'ConcurrentModificationException', 'EmptyStackException'], 'java.util.concurrent.': ['TimeoutException', 'ExecutionException', 'CompletionException', 'CancellationException', 'RejectedExecutionException'], 'java.time.': ['DateTimeException'], 'java.time.format.': ['DateTimeParseException'], 'java.io.': ['IOException', 'EOFException', 'UnsupportedEncodingException'], 'java.net.': ['ConnectException'], 'java.security.': ['GeneralSecurityException', 'NoSuchAlgorithmException', 'InvalidKeyException'], 'java.net.http.': ['HttpTimeoutException'],
   'jakarta.servlet.': ['ServletException'], 'jakarta.validation.': ['ValidationException', 'ConstraintDefinitionException'],
   'org.springframework.web.client.': Object.keys(EXCEPTIONS).filter(n => /^(RestClient|ResourceAccess|UnknownContentType|HttpStatusCode|HttpClientError|HttpServerError)/.test(n)),
 }
 const packageOf = name => Object.keys(PACKAGE).find(p => PACKAGE[p].includes(name)) ?? ''
 const NO = Symbol('no such method')
+const IN_LANG = ['String', 'Integer', 'Long', 'Double', 'Boolean', 'Character', 'Object']
+/** The full name of a value's class, or of a class itself: java.lang.String. A class of the learner's has no package here. */
+function nameOf(v) {
+  if (v instanceof ClassRef) return v.cls ? packageOf(v.cls.name) + called(v.cls) : IN_LANG.includes(v.name) ? 'java.lang.' + v.name : packageOf(v.name) + v.name
+  if (v instanceof JObj) return packageOf(v.cls.name) + called(v.cls)
+  if (v instanceof JList && v.fixed === true) return 'java.util.ImmutableCollections$' + (v.items.length === 1 || v.items.length === 2 ? 'List12' : 'ListN')
+  if (v instanceof JList) return 'java.util.' + (v.fixed ? 'Arrays$ArrayList' : v.type === 'List' ? 'ArrayList' : v.type)
+  if (v instanceof JMap || v instanceof JSet) return 'java.util.' + v.type
+  if (v instanceof JOptional) return 'java.util.Optional'
+  const simple = { string: 'String', number: 'Integer', boolean: 'Boolean' }[typeof v] ?? { Dbl: 'Double', Chr: 'Character' }[v?.constructor.name]
+  if (simple) return 'java.lang.' + simple
+  return v instanceof Native && /^(Local|Instant|Duration|Period)/.test(v.type) ? 'java.time.' + v.type : typeName(v)
+}
+/** What a stand-in answers if the method that it stands in for should run after all. */
+const REAL = Symbol('do the real work')
 
 export function createRuntime(program) {
   const logs = []
@@ -190,7 +206,9 @@ export function createRuntime(program) {
   Object.assign(rt, { raise, throwObject, makeException, messageOf, equals, key, compare, str, fn, isA, chain, interfacesOf, identity, long, valuesOf, blankLike, findMethods, fits, classes, log: (level, text, more) => { if (logs.length < 200) logs.push({ level, text, ...more }) } })
   /** A call that comes from outside, so it passes through whatever stands in front of the object. */
   const passThrough = (target, method, args) => { const go = () => invokeMethod(target, method, args, rt.line); return rt.intercept && target instanceof JObj ? rt.intercept(target, method, go, args) : go() }
-  Object.assign(rt, { invoke, invokeMethod, passThrough })
+  /** An object with all of its fields, for which no constructor ever ran. */
+  const hollow = cls => { const obj = new JObj(prepare(cls)); layOut(obj); return Object.assign(obj, { ready: true }) }
+  Object.assign(rt, { invoke, invokeMethod, passThrough, plainText, nameOf, hollow, REAL, valueIn: (node, cls) => evaluate(node, inside(null, cls)) })
   const library = (rt.library = createLibrary(rt))
   rt.time = installTime(rt)
   installCrypto(rt)
@@ -350,7 +368,7 @@ export function createRuntime(program) {
   /** The browser's own stack ran out before the counter did. */
   const isTooDeep = e => (e instanceof RangeError && e.message.includes('call stack')) || e?.name === 'InternalError' // the second is Firefox
   function invokeMethod(self, method, args, line) {
-    if (self?.isProxy && !method.mods.has('static')) return self.handler(method.name, args, method)
+    if (self?.isProxy && !method.mods.has('static') && !method.mods.has('private')) { const out = self.handler(method.name, args, method); if (out !== REAL) return out }
     if (self?.standIn && !method.mods.has('static')) { const known = self.standIn.quick(method, args); if (known !== undefined) return known; self = self.standIn.wake() }
     if (!method.body) {
       if (self?.cls.kind === 'record' && method.name in self.f) return self.f[method.name]
@@ -411,8 +429,9 @@ export function createRuntime(program) {
     for (const c of [...chain(cls)].reverse()) ready(c)
     return finish(new JObj(cls), args, line, env)
   }
+  const layOut = obj => { for (const c of chain(obj.cls)) for (const name of Object.keys(c.native ? {} : spotsOf(c))) obj.f[spotsOf(c)[name].key] = blank(spotsOf(c)[name].decl.type) }
   function finish(obj, args, line, env) {
-    for (const c of chain(obj.cls)) for (const name of Object.keys(c.native ? {} : spotsOf(c))) obj.f[spotsOf(c)[name].key] = blank(spotsOf(c)[name].decl.type)
+    layOut(obj)
     build(obj, obj.cls, args, line, env)
     obj.ready = true
     return obj

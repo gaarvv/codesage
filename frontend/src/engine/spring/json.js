@@ -110,6 +110,8 @@ export function installMapper(rt) {
   rt.extraMethods.JsonMapper = { writeValueAsString: written, writeValueAsBytes: (m, v) => rt.bytesOf(written(m, v)), readValue: read }
   return mapper
 }
+/** What the body of an answer looks like on its way: JSON, or a plain text. */
+export const bodyText = ({ body, quoted, doubles }) => (body === undefined ? '' : typeof body === 'string' && !quoted ? body : textOf(body, new Set((doubles ?? []).map(at => at.join('/')))))
 /** JSON.stringify, but a double without a part after the point keeps its .0, as in Java. */
 function textOf(v, doubles, at = '') {
   if (Array.isArray(v)) return `[${v.map((x, i) => textOf(x, doubles, at ? `${at}/${i}` : `${i}`)).join(',')}]`

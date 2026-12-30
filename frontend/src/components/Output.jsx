@@ -111,6 +111,16 @@ function ShowLine({ spot }) {
   return <button className="show-line" onClick={() => show(spot)}>Show line {spot.line}{named && ` of ${spot.file}`}</button>
 }
 
+/** The learner's own tests, one by one. */
+const Own = ({ tests }) => (
+  <>
+    <p className="check-label">Your tests, one by one</p>
+    <ul className="own-tests">
+      {tests.map((t, i) => <li key={i} className={t.skipped ? 'is-waiting' : t.ok ? 'is-ok' : 'is-bad'}>{t.skipped ? <Pause /> : t.ok ? <Check /> : <Cross />}<span className="sr-only">{t.skipped ? 'left out' : t.ok ? 'passed' : 'failed'}</span><code>{t.name}</code>{t.message && <pre>{t.message.trim()}</pre>}</li>)}
+    </ul>
+  </>
+)
+
 /** One test case. Open it to see your output next to the expected one, and what the test did to get there. */
 function TestCase({ test: t, open }) {
   const state = t.waiting ? 'is-waiting' : t.ok ? 'is-ok' : 'is-bad'
@@ -119,7 +129,7 @@ function TestCase({ test: t, open }) {
   const tip = t.tip || t.group === 'tidy'
   const words = !t.ok && !t.waiting && !t.sides && SHOULD.exec(t.message)
   const said = words ? <Words tip={tip}>{words}</Words> : t.message && !t.sides && <p>{tip ? <Rich>{t.message}</Rich> : t.message}</p>
-  if (!said && !t.sides && !t.trace?.length && !t.tables) return <li className={state}><div className="check-head">{head}</div></li>
+  if (!said && !t.sides && !t.trace?.length && !t.tables && !t.own?.length) return <li className={state}><div className="check-head">{head}</div></li>
   return (
     <li className={state}>
       <details open={open}>
@@ -128,6 +138,7 @@ function TestCase({ test: t, open }) {
           {t.sides && <Sides sides={t.sides} wrong={!t.ok} />}
           {said}
           <ShowLine spot={t.ok ? undefined : t.spot} />
+          {t.own?.length > 0 && <Own tests={t.own} />}
           {t.trace?.length > 0 && <><p className="check-label">What the test did</p><Trace trace={t.trace} /></>}
           {t.tables && <Tables tables={t.tables} />}
           {spoke(t) && <details><summary>What the services said to each other</summary><Suspense fallback={null}><Talk talk={t.talk} last={lastPart(t.talk)} /></Suspense></details>}

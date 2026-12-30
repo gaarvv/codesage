@@ -101,6 +101,9 @@ export function planted(swap, files) {
   return files.map(f => (f.name in other ? { ...f, code: other[f.name] } : f))
 }
 
+/** The files that the learner's own tests run on: `right` is our version of what they test, and `swap` puts a mistake into it. */
+export const forSuite = ({ right, swap }, files, broken = true) => { const good = right ? planted(right, files) : files; return broken ? planted(swap, good) : good }
+
 /** Indents code by its braces, for solutions that are kept as a list of tiles. */
 export function indent(code) {
   let depth = 0

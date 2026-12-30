@@ -6,6 +6,7 @@
 //   npm run check:spring -- data            only the ones in data-probes.mjs, about what the database is asked
 //   npm run check:spring -- security        only the ones in security-probes.mjs, played by a browser with cookies
 //   npm run check:spring -- java            only the ones in java-probes.mjs
+//   npm run check:spring -- tests           only the ones in test-probes.mjs: what JUnit, Mockito, MockMvc and AssertJ say
 //   npm run check:spring -- "~filter"      only the ones with this in their name
 //   npm run check:spring -- redis           only the ones in redis-probes.mjs (needs redis-server)
 //
@@ -13,7 +14,10 @@
 // 2. For the programs in probes.mjs and java-probes.mjs, both must give the same status and body.
 // 3. What Java's compiler refuses (REFUSED in java-probes.mjs), ours must refuse too.
 //
-// What real Java answered goes into java-answers.json, so that npm test can check against it without Java.
+// 4. The tests in test-probes.mjs must end the same way in both, with the same words.
+//
+// What real Java answered goes into java-answers.json, and what real JUnit said into test-answers.json,
+// so that npm test can check against them without Java.
 import { execFile } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -23,7 +27,7 @@ import { spring } from '../../src/content/courses/spring/index.js'
 import { assert } from '../../src/engine/node/project.js'
 import { readSettings, startApp } from '../../src/engine/spring/app.js'
 import { createRedis } from '../../src/engine/redis/server.js'
-import { planted } from '../../src/engine/sources.js'
+import { forSuite } from '../../src/engine/sources.js'
 import { startRedis } from '../redis/real.mjs'
 import { compile, forScripts, host, isJava, NO_SECURITY, realRequest, startFresh, write } from './host.mjs'
 import { DATA } from './data-probes.mjs'
@@ -31,6 +35,8 @@ import { JAVA, REFUSED } from './java-probes.mjs'
 import { PROBES } from './probes.mjs'
 import { REDIS } from './redis-probes.mjs'
 import { SECURITY } from './security-probes.mjs'
+import { differences, realResults } from './suites.mjs'
+import { TESTS } from './test-probes.mjs'
 import { calm, short, steadily, TOLD, visitor } from './visitor.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
@@ -55,6 +61,8 @@ addProbes('security', SECURITY)
 addProbes('java', JAVA)
 addProbes('redis', REDIS)
 
+const suites = !only.length || only.includes('tests') || named.length ? TESTS.map((t, i) => ({ ...t, name: `tests${i + 1}`, title: t.name })).filter(t => !named.length || only.includes('tests') || named.some(n => t.title.includes(n))) : []
+
 startFresh()
 /** The first request gets a head start, so it's waiting for something by the time the others come. */
 const during = send => async (first, others) => {
@@ -65,9 +73,10 @@ const during = send => async (first, others) => {
 
 for (const p of programs) {
   write(p.name, p.files)
-  p.checks?.forEach((c, i) => { if (c.suite) write(`${p.name}s${i}`, planted(c.swap, p.files)) })
+  p.checks?.forEach((c, i) => { if (c.suite) write(`${p.name}s${i}`, forSuite(c, p.files)) })
 }
-console.log(`Compiling ${programs.length} programs with Spring Boot…`)
+for (const t of suites) write(t.name, [{ name: 'App.java', code: t.code }])
+console.log(`Compiling ${programs.length + suites.length} programs with Spring Boot…`)
 const classpath = await compile()
 
 const sorted = v => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v)
@@ -91,9 +100,10 @@ async function checkProgram(p, jvm) {
   if (p.checks) {
     for (const [i, test] of p.checks.entries()) {
       if (test.suite) {
-        const said = await jvm.start('junit', `${p.name}s${i}`)
-        const [passed, failed] = said.split(' ').slice(1).map(Number)
-        report(test.name, test.suite === 'passes' ? passed > 0 && failed === 0 : failed > 0, said)
+        const ends = realResults(await jvm.start('tests', `${p.name}s${i}`, ...Object.entries({ ...(p.files.some(f => f.name.endsWith('.sql')) ? forScripts(`${p.name}s${i}`, p.files) : { 'spring.flyway.enabled': false, 'spring.jpa.hibernate.ddl-auto': 'create' }), ...settings, ...test.settings }).map(([k, v]) => `${k}=${v}`), ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY.slice(2)])))
+          .filter(([name]) => !test.only || test.only.includes(name.split(/[ .$]/)[0]))
+        const failed = ends.filter(e => e[1] === 'fails')
+        report(test.name, test.suite === 'passes' ? ends.length > 0 && failed.length === 0 : failed.length > 0, failed.length ? failed.slice(0, 3).map(f => `${f[0]}: ${f[2].slice(0, 400)}`).join('\n    ') : `${ends.length} tests passed`)
         continue
       }
       const real = await boot(test.settings)
@@ -128,6 +138,16 @@ async function checkProgram(p, jvm) {
   await redis[0]?.end()
 }
 
+const heard = {}
+async function checkSuite(t, jvm) {
+  const said = await jvm.start('tests', t.name, 'spring.flyway.enabled=false', 'spring.jpa.hibernate.ddl-auto=create', ...(t.secure ? [] : [NO_SECURITY.slice(2)]))
+  heard[t.title] = realResults(said)
+  const wrong = differences(t, heard[t.title])
+  checks += heard[t.title].length
+  bad += wrong.length
+  for (const w of wrong) console.log(`✗ ${t.title}: ${w}`)
+}
+
 // Java's own compiler must refuse these, and so must ours, with a reason that helps.
 async function checkRefused([name, code, message], i) {
   const report = (ok, detail) => { checks++; if (!ok) { bad++; console.log(`✗ refused: ${name}\n    ${detail}`) } }
@@ -143,14 +163,15 @@ if (!only.length || only.includes('java')) {
   await Promise.all(Array.from({ length: 4 }, async () => { while (refused.length) await checkRefused(...refused.shift()) }))
 }
 
-const queue = [...programs]
+const queue = [...programs, ...suites]
 await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => {
   const jvm = host(classpath)
   await jvm.next()
-  while (queue.length) await checkProgram(queue.shift(), jvm)
+  while (queue.length) await (suites.includes(queue[0]) ? checkSuite : checkProgram)(queue.shift(), jvm)
   jvm.stop()
 }))
 if (Object.keys(told).length) writeFileSync(`${here}security-answers.json`, `${JSON.stringify(Object.fromEntries(SECURITY.map(p => [p.name, told[p.name]]).filter(([, list]) => list))).replace(/\]\],"/g, ']],\n"').replace(/\],\[/g, '],\n[')}\n`)
+if (TESTS.every(s => heard[s.name])) writeFileSync(`${here}test-answers.json`, `${JSON.stringify(Object.fromEntries(TESTS.map(s => [s.name, heard[s.name]]))).replace(/\],\[/g, '],\n[')}\n`)
 if (Object.keys(answers).length) writeFileSync(`${here}java-answers.json`, `${JSON.stringify(Object.fromEntries(JAVA.map(j => [j.name, answers[j.name]])), null, 1)}\n`)
 console.log(bad ? `${bad} of ${checks} checks differ.` : `All ${checks} checks agree with real Spring Boot.`)
 process.exit(bad ? 1 : 0)

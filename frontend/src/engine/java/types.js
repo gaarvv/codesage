@@ -50,6 +50,7 @@ const LIBRARY_THROWS = Object.fromEntries(Object.entries({
   ...Object.fromEntries(['InputStream', 'BufferedInputStream'].flatMap(c => ['read', 'readNBytes', 'readAllBytes', 'available', 'skip', 'reset', 'close'].map(m => [`${c}.${m}`, 'IOException']))),
   ...Object.fromEntries(['OutputStream', 'BufferedOutputStream'].flatMap(c => ['write', 'flush', 'close'].map(m => [`${c}.${m}`, 'IOException']))),
   'ByteArrayInputStream.readNBytes': 'IOException', 'ByteArrayInputStream.close': 'IOException', 'ByteArrayOutputStream.writeTo': 'IOException', 'ByteArrayOutputStream.close': 'IOException', 'ByteArrayOutputStream.write': 'IOException',
+  'MockMvc.perform': 'Exception', 'ResultActions.andExpect': 'Exception', 'ResultActions.andExpectAll': 'Exception', 'ResultActions.andDo': 'Exception', 'MockHttpServletResponse.getContentAsString': 'UnsupportedEncodingException', 'AutoCloseable.close': 'Exception',
   'Mac.getInstance': 'NoSuchAlgorithmException', 'Mac.init': 'InvalidKeyException', 'MessageDigest.getInstance': 'NoSuchAlgorithmException',
 }).map(([what, names]) => [what, names.split(' ').map(name => ({ name, args: [], dims: 0 }))]))
 
@@ -99,6 +100,8 @@ const GIVES = Object.fromEntries(Object.entries({
   ExecutorService: 'boolean isShutdown isTerminated awaitTermination; void execute shutdown close', CountDownLatch: 'long getCount; void countDown', TimeUnit: 'long toMillis toSeconds toMinutes toNanos',
   InputStream: 'int read available; byte[] readNBytes readAllBytes; long skip; void close', OutputStream: 'void write flush close', ByteArrayOutputStream: 'byte[] toByteArray; int size; String toString; void write writeBytes writeTo reset flush close',
   Mac: 'byte[] doFinal', SecretKeySpec: 'String getAlgorithm getFormat; byte[] getEncoded', ByteBuffer: 'ByteBuffer put putLong putInt putShort flip rewind; long getLong; int getInt remaining position capacity limit; short getShort; boolean hasRemaining; byte[] array', SecureRandom: 'int nextInt; boolean nextBoolean; void nextBytes', MessageDigest: 'byte[] digest', Encoder: 'String encodeToString; Encoder withoutPadding', Decoder: 'byte[] decode', HexFormat: 'String formatHex; byte[] parseHex',
+  OngoingStubbing: 'OngoingStubbing<0> thenReturn thenThrow thenAnswer thenCallRealMethod then', Stubber: 'Stubber doReturn doThrow doAnswer doNothing', ArgumentCaptor: '0 capture getValue; List<0> getAllValues', RepetitionInfo: 'int getCurrentRepetition getTotalRepetitions', TestInfo: 'String getDisplayName',
+  MockMvc: 'ResultActions perform', ResultActions: 'ResultActions andExpect andExpectAll andDo; MvcResult andReturn', MvcResult: 'MockHttpServletResponse getResponse', MockHttpServletResponse: 'int getStatus; String getContentAsString getHeader getContentType getErrorMessage getRedirectedUrl',
   Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter', Clock: 'Instant instant; long millis',
 }).map(([name, text]) => [name, read(text)]))
 const STATIC = Object.fromEntries(Object.entries({

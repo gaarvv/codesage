@@ -11,9 +11,10 @@ import { javaTurns, Stuck } from './java/turns.js'
 import { Problem, tools } from './objects.js'
 import { createRedis } from './redis/server.js'
 import { redisTools } from './redis/tools.js'
-import { createSources, exceptThrown, extras, inOrder, look, MISFIT, planted, spotIn, spotOf } from './sources.js'
+import { createSources, exceptThrown, extras, forSuite, inOrder, look, MISFIT, spotIn, spotOf } from './sources.js'
 import { startServices } from './spring/services.js'
 import { servicesIn } from './world/make.js'
+import { createWorld } from './world/world.js'
 import { complaintIn, playIn, sceneOf } from './world/scene.js'
 
 /** The learner's code comes first, so its line numbers are the ones in the editor. A file of theirs takes the place of a given one. */
@@ -108,15 +109,22 @@ export const flip = async ({ service, state }) => running?.world?.flip({ service
 /**
  * Runs the learner's own JUnit tests. `suite: 'passes'` means they must pass on this
  * code. `suite: 'fails'` plants a mistake in it, and one of them must notice.
+ * `only` names the test classes that count, and `at` is what the clock says then.
+ * Gives back each test with how it ended.
  */
 function runSuite(test, sources) {
-  const early = test.suite === 'fails' && startApp(sources.list).runTests().find(r => !r.ok)
+  const run = broken => startApp(forSuite(test, sources.list, broken), { settings: test.settings, ...(test.at && { world: createWorld({ start: Date.parse(test.at) }) }) }).runTests(test.only)
+  const why = r => [r.message, r.error?.obj?.hint].filter(Boolean).join('. ').replace(/([.?!])\. /g, '$1 ')
+  const shown = r => ({ name: `${r.home} ${r.title ?? `${r.name}()`}`, ok: r.ok, skipped: r.skipped, message: r.ok ? undefined : why(r) })
+  const early = test.suite === 'fails' && run(false).find(r => !r.ok)
   if (early) throw new Error('One of your tests fails on the right code. Repair that first.', { cause: early.error })
-  const results = startApp(planted(test.swap, sources.list)).runTests()
-  if (!results.length) throw new Error('There are no tests yet. A test is a void method with @Test above it.')
+  const results = run(true)
+  if (!results.length) throw new Error(`There are no tests yet${test.only ? ` in ${test.only[0]}` : ''}. A test is a void method with @Test above it.`)
   const failed = results.filter(r => !r.ok)
-  if (test.suite === 'passes' && failed.length) throw new Error(`${failed[0].name}() fails, but the code it tests is right: ${failed[0].message}`, { cause: failed[0].error })
+  const which = r => `${r.name}() fails${r.case ? ` for ${r.title}` : ''}`
+  if (test.suite === 'passes' && failed.length) throw Object.assign(new Error(`${which(failed[0])}, but the code it tests is right${why(failed[0]).includes('\n') ? '. Below, it says why.' : `: ${why(failed[0])}`}`, { cause: failed[0].error }), { own: results.map(shown) })
   if (test.suite === 'fails' && !failed.length) throw new Error('All your tests still passed with this mistake in the code. Add one that notices it.')
+  return test.suite === 'passes' ? results.map(shown) : undefined
 }
 
 export async function grade({ level, code, files, beat = () => {} }) {
@@ -145,7 +153,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
         said ??= { ok: true, logs: app.logs }
         return { name, group, ok: true, trace }
       }
-      if (test.suite) { runSuite(test, sources); return { name, group, ok: true } }
+      if (test.suite) return { name, group, ok: true, own: runSuite(test, all) }
       const fresh = steps => { // every check gets a fresh app and a fresh database
         const made = startApp(all.list, { settings: test.settings, page: level.page, redis: createRedis() })
         const { request } = client(made, all, steps)
@@ -166,7 +174,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
       const thrown = trace.at(-1)?.thrown
       const message = thrown ?? (e instanceof JavaError || e instanceof Thrown ? explain(e, all).message : (e?.message ?? String(e)).replace(/but got undefined$/, 'but nothing came back'))
       const misfit = group === 'rule' && (e instanceof JavaError || e instanceof Problem)
-      return { name, group, ok: false, message: misfit ? MISFIT + message : world ? complaintIn(trace, message) : message, trace, spot: spotIn(trace, e, x => (x instanceof JavaError || x instanceof Thrown ? spotOf(x, all) : null)), ...(world && { talk: world.talk }) }
+      return { name, group, ok: false, own: e?.own, message: misfit ? MISFIT + message : world ? complaintIn(trace, message) : message, trace, spot: spotIn(trace, e, x => (x instanceof JavaError || x instanceof Thrown ? spotOf(x, all) : null)), ...(world && { talk: world.talk }) }
     }
   }, beat)
   tests.push(...look(checks, sources.list.filter(f => f.mine), undefined, level.given))

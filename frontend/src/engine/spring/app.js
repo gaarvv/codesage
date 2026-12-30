@@ -8,13 +8,18 @@ import { createDatabase, DATA_TYPES } from './data.js'
 import { isMigration } from './migrations.js'
 import { createFilters, doorOf, FILTER_TYPES, FILTERS_PRELUDE, installServlets, requestOf, responseOf } from './filters.js'
 import { fromJson, installMapper, JSON_TYPES, toJson } from './json.js'
-import { installJunit } from './junit.js'
+import { installThat } from './assertj.js'
+import { installJunit, isTestClass } from './junit.js'
 import { installKafka, KAFKA_TYPES } from './kafka.js'
 import { installSecurity, SECURITY_TYPES } from './security.js'
 import { BEANS, KNOWN, REASON, STATUS, VERBS } from './names.js'
+import { installMocks } from './mockito.js'
+import { installMockMvc } from './mockmvc.js'
 import { installRedis, REDIS_TYPES } from './redis.js'
 import { installRest, REST_TYPES } from './rest.js'
 import { installRules, RULE_TYPES, RULES_PRELUDE } from './rules.js'
+import { createContexts } from './slices.js'
+import { TEST_TYPES } from './tests.js'
 import { timersOf } from './timers.js'
 import { installTransactions, TRANSACTION_TYPES } from './transactions.js'
 import { installAddresses } from './uri.js'
@@ -26,7 +31,7 @@ const mark = (x, ...names) => x?.annotations?.find(a => names.includes(a.name)) 
 const constant = v => (v?.t === 'literal' ? v.value : v?.t === 'field' ? v.name : v?.t === 'unary' && v.op === '-' ? -constant(v.value) : v?.t === 'array' ? v.items.map(constant) : v?.t === 'name' ? v.name : v?.t === 'double' ? v.value : v?.t === 'binary' && v.op === '+' ? `${constant(v.left)}${constant(v.right)}` : undefined)
 const plain = v => (v === undefined ? undefined : Array.isArray(v) ? v[0] : v)
 /** Spring's own exceptions carry the status they should answer with. */
-const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadableException: 400, MethodArgumentTypeMismatchException: 400, MissingServletRequestParameterException: 400, HandlerMethodValidationException: 400 }
+const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadableException: 400, HttpMediaTypeNotSupportedException: 415, MethodArgumentTypeMismatchException: 400, MissingServletRequestParameterException: 400, HandlerMethodValidationException: 400 }
 /** @Order(5), and @Order(Ordered.HIGHEST_PRECEDENCE + 10). */
 const ENDS = { HIGHEST_PRECEDENCE: -2147483648, LOWEST_PRECEDENCE: 2147483647 }
 const placeIn = v => (v?.t === 'binary' && '+-'.includes(v.op) ? placeIn(v.left) + (v.op === '+' ? 1 : -1) * placeIn(v.right) : ENDS[constant(v)] ?? Number(constant(v) ?? Infinity))
@@ -105,9 +110,11 @@ export const readSettings = text => Object.fromEntries(text.split('\n').map(l =>
  * and `settings` overrules it, like the settings of the machine it runs on. `redis` is a
  * server from redis/server.js, if it's not one of its own. `world` is where it finds other services,
  * which know it as `name`, and `kept` is what was in its database before (see world/world.js).
+ * With a `slice`, only the part of it starts that a test needs (see slices.js).
  */
-export function startApp(code, { settings = {}, page, redis: server, world = createWorld(), name: called = 'app', kept } = {}) {
+export function startApp(code, { settings = {}, page, redis: server, world = createWorld(), name: called = 'app', kept, slice = null } = {}) {
   const files = typeof code === 'string' ? [{ name: 'App.java', code }] : code
+  const given = settings
   const java = []
   const scripts = []
   let line = 1
@@ -121,7 +128,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   /** A line of the whole program, as the line of a file. */
   const whereIs = at => { const f = java.findLast(j => j.line <= at); return `${files.length > 1 && f ? `${f.name}, ` : ''}line ${f ? at - f.line + 1 : at}` }
   const rt = createRuntime(programOf(java))
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, 'ObjectProvider'])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, 'ObjectProvider'])
   rt.now = () => world.now
   rt.pass = ms => { world.now += ms }
   rt.setTime = at => { world.now = at }
@@ -129,7 +136,11 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], GrantedAuthority: ['SimpleGrantedAuthority'], TypedTuple: ['DefaultTypedTuple'], HttpStatus: ['HttpStatusCode'], StringJacksonJsonMessageConverter: ['RecordMessageConverter'] })
   const security = installSecurity(rt)
   const mapper = installMapper(rt)
-  const runTests = installJunit(rt)
+  rt.placeOf = whereIs
+  rt.mocks = installMocks(rt, { fileOf: at => java.findLast(j => j.line <= at)?.name })
+  const junit = installJunit(rt, { constant, valueOf: rt.valueIn })
+  installThat(rt)
+  const mvcFor = installMockMvc(rt, security)
   const http = installHttp(rt)
   installServlets(rt, security.me)
   rt.extraConstants.Ordered = ENDS
@@ -139,7 +150,18 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   const db = createDatabase(rt, settings)
   rt.inTransaction = () => db.inside
   const transactions = rt.transactions = installTransactions(rt, db)
-  const own = [...rt.classes.values()].filter(c => !c.native && !c.library)
+  const all = [...rt.classes.values()].filter(c => !c.native && !c.library)
+  const imported = new Set([...(slice?.imports ?? []), ...all.filter(c => mark(c, ...BEANS) && mark(c, 'Import')).flatMap(c => [mark(c, 'Import').args.value].flatMap(v => v?.items ?? v)).map(v => v?.name)])
+  const isBeanClass = c => c.kind === 'class' && (Boolean(mark(c, ...BEANS)) || imported.has(c.name))
+  /** A test for the web only needs controllers and what stands around them, and one for the database only repositories. */
+  function isLive(c) {
+    const repository = db.isRepository(c)
+    if (!slice || slice.kind === 'whole' || imported.has(c.name) || mark(c, 'SpringBootApplication') || !(repository || mark(c, ...BEANS))) return true
+    if (slice.kind === 'data') return repository
+    if (mark(c, 'RestController', 'Controller')) return !slice.controllers.length || slice.controllers.includes(c.name)
+    return Boolean(mark(c, 'RestControllerAdvice', 'ControllerAdvice')) || rt.isA(c, 'Filter') || rt.isA(c, 'OncePerRequestFilter')
+  }
+  const own = all.filter(isLive)
   const rules = installRules(rt, { constant, make: cls => build(cls) })
 
   // A call from one bean to another passes through Spring, which is where @Transactional happens.
@@ -200,9 +222,9 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   const beans = new Map() // class name or @Bean method to its one object
   const making = []
   const sources = [
-    ...own.filter(c => mark(c, ...BEANS) && c.kind === 'class').map(c => ({ id: c.name, cls: c, make: () => build(c) })),
+    ...own.filter(isBeanClass).map(c => ({ id: c.name, cls: c, make: () => build(c) })),
     ...own.filter(c => db.isRepository(c)).map(c => ({ id: c.name, cls: c, make: () => db.createRepository(c) })),
-    ...own.filter(c => mark(c, ...BEANS) && c.kind === 'class').flatMap(c => c.methods.filter(m => mark(m, 'Bean')).map(m => ({ id: `${c.name}.${m.name}`, method: m.name, marks: m, type: m.returns.name, cls: rt.classes.get(m.returns.name), make: () => rt.invokeMethod(get(sources.find(s => s.id === c.name)), m, m.params.map(p => inject(p, m.name, m.line))) }))),
+    ...own.filter(isBeanClass).flatMap(c => c.methods.filter(m => mark(m, 'Bean')).map(m => ({ id: `${c.name}.${m.name}`, method: m.name, marks: m, type: m.returns.name, cls: rt.classes.get(m.returns.name), make: () => rt.invokeMethod(get(sources.find(s => s.id === c.name)), m, m.params.map(p => inject(p, m.name, m.line))) }))),
   ]
   function get(source) {
     if (beans.has(source.id)) return beans.get(source.id)
@@ -210,12 +232,13 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (making.includes(source.id)) throw new JavaError(`${making.at(-1)} and ${source.id} need each other, so Spring can’t create either`, source.cls?.line, 'Move the shared part into a third class.')
     making.push(source.id)
     const bean = source.make()
-    if (bean instanceof JObj) bean.isBean = beanName(source)
+    if (bean instanceof JObj && !source.isMock) bean.isBean = beanName(source)
     making.pop()
-    if (bean instanceof JObj && !bean.isProxy) for (const m of lifeOf(bean.cls, 'PostConstruct')) rt.invokeMethod(bean, m, [], m.line)
+    begin(bean)
     if (!isEach(source)) beans.set(source.id, bean)
     return bean
   }
+  const begin = bean => { if (bean instanceof JObj && !bean.isProxy) for (const m of lifeOf(bean.cls, 'PostConstruct')) rt.invokeMethod(bean, m, [], m.line) }
   /** The methods that run when a bean is ready, or when it has to go. */
   const lifeOf = (cls, name) => [...rt.chain(cls)].reverse().flatMap(c => c.methods.filter(m => mark(m, name))).map(m => {
     if (m.params.length) throw new JavaError(`${m.name} takes values, but Spring has none to give when it calls a @${name} method`, m.line, 'Take the parameters away. What the class needs belongs in its constructor.')
@@ -249,6 +272,16 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     try { return fromText(value, type) } catch { throw new JavaError(`Failed to convert '${value}' to ${showType(type)} for ${text}`, line) }
   }
   const beanName = s => s.method ?? constant(mark(s.cls, ...BEANS)?.args.value) ?? low(s.id)
+  // @MockitoBean puts a stand-in where a bean was, or where one is missing. @MockitoSpyBean looks over the shoulder of the real one.
+  for (const { type, name, spy, line } of slice?.mocks ?? []) {
+    const cls = rt.classes.get(type)
+    const fits = sources.filter(s => s.cls && rt.isA(s.cls, type))
+    const found = fits.length > 1 ? fits.find(s => beanName(s) === name) : fits[0]
+    if (spy && !found) throw new JavaError(`Unable to select a bean to wrap: there are ${fits.length || 'no'} beans of type ${type}`, line, 'A spy needs a real bean behind it. For a stand-in that answers what you tell it, write @MockitoBean.')
+    const real = found?.make
+    const made = { cls, type, isMock: !spy, make: spy ? () => { const from = real(); begin(from); return rt.mocks.make(from.cls, { name: beanName(found), from }) } : () => rt.mocks.make(cls, { name: found ? beanName(found) : `${type}#0` }) }
+    if (found) Object.assign(found, made, spy && { cls: found.cls }); else sources.push({ id: type, method: `${type}#0`, ...made })
+  }
   for (const [i, s] of sources.entries()) {
     const first = sources.slice(0, i).find(f => beanName(f) === beanName(s) && !(f.method && s.method && f.id === s.id))
     if (first) throw new JavaError(`Invalid bean definition with name '${beanName(s)}': Cannot register it, since there is already one bound. The two are ${first.id} and ${s.id}`, (s.marks ?? s.cls)?.line, 'A bean from a method has the name of the method, and a class has its own name with a small letter in front. Give the method another name.')
@@ -273,7 +306,8 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (chosen.length === 1) return get(chosen[0])
     if (found.length > 1) throw new JavaError(`${owner} needs one ${type.name}, but Spring found ${found.length}: ${found.map(s => s.id).join(', ')}`, line, 'Mark one of them @Primary.')
     const cls = rt.classes.get(type.name)
-    throw new JavaError(`${owner} needs a ${showType(type)}, but Spring has no bean of that type`, line, !cls || cls.native ? 'Only classes that Spring manages can be asked for here.' : cls.kind === 'interface' ? `No class that implements ${type.name} is marked @Service or @Component.` : `Add @Service above class ${type.name}, so Spring creates one.`)
+    const away = slice && cls && all.some(c => !own.includes(c) && rt.isA(c, type.name))
+    throw new JavaError(`${owner} needs a ${showType(type)}, but Spring has no bean of that type`, line, away ? `@${slice.kind === 'web' ? 'WebMvcTest only starts controllers and what stands around them' : 'DataJpaTest only starts the repositories'}. Put a stand-in into the test: @MockitoBean private ${type.name} ${low(type.name)};` : !cls || cls.native ? 'Only classes that Spring manages can be asked for here.' : cls.kind === 'interface' ? `No class that implements ${type.name} is marked @Service or @Component.` : `Add @Service above class ${type.name}, so Spring creates one.`)
   }
   rt.extraMethods.ObjectProvider = {
     getObject: p => {
@@ -332,11 +366,13 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
 
   // Repositories are checked first, as a misspelt query method stops a real app too.
   db.checkEntities(own)
-  db.prepare(own, scripts, kept)
+  if (slice?.kind !== 'web') db.prepare(own, scripts, kept)
   wrap = installAspects(rt, { own, constant, isBean: c => sources.some(s => s.id === c.name), get: c => get(sources.find(s => s.id === c.name)), placeOf: c => placeOf({ cls: c }) })
   sources.filter(s => s.cls && db.isRepository(s.cls)).forEach(get)
   sources.filter(s => !isEach(s)).forEach(get)
-  const guard = security.guard(type => inOrder(matching({ name: type })).map(get), preflight)
+  // A web test without the class that holds the rules gets Spring's own: everybody has to say who they are.
+  const isBare = slice && !matching({ name: 'SecurityFilterChain' }).length && all.some(c => c.methods.some(m => m.returns.name === 'SecurityFilterChain'))
+  const guard = security.guard(type => (isBare && type === 'SecurityFilterChain' ? [security.standard()] : inOrder(matching({ name: type })).map(get)), preflight)
   const runners = sources.filter(s => s.cls && rt.isA(s.cls, 'CommandLineRunner')).map(get)
   db.inRequest(() => {
     runners.forEach(r => rt.invoke(r, 'run', []))
@@ -396,6 +432,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
       return rt.raise('MissingServletRequestParameterException', `Required request parameter '${name}' is not present`)
     }
     if (mark(p, 'RequestBody')) {
+      if (req.test && req.body && p.type.name !== 'String' && !/json/.test(req.headers['content-type'] ?? '')) rt.raise('HttpMediaTypeNotSupportedException', `Content-Type '${req.headers['content-type'] ?? ''}' is not supported`, 'Say what you send: .contentType(MediaType.APPLICATION_JSON).')
       if (!req.body && constant(mark(p, 'RequestBody').args.required) === false) return null
       if (!req.body || req.body.trim() === 'null') rt.raise('HttpMessageNotReadableException', 'Required request body is missing')
       if (p.type.name === 'String') return req.body
@@ -444,7 +481,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   /** What spring.mvc.problemdetails.enabled=true makes of Spring's own exceptions. */
   const PROBLEMS = {
     MethodArgumentNotValidException: () => 'Invalid request content.', HttpMessageNotReadableException: () => 'Failed to read request', HandlerMethodValidationException: () => 'Validation failure',
-    MissingServletRequestParameterException: e => `Required parameter ${/'\w+'/.exec(e.message)[0]} is not present.`, MethodArgumentTypeMismatchException: e => { const [, value, name] = /value '(.*)' of (\w+)/s.exec(e.message); return `Failed to convert '${name}' with value: '${value}'` },
+    MissingServletRequestParameterException: e => { const [name] = /'[\w-]+'/.exec(e.message) ?? []; return name ? `Required parameter ${name} is not present.` : e.message }, MethodArgumentTypeMismatchException: e => { const [, value, name] = /value '(.*)' of (\w+)/s.exec(e.message); return `Failed to convert '${name}' with value: '${value}'` },
     ResponseStatusException: e => e.reason,
   }
   const inProblems = settings['spring.mvc.problemdetails.enabled'] === 'true'
@@ -475,7 +512,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     const marked = rt.chain(obj.cls).map(c => mark(c, 'ResponseStatus')).find(Boolean)
     const known = obj.status ?? HTTP_ERRORS[obj.cls.name] ?? (marked ? STATUS[plain(constant(marked.args.value ?? marked.args.code))] : null)
     // One that nobody knows flies on, through the filters and out of the house.
-    return { ...(known === null ? {} : { status: known }), ...lost(e, known ?? 500, path), loose: known === null ? obj : null }
+    return { ...(known === null ? {} : { status: known }), ...lost(e, known ?? 500, path), reason: ['MethodArgumentNotValidException', 'MissingServletRequestParameterException', 'HandlerMethodValidationException'].includes(obj.cls.name) ? PROBLEMS[obj.cls.name](obj) : obj.reason ?? constant(marked?.args.reason) ?? null, loose: known === null ? obj : null }
   }
 
   /**
@@ -491,16 +528,30 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
       return Object.assign(reply, { ms: world.now - began, sql: [...db.said], queries: db.said.length })
     } finally { db.said.splice(0, Infinity, ...around) }
   }
-  function answer(verb, url, { body, rawBody, headers = {} } = {}) {
+  function asRequest(verb, url, { body, rawBody, headers = {} } = {}) {
     const [path, search = ''] = url.split('?')
     const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
     const req = { verb, path, search, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower, notes: new Map() }
     // A form in a web page sends its fields the way an address does.
     if (verb === 'POST' && typeof req.body === 'string' && /x-www-form-urlencoded/.test(lower['content-type'] ?? '')) for (const [k, v] of new URLSearchParams(req.body)) req.query.append(k, v)
+    return req
+  }
+  function answer(...sent) {
+    const req = asRequest(...sent)
+    const { path } = req
     const reply = through(req, serve)
     const full = reply.errorPage && !reply.body ? { ...lost(reply, reply.status, path), ...reply, body: errorBody(reply.status, path) } : reply
     if (full.thrown) rt.log('error', `${full.thrown.text}${full.thrown.line ? ` (${whereIs(full.thrown.line)})` : ''}${full.thrown.hint ? `. ${full.thrown.hint}` : ''}`, { thrown: true })
     return full.errorPage ? onErrorPage(req, full) : full
+  }
+  /** What a MockMvc does: the same, but without a server around it. So there is no page for errors, and what nobody catches reaches the test. */
+  function send({ verb, url, body, headers, params, who = security.now(), safe }) {
+    const req = asRequest(verb, url, { rawBody: body, headers })
+    params.forEach(([k, v]) => req.query.append(k, v))
+    const reply = security.fresh(() => db.inRequest(() => through(Object.assign(req, { test: { who, safe } }), serve)))
+    if (reply.obj) rt.throwObject(reply.obj, reply.line)
+    if (reply.loose) rt.throwObject(rt.makeException('ServletException', `Request processing failed: ${rt.str(reply.loose)}`, { cause: reply.loose }))
+    return reply
   }
   /** Spring answers most errors from the page /error, and that page has the same guard as all others. */
   function onErrorPage(req, full) {
@@ -570,5 +621,10 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     rt.invokeMethod(null, at.m, at.m.params.map(() => new JArray([], 'String')))
   }
 
-  return { rt, redis, db, request, timers, stop, leave: () => ears.forEach(e => e.leave()), routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
+  // ---- Tests of the learner's own ----
+  const contexts = createContexts(rt, { constant, readSettings, junit, start: wanted => startApp(files, { settings: { ...given, ...wanted.settings }, page, world: createWorld({ start: world.now }), slice: wanted }) })
+  const runTests = only => all.filter(c => (!only || only.includes(c.name)) && isTestClass(c) && !mark(c, 'Nested') && !c.mods.has('abstract')).flatMap(c => contexts.run(c))
+  const mocks = () => [...beans.values()].filter(rt.mocks.isMock)
+
+  return { rt, redis, db, junit, security, inject, mocks, mvc: mvcFor(send), request, timers, stop, leave: () => ears.forEach(e => e.leave()), routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
 }
