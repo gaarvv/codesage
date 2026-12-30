@@ -5,7 +5,9 @@ import { JavaError } from '../java/parser.js'
 import { Dbl, JArray, JList, JObj, Native } from '../java/values.js'
 import { isEntity } from './mapping.js'
 import { migrate, MigrationError, verify } from './migrations.js'
+import { createPool } from './pool.js'
 import { deleteSql, insertSql, questionFor, updateSql } from './sql.js'
+import { undoesByItself } from './transactions.js'
 
 /** A row's link to a row in another table. */
 export class Link { constructor(cls, id) { this.cls = cls; this.id = id } }
@@ -23,7 +25,10 @@ export function createStore(rt, mapping, settings) {
   let open = null // the running transaction: what every row it changed looked like before
   let session = null // the objects that somebody is working with right now
 
-  const ask = sql => { said.push(sql); if (loud) rt.log('log', `Hibernate: ${sql}`) }
+  let turns = null // follows two requests at the same moment, see crowd.js
+  const pool = createPool(rt, settings)
+
+  const ask = sql => { connect(); turns?.step(); said.push(sql); if (loud) rt.log('log', `Hibernate: ${sql}`) }
   const table = cls => { if (!tables.has(cls.name)) tables.set(cls.name, { cls, rows: new Map(), next: 1, rest: new Map() }); return tables.get(cls.name) }
   const handle = (cls, id) => `${cls.name}:${rt.key(id)}`
   const idOf = obj => (obj.standIn ? obj.standIn.id : obj.f[describe(obj.cls).id.name])
@@ -32,12 +37,15 @@ export function createStore(rt, mapping, settings) {
   const same = (a, b) => (a instanceof JObj && b instanceof JObj && isEntity(a.cls) ? a.cls === b.cls && rt.equals(idOf(a), idOf(b)) : a instanceof Link && b instanceof Link ? a.cls === b.cls && rt.equals(a.id, b.id) : rt.equals(a, b))
 
   // ---- The session ----
-  const begin = () => ({ live: true, objects: new Map(), standIns: new Map(), fresh: [], gone: new Map() })
+  const begin = () => ({ live: true, objects: new Map(), standIns: new Map(), fresh: [], gone: new Map(), connected: false })
+  /** The first question takes a connection, and the session keeps it to its end. With open-in-view, that's when the answer has been sent. */
+  function connect(begins = false) { if (!session || session.connected) return; pool.take(begins); session.connected = true }
+  function end(s) { s.live = false; if (s.connected) { s.connected = false; pool.give() } }
   function within(other, work) { const before = session; session = other; try { return work() } finally { session = before } }
   /** Work that needs a session, whether there's one already or not. */
-  function inSession(work) { if (session) return work(); session = begin(); try { return work() } finally { session.live = false; session = null } }
+  function inSession(work) { if (session) return work(); session = begin(); try { return work() } finally { end(session); session = null } }
   /** Everything handed out so far is on its own from now on. */
-  function clear() { session.live = false; session = begin() }
+  function clear() { const { connected } = session; session.live = false; session = Object.assign(begin(), { connected }) }
   const seen = (cls, id) => session.standIns.get(handle(cls, id)) ?? session.objects.get(handle(cls, id)) ?? null
 
   const EMPTY = { int: 0, long: 0, short: 0, boolean: false, double: new Dbl(0) }
@@ -232,7 +240,46 @@ export function createStore(rt, mapping, settings) {
         rows: () => [...table(cls).rows].filter(([k]) => k !== own).map(([, r]) => raw(cls, r)),
         has: (to, theirs, values) => { const c = byTable.get(to); return c && theirs.length === 1 && theirs[0] === describe(c).id.column ? table(c).rows.has(rt.key(fromPlain(values[0], describe(c).id))) : rawRows(to).some(r => theirs.every((t, i) => r[t] === values[i])) },
       })
+      // Somebody else has written the same, and isn't done yet. Whether that's a problem is only clear when they are.
+      const unseen = hidden.filter(h => h.cls === cls && h.row).map(h => ({ ...h, raw: raw(cls, h.row) }))
+      const rival = unseen.find(h => rules.unique.some(u => String(u) !== String(rules.key) && u.every(c => mine[c] !== null && h.raw[c] === mine[c])))
+      if (rival) blocked(rival.tx, handle(cls, rival.row[about.id.name]), cls, sql)
     } catch (e) { if (!(e instanceof MigrationError)) throw e; refused(e, sql) }
+  }
+
+  // ---- Who may change a row ----
+  const claims = new Map() // a row → the transaction that has changed it, or locked it
+  const hidden = [] // what others have written, and may still take back: { tx, cls, row }
+  /** Nobody else may change a row before the transaction that did is over. Reading it is fine: you see it as it was. */
+  function claim(cls, id, sql) {
+    const at = handle(cls, id)
+    const by = claims.get(at)
+    if (by && by !== open) blocked(by, at, cls, sql)
+    if (open) { claims.set(at, open); turns?.took(at) }
+  }
+  function blocked(by, at, cls, sql) {
+    if (turns && by.who !== turns.who) turns.wait(at)
+    rt.pass(2000)
+    const { table: name } = describe(cls)
+    const what = `could not execute statement [Timeout trying to lock table "${name.toUpperCase()}"; SQL statement:\n${sql} [50200-252]] [${sql}]`
+    rt.raise('CannotAcquireLockException', `${what}; SQL [${sql}]`, `This row in ${name} belongs to another transaction that isn’t over, and that one waits for you.`)
+  }
+  /** While somebody else looks, the tables are as they were before these transactions began. Gives back how to undo that. */
+  function hide(tx) {
+    const back = []
+    for (let t = tx; t; t = t.outer) {
+      if (t.hidden) break
+      t.hidden = true
+      for (const [rows, k, row, cls] of t.before.values()) {
+        back.push([rows, k, rows.get(k)])
+        hidden.push({ tx: t, cls, row: rows.get(k) })
+        if (row) rows.set(k, row); else rows.delete(k)
+      }
+      back.push(t)
+    }
+    return () => {
+      for (const b of back) if (Array.isArray(b)) { const [rows, k, row] = b; if (row) rows.set(k, row); else rows.delete(k) } else { b.hidden = false; for (let i = hidden.length; i--;) if (hidden[i].tx === b) hidden.splice(i, 1) }
+    }
   }
 
   // ---- Writing ----
@@ -241,7 +288,8 @@ export function createStore(rt, mapping, settings) {
     const at = handle(cls, id)
     const { rows } = table(cls)
     const k = rt.key(id)
-    if (open && !open.before.has(at)) open.before.set(at, [rows, k, rows.get(k)])
+    claim(cls, id, 'update')
+    if (open && !open.before.has(at)) open.before.set(at, [rows, k, rows.get(k), cls])
     if (row) rows.set(k, row); else rows.delete(k)
   }
   function rowOf(obj) {
@@ -263,6 +311,7 @@ export function createStore(rt, mapping, settings) {
     const sql = insertSql(about, { id: about.generated === 'number' ? 'default' : '?' })
     const row = rowOf(obj)
     ask(sql)
+    claim(obj.cls, idOf(obj), sql)
     if (rowAt(obj.cls, idOf(obj))) refused(new MigrationError(`Unique index or primary key violation: "PUBLIC.${about.table.toUpperCase()}(${about.id.column.toUpperCase()}) VALUES (${rt.str(idOf(obj))})"`, { state: '23505' }), sql)
     table(obj.cls).rest.delete(rt.key(idOf(obj)))
     checkRow(obj.cls, row, sql)
@@ -272,10 +321,11 @@ export function createStore(rt, mapping, settings) {
   function updateRow(obj, change = {}) {
     const about = describe(obj.cls)
     const row = { ...rowOf(obj), ...change }
-    const now = rowAt(obj.cls, idOf(obj))
     const { version } = about
     const sql = updateSql(about)
     ask(sql)
+    claim(obj.cls, idOf(obj), sql)
+    const now = rowAt(obj.cls, idOf(obj))
     if (!now || (version && now[version.name] !== obj.row[version.name])) outdated(obj)
     if (version) row[version.name] = obj.f[version.name] = obj.row[version.name] + 1
     checkRow(obj.cls, row, sql)
@@ -347,6 +397,7 @@ export function createStore(rt, mapping, settings) {
     for (const obj of [...session.gone.values()]) {
       const sql = deleteSql(describe(obj.cls))
       ask(sql)
+      claim(obj.cls, idOf(obj), sql)
       const now = rowAt(obj.cls, idOf(obj))
       const { version } = describe(obj.cls)
       if (!now || (version && now[version.name] !== obj.row[version.name])) outdated(obj)
@@ -418,25 +469,52 @@ export function createStore(rt, mapping, settings) {
   }
 
   // ---- Transactions ----
-  /** Unchecked exceptions undo the work, checked ones don’t. */
-  const undoes = e => !e.obj || rt.isA(e.obj.cls, 'RuntimeException') || rt.isA(e.obj.cls, 'Error')
-  function transaction(work, { readOnly = false, fresh = false } = {}) {
+  /** @param undoes says which exceptions undo the work. The rules are in transactions.js. */
+  function transaction(work, { readOnly = false, fresh = false, undoes = undoesByItself(rt) } = {}) {
     // Whoever joins and fails spoils it for everybody, also if the one who called catches the error.
     if (open && !fresh) try { return work() } catch (e) { if (undoes(e)) open.spoilt = true; throw e }
     const [outerOpen, outer] = [open, session]
     const own = Boolean(open) || !session // a new transaction doesn’t see what the waiting one is working on
+    const show = open ? hide(open) : null
     if (own) session = begin()
-    open = { before: new Map(), readOnly }
+    const mine = open = { before: new Map(), readOnly, outer: outerOpen, who: turns?.who }
     const undo = () => { for (const [rows, k, row] of open.before.values()) if (row) rows.set(k, row); else rows.delete(k); clear() }
     try {
+      connect(true)
       const value = work()
+      if (open.given) { undo(); return value }
       if (open.spoilt) rt.raise('UnexpectedRollbackException', 'Transaction silently rolled back because it has been marked as rollback-only', 'Something in here failed before, for example a save. After that, nothing in the same transaction counts any more, even if you catch the error.')
       if (!readOnly) flush()
+      if (mine.before.size) turns?.step()
       return value
     } catch (e) {
       if (undoes(e)) undo(); else if (!readOnly) flush()
       throw e
-    } finally { open = outerOpen; if (own) { session.live = false; session = outer } }
+    } finally {
+      for (const [at, by] of claims) if (by === mine) claims.delete(at)
+      open = outerOpen
+      if (own) { end(session); session = outer }
+      show?.()
+    }
+  }
+  /** Work that has nothing to do with the transaction that's open. */
+  function aside(work) {
+    const [outerOpen, outer] = [open, session]
+    const show = hide(open)
+    open = session = null
+    try { return work() } finally { [open, session] = [outerOpen, outer]; show() }
+  }
+  /** SELECT … FOR UPDATE: from now on, these rows are ours. Whoever comes later has to wait. */
+  function lock(cls, rows, sql) {
+    for (const row of rows) {
+      const id = row[describe(cls).id.name]
+      claim(cls, id, sql)
+      const mine = session.objects.get(handle(cls, id))
+      const { version } = describe(cls)
+      if (!version || !mine?.row || mine.row[version.name] === row[version.name]) continue
+      open.spoilt = true
+      rt.raise('ObjectOptimisticLockingFailureException', `Query result contains conflicting version of entity already held in persistence context for entity [${cls.name} with id '${rt.str(id)}']`, `This ${cls.name} was read before you had the lock, and somebody has changed it since. Take the lock first, and read afterwards.`)
+    }
   }
 
   // ---- The start, and what stays when the program ends ----
@@ -508,7 +586,7 @@ export function createStore(rt, mapping, settings) {
   }
 
   return {
-    ask, before, bring, clear, drop, dump, find, flush, glimpsesOf, idOf, inSession, prepare, refer, remove, same, save, said, transaction, deleteRow, updateRow, checkRow, write, table, plainLink: obj => (obj instanceof JObj && isEntity(obj.cls) ? new Link(obj.cls, idOf(obj)) : obj),
+    ask, aside, before, bring, clear, drop, dump, find, flush, glimpsesOf, idOf, inSession, lock, pool, prepare, refer, remove, same, save, said, transaction, deleteRow, updateRow, checkRow, write, table, plainLink: obj => (obj instanceof JObj && isEntity(obj.cls) ? new Link(obj.cls, idOf(obj)) : obj),
     get open() { return open },
     /**
      * Each request has its own objects and its own transaction, also if another one comes in between.
@@ -518,7 +596,28 @@ export function createStore(rt, mapping, settings) {
       const outer = [open, session]
       open = null
       session = view && inView ? begin() : null
-      try { return work() } finally { if (session) session.live = false; [open, session] = outer }
+      try { return work() } finally { if (session) end(session); [open, session] = outer }
+    },
+
+    // ---- For two requests at the same moment, see crowd.js ----
+    set turns(v) { turns = v },
+    step: () => turns?.step(),
+    /** Hides what isn't certain yet. Gives back how to undo that. */
+    hideOpen: () => (open ? hide(open) : () => {}),
+    /** The tables as they are now. */
+    snapshot: () => new Map([...tables].map(([name, t]) => [name, { rows: new Map(t.rows), rest: new Map(t.rest), next: t.next }])),
+    /** Puts the tables back to how they were. What the transaction that's open has written stays. */
+    putBack(shot) {
+      const mine = []
+      for (let t = open; t; t = t.outer) for (const b of t.before.values()) mine.push([b, b[0].get(b[1])])
+      for (const [name, t] of tables) {
+        const was = shot.get(name)
+        t.rows.clear(); t.rest.clear()
+        for (const [k, row] of was?.rows ?? []) t.rows.set(k, row)
+        for (const [k, row] of was?.rest ?? []) t.rest.set(k, row)
+        t.next = mine.length ? Math.max(t.next, was?.next ?? 1) : was?.next ?? 1
+      }
+      for (const [b, row] of mine) { b[2] = b[0].get(b[1]); if (row) b[0].set(b[1], row); else b[0].delete(b[1]) }
     },
   }
 }

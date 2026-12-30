@@ -650,7 +650,7 @@ export function createLibrary(rt) {
     },
     LoggerFactory: { getLogger: () => new Native('Logger') },
     System: { currentTimeMillis: () => rt.now(), nanoTime: () => rt.now() * 1e6, lineSeparator: () => '\n', identityHashCode: v => rt.identity(v) },
-    Thread: { sleep: ms => { rt.turns?.pause(num(ms)); rt.pass(num(ms)) }, currentThread: () => new Native('Thread') }, ThreadLocalRandom: { current: () => construct.Random() },
+    Thread: { sleep: ms => { rt.turns?.pause(num(ms)); rt.whileWaiting?.(num(ms)); rt.pass(num(ms)) }, currentThread: () => new Native('Thread') }, ThreadLocalRandom: { current: () => construct.Random() },
   }
   statics.IntStream.of = (...a) => new JStream(a.length === 1 && a[0] instanceof JArray ? a[0].items : a, 'int')
   for (const name of ['iterate', 'generate']) statics.IntStream[name] = (...a) => Object.assign(statics.Stream[name](...a), { kind: 'int' })

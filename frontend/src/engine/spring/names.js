@@ -10,6 +10,7 @@ import { REDIS_TYPES } from './redis.js'
 import { REST_TYPES } from './rest.js'
 import { RULE_TYPES } from './rules.js'
 import { SECURITY_TYPES } from './security.js'
+import { TRANSACTION_TYPES } from './transactions.js'
 
 /** Every status that Spring 7.1 knows. Of those on their way out, only the teapot is still here. */
 export const STATUS = {
@@ -46,10 +47,10 @@ export const KNOWN = {
     ...BEANS, ...Object.keys(VERBS), 'RequestMapping', 'PathVariable', 'RequestParam', 'RequestBody', 'RequestHeader', 'ResponseStatus', 'ResponseBody', 'ExceptionHandler',
     'Autowired', 'Bean', 'Primary', 'Transactional', 'Valid', 'Validated', 'NotNull', 'NotBlank', 'NotEmpty', 'Min', 'Max', 'Positive', 'PositiveOrZero', 'Size', 'Email', 'Pattern',
     'Negative', 'NegativeOrZero', 'DecimalMin', 'DecimalMax', 'Future', 'FutureOrPresent', 'Past', 'PastOrPresent', 'AssertTrue', 'AssertFalse', 'Constraint',
-    'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'OneToMany', 'JoinColumn', 'EntityGraph', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param',
+    'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'OneToMany', 'JoinColumn', 'EntityGraph', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param', 'Lock',
     'EnableWebSecurity', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'FieldError', 'BindingResult']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
   calls: new Set(ASSERTIONS),
 }
 
@@ -67,6 +68,10 @@ export const MORE_IMPORTS = [
   [/\b(FieldError|BindingResult)\b/, ['org.springframework.validation.*']],
   [/\bLazyInitializationException\b/, ['org.hibernate.LazyInitializationException']],
   [/\bJpaSystemException\b/, ['org.springframework.orm.jpa.JpaSystemException']],
+  [/\bObjectOptimisticLockingFailureException\b/, ['org.springframework.orm.ObjectOptimisticLockingFailureException']],
+  [/@Lock\b/, ['org.springframework.data.jpa.repository.Lock']],
+  [/\bTransaction(Template|Status)\b/, ['org.springframework.transaction.TransactionStatus', 'org.springframework.transaction.support.TransactionTemplate']],
+  [/\b(CannotCreateTransaction|IllegalTransactionState|NestedTransactionNotSupported|Transaction)Exception\b/, ['org.springframework.transaction.*']],
   [/@Order\b/, ['org.springframework.core.annotation.Order']],
   [/@(Scheduled|EnableScheduling)\b/, ['org.springframework.scheduling.annotation.*']],
   [/\bPrincipal\b/, ['java.security.Principal']],

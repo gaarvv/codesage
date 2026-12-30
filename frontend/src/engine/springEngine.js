@@ -2,10 +2,12 @@
 import { JavaError } from './java/parser.js'
 import { Thrown } from './java/values.js'
 import { startApp } from './spring/app.js'
+import { atOnce, meanwhile } from './spring/crowd.js'
 import { javaObjects } from './spring/objects.js'
+import { Later } from './spring/pool.js'
 import { assert } from './node/project.js'
 import { checkRules } from './compare.js'
-import { javaTurns } from './java/turns.js'
+import { javaTurns, Stuck } from './java/turns.js'
 import { Problem, tools } from './objects.js'
 import { createRedis } from './redis/server.js'
 import { redisTools } from './redis/tools.js'
@@ -37,6 +39,7 @@ function client(app, sources, trace = []) {
       trace.push({ method, url, body: options?.body ?? options?.rawBody, headers: options?.headers, status: res.status, reply: res.body, quoted: res.quoted, doubles: res.doubles, thrown: thrown ? `${sources.find(thrown.line).where.replace(/^In .*/, '')}${thrown.text.replace('java.lang.', '')}${thrown.hint ? `. ${thrown.hint}` : ''}` : null })
       return res
     } catch (e) {
+      if (e instanceof Stuck || e instanceof Later) throw e
       const { message, hint } = explain(e, sources)
       throw new Error([message, hint].filter(Boolean).join('. ').replace(/([.?!])\. /g, '$1 '), { cause: e })
     }
@@ -148,11 +151,12 @@ export async function grade({ level, code, files, beat = () => {} }) {
         const driver = javaObjects(made.rt, tell)
         const own = tools(driver, steps)
         own.called(made.redis.template, 'redis')
-        return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, assert, logs: made.logs, stop: made.stop, ...own, redis: redisTools(made.redis.server, async () => made.redis.template) } }
+        return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, meanwhile: meanwhile({ rt: made.rt, send: request }), assert, logs: made.logs, stop: made.stop, ...own, redis: redisTools(made.redis.server, async () => made.redis.template) } }
       }
       const main = fresh(trace)
       app = main.app
-      await test.run({ ...main.t, together: javaTurns({ fresh: () => fresh([]), where: all.place, trace }) })
+      const twice = { fresh: () => fresh([]), where: all.place, trace }
+      await test.run({ ...main.t, together: javaTurns(twice), atOnce: atOnce(twice) })
       said ??= { ok: true, logs: app.logs }
       return { name, group, ok: true, trace }
     } catch (e) {

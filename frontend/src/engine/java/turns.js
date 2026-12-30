@@ -7,7 +7,7 @@ import { JList, JMap, JSet, JView, Native } from './values.js'
 import { outcome, PATIENCE, together as say, verdict } from '../turns.js'
 
 /** Stops a caller for good. No catch or finally of the learner's code gets to see it. */
-class Stuck extends Error {}
+export class Stuck extends Error {}
 
 const TRIES = 50 // Whoever tries a lock this often in vain is waiting for it.
 const MOST = 20_000 // Steps of the second caller. More means that it never ends.

@@ -33,6 +33,8 @@ export async function verdict({ results, thing, judge, story }) {
 export const together = {
   inTurn: (a, b) => `${a} came first, then ${b}.`,
   between: (a, b, line) => `${a} was at ${line} when ${b} came, and was done. Then ${a} went on.`,
+  waited: (a, b, line, wait) => `${a} was at ${line} when ${b} came. ${b} had to wait (${wait}) until ${a} was done, and went on from there.`,
+  rows: (a, b, lineA, lineB) => `Nobody can move any more. ${a} has one row and waits for a second one (${lineA}). ${b} has that one, and waits for ${a}’s (${lineB}). Always take the rows in the same order, whoever asks.`,
   stuck: (a, b, lineA, lineB) => `Nobody can move any more. ${a} has one lock and waits for a second one (${lineA}). ${b} has that one, and waits for ${a}’s (${lineB}). Always take the locks in the same order, whoever asks.`,
   crossed: (a, b, lineA, lineB) => `${a} and ${b} can get stuck for good. Both need the same two locks, but each of them begins with the other one (${lineA === lineB ? lineA : `${lineA} and ${lineB}`}). Always take the locks in the same order, whoever asks.`,
   kept: (who, fix) => `${who} is done, but never gave the lock back, so nobody gets in any more. ${fix}`,

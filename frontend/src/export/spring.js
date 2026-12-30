@@ -25,7 +25,7 @@ export const PACKAGES = {
   'javax.crypto': 'Mac',
   'javax.crypto.spec': 'SecretKeySpec',
   'jakarta.annotation': 'PostConstruct PreDestroy',
-  'jakarta.persistence': 'Entity Table Id GeneratedValue GenerationType Column Enumerated EnumType ManyToOne OneToOne OneToMany JoinColumn FetchType CascadeType Version Transient EntityNotFoundException',
+  'jakarta.persistence': 'Entity Table Id GeneratedValue GenerationType Column Enumerated EnumType ManyToOne OneToOne OneToMany JoinColumn FetchType CascadeType Version Transient EntityNotFoundException LockModeType',
   'jakarta.validation': 'Valid Constraint ConstraintValidator ConstraintValidatorContext ConstraintDefinitionException ConstraintDeclarationException UnexpectedTypeException ValidationException',
   'jakarta.validation.constraints': 'NotNull NotBlank NotEmpty Min Max Positive PositiveOrZero Negative NegativeOrZero DecimalMin DecimalMax Size Email Pattern Future FutureOrPresent Past PastOrPresent AssertTrue AssertFalse',
   'com.fasterxml.jackson.annotation': 'JsonIgnore JsonProperty',
@@ -50,7 +50,7 @@ export const PACKAGES = {
   'org.springframework.cache.annotation': 'EnableCaching Cacheable CacheEvict CachePut',
   'org.springframework.context.annotation': 'Bean Configuration Primary Scope Lazy',
   'org.springframework.core.annotation': 'Order',
-  'org.springframework.dao': 'DataAccessException DataIntegrityViolationException EmptyResultDataAccessException IncorrectResultSizeDataAccessException InvalidDataAccessApiUsageException OptimisticLockingFailureException QueryTimeoutException',
+  'org.springframework.dao': 'DataAccessException DataAccessResourceFailureException DataIntegrityViolationException EmptyResultDataAccessException IncorrectResultSizeDataAccessException InvalidDataAccessApiUsageException CannotAcquireLockException ConcurrencyFailureException OptimisticLockingFailureException PessimisticLockingFailureException QueryTimeoutException',
   'org.springframework.data.redis': 'RedisConnectionFailureException RedisSystemException',
   'org.springframework.data.redis.core': 'StringRedisTemplate ValueOperations HashOperations ListOperations SetOperations ZSetOperations DefaultTypedTuple',
   'org.springframework.data.redis.core.ZSetOperations': 'TypedTuple',
@@ -58,6 +58,8 @@ export const PACKAGES = {
   'org.springframework.data.core': 'PropertyReferenceException',
   'org.springframework.data.jpa.repository': 'JpaRepository Modifying Query EntityGraph',
   'org.hibernate': 'LazyInitializationException',
+  'org.hibernate.exception': 'JDBCConnectionException',
+  'java.sql': 'SQLException SQLTransientConnectionException',
   'org.springframework.orm.jpa': 'JpaSystemException',
   'org.springframework.data.repository': 'CrudRepository ListCrudRepository',
   'org.springframework.data.repository.query': 'Param',
@@ -88,8 +90,9 @@ export const PACKAGES = {
   'org.springframework.security.provisioning': 'InMemoryUserDetailsManager',
   'org.springframework.security.web': 'SecurityFilterChain',
   'org.springframework.stereotype': 'Component Service Repository Controller',
-  'org.springframework.transaction': 'UnexpectedRollbackException',
-  'org.springframework.transaction.annotation': 'Transactional Propagation',
+  'org.springframework.transaction': 'UnexpectedRollbackException CannotCreateTransactionException IllegalTransactionStateException NestedTransactionNotSupportedException TransactionException TransactionStatus',
+  'org.springframework.transaction.annotation': 'Transactional Propagation Isolation',
+  'org.springframework.transaction.support': 'TransactionTemplate',
   'org.springframework.validation': 'FieldError ObjectError BindingResult',
   'org.springframework.validation.annotation': 'Validated',
   'org.springframework.web.bind': 'MethodArgumentNotValidException MissingServletRequestParameterException',
@@ -115,6 +118,8 @@ export function javaFile(name, text, own, home) {
   if (/\? extends Payload\b/.test(plain) && used.delete(HOME_OF.Payload)) used.add('jakarta.validation.Payload')
   // And two kinds of Future: a rule for dates, and what a thread will bring back.
   if (/\bFuture</.test(plain) && used.delete(HOME_OF.Future)) used.add('java.util.concurrent.Future')
+  // And two kinds of Lock: one for threads, and one for rows.
+  if (/@Lock\b/.test(plain) && used.add('org.springframework.data.jpa.repository.Lock') && !/(?<!@)\bLock\b/.test(plain)) used.delete(HOME_OF.Lock)
   // Their own imports stay, unless they name a file of this project.
   for (const [, fixed = '', path] of text.matchAll(/^\s*import (static )?([\w.*]+);/gm)) if (/^(java|jakarta|org|com)\./.test(path) && !Object.values(HOME_OF).includes(path) && !path.endsWith('*')) used.add(fixed + path)
   const checks = [...new Set([...plain.matchAll(ASSERT)].map(m => m[1]))].sort()

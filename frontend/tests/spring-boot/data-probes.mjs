@@ -30,6 +30,12 @@ const web = (fields, body) => `@RestController class Probe {
 ${body}
 }`
 
+const SEATS = `@Entity class Seat { @Id Long id; String owner; int cents; @Version int version;
+  protected Seat() {} Seat(Long id, String owner) { this.id = id; this.owner = owner; }
+  public Long getId() { return id; } public String getOwner() { return owner; } public void setOwner(String o) { owner = o; } }
+@Entity class Label { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id; @Column(unique = true) String text; @ManyToOne(fetch = FetchType.LAZY) Seat seat; protected Label() {} Label(String text, Seat seat) { this.text = text; this.seat = seat; } public String getText() { return text; } }
+`
+
 export const DATA = [
   { name: 'data: what a request asks', sql: true, code: `${HARBOUR}
 record Line(String who, int seats) {}
@@ -357,4 +363,128 @@ ${web([['Texts', 'texts'], ['Shelves', 'shelves'], ['Places', 'places'], ['Bench
   @GetMapping("/texts/{h}") Object texts(@PathVariable String h) { return places.withTexts(shelves.findById(h).get()).stream().map(p -> p.getPath() + p.getText().getWords()).toList(); }
   @GetMapping("/lost") @Transactional Object lost() { Shelf s = new Shelf("s9"); s.add("q", new Text("nobody", "x")); return shelves.save(s).getHash(); }`)}`,
     requests: get('/new', '/loose', '/in/s1', '/in/s2', '/more', '/again', '/in/s1', '/row', '/row2', '/texts/s1', '/texts/s2', '/lost', '/in/s9') },
+  { name: 'data: which exceptions undo what was done', sql: true, code: `${SEATS}
+interface Seats extends JpaRepository<Seat, Long> {}
+class Refused extends Exception { Refused(String m) { super(m); } }
+class Hard extends RuntimeException { Hard(String m) { super(m); } }
+class Harder extends Hard { Harder(String m) { super(m); } }
+@Service class Steps { private final Seats seats; Steps(Seats seats) { this.seats = seats; }
+  void name(String n) { seats.findById(1L).orElseThrow().setOwner(n); }
+  @Transactional public void set(String n) { name(n); }
+  @Transactional(rollbackFor = Refused.class) public void a() throws Refused { name("a"); throw new Refused("a"); }
+  @Transactional public void b() throws Refused { name("b"); throw new Refused("b"); }
+  @Transactional(noRollbackFor = Hard.class) public void c() { name("c"); throw new Hard("c"); }
+  @Transactional(rollbackFor = Exception.class, noRollbackFor = Refused.class) public void d() throws Exception { name("d"); throw new Refused("d"); }
+  @Transactional(noRollbackFor = Hard.class) public void e() { name("e"); throw new Harder("e"); }
+  @Transactional(rollbackFor = Harder.class, noRollbackFor = Hard.class) public void f() { name("f"); throw new Harder("f"); }
+  @Transactional(rollbackForClassName = "Refused") public void g() throws Refused { name("g"); throw new Refused("g"); }
+  @Transactional(rollbackFor = {Refused.class, IllegalStateException.class}) public void h() throws Refused { name("h"); throw new Refused("h"); }
+  @Transactional public void i() { name("i"); throw new Hard("i"); }
+  @Transactional public void j() throws Refused { name("j"); try { throw new Hard("j"); } catch (Hard e) { throw new Refused("j2"); } }
+  @Transactional public void k() { name("k"); try { l(); } catch (Hard e) { } }
+  @Transactional public void l() { throw new Hard("l"); }
+}
+@Service class Outer { private final Steps steps; Outer(Steps steps) { this.steps = steps; }
+  @Transactional public void quiet() { steps.set("quiet"); try { steps.i(); } catch (Hard e) { } }
+  @Transactional public void checked() { steps.set("checked"); try { steps.b(); } catch (Refused e) { } }
+  @Transactional public void strict() { steps.set("strict"); try { steps.a(); } catch (Refused e) { } }
+  @Transactional public void lenient() { steps.set("lenient"); try { steps.c(); } catch (Hard e) { } }
+}
+@RestController class Web { private final Seats seats; private final Steps steps; private final Outer outer;
+  Web(Seats seats, Steps steps, Outer outer) { this.seats = seats; this.steps = steps; this.outer = outer; seats.save(new Seat(1L, "start")); }
+  @GetMapping("/roll") String roll(@RequestParam String how) {
+    steps.set("start"); String got = "nothing";
+    try { switch (how) { case "a" -> steps.a(); case "b" -> steps.b(); case "c" -> steps.c(); case "d" -> steps.d(); case "e" -> steps.e(); case "f" -> steps.f(); case "g" -> steps.g(); case "h" -> steps.h(); case "i" -> steps.i(); case "j" -> steps.j(); case "k" -> steps.k(); case "quiet" -> outer.quiet(); case "checked" -> outer.checked(); case "strict" -> outer.strict(); default -> outer.lenient(); } }
+    catch (Exception e) { got = e.getClass().getSimpleName() + " " + e.getMessage(); }
+    return got; }
+  @GetMapping("/owner") String owner() { return seats.findById(1L).orElseThrow().getOwner(); }
+}`, requests: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'quiet', 'checked', 'strict', 'lenient'].flatMap(h => get(`/roll?how=${h}`, '/owner')) },
+
+  { name: 'data: join a transaction, or begin one', sql: true, code: `${SEATS}
+interface Seats extends JpaRepository<Seat, Long> {}
+@Service class Steps { private final Seats seats; Steps(Seats seats) { this.seats = seats; }
+  private String name(Long id, String n) { Seat s = seats.findById(id).orElseThrow(); String was = s.getOwner(); s.setOwner(n); return was; }
+  @Transactional public String set(String n) { return name(1L, n); }
+  @Transactional(propagation = Propagation.MANDATORY) public String must() { return name(1L, "must"); }
+  @Transactional(propagation = Propagation.NEVER) public String never() { return name(1L, "never"); }
+  @Transactional(propagation = Propagation.SUPPORTS) public String supports() { return name(1L, "supports"); }
+  @Transactional(propagation = Propagation.NOT_SUPPORTED) public String not() { return name(1L, "not"); }
+  @Transactional(propagation = Propagation.NESTED) public String nested() { return name(1L, "nested"); }
+  @Transactional(propagation = Propagation.REQUIRES_NEW) public String fresh() { return name(2L, "fresh"); }
+  @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true) public String look() { return seats.findById(1L).orElseThrow().getOwner(); }
+}
+@Service class Outer { private final Steps steps; private final Seats seats; Outer(Steps steps, Seats seats) { this.steps = steps; this.seats = seats; }
+  @Transactional public String in(String how) { return go(how); }
+  public String go(String how) { return switch (how) { case "must" -> steps.must(); case "never" -> steps.never(); case "supports" -> steps.supports(); case "not" -> steps.not(); case "nested" -> steps.nested(); case "look" -> steps.look(); default -> steps.fresh(); }; }
+  @Transactional public String unseen() { steps.set("unseen"); seats.flush(); return steps.look(); }
+  @Transactional public void lost() { steps.fresh(); steps.set("lost"); throw new IllegalStateException("no"); }
+}
+@RestController class Web { private final Seats seats; private final Steps steps; private final Outer outer;
+  Web(Seats seats, Steps steps, Outer outer) { this.seats = seats; this.steps = steps; this.outer = outer; seats.save(new Seat(1L, "start")); seats.save(new Seat(2L, "second")); }
+  private String said(Exception e) { return e.getClass().getSimpleName() + " " + e.getMessage(); }
+  @GetMapping("/out") String out(@RequestParam String how) { try { return outer.go(how); } catch (Exception e) { return said(e); } }
+  @GetMapping("/in") String in(@RequestParam String how) { try { return outer.in(how); } catch (Exception e) { return said(e); } }
+  @GetMapping("/unseen") String unseen() { return outer.unseen(); }
+  @GetMapping("/lost") String lost() { try { outer.lost(); return "fine"; } catch (Exception e) { return said(e); } }
+  @GetMapping("/owners") List<String> owners() { return seats.findAll(Sort.by("id")).stream().map(Seat::getOwner).toList(); }
+}`, requests: [...['must', 'never', 'supports', 'not', 'nested', 'look', 'fresh'].flatMap(h => get(`/out?how=${h}`, '/owners', `/in?how=${h}`, '/owners')), ...get('/unseen', '/owners', '/lost', '/owners')] },
+
+  { name: 'data: a transaction for a few lines', sql: true, code: `${SEATS}
+interface Seats extends JpaRepository<Seat, Long> {}
+@Service class Inner { private final Seats seats; private final TransactionTemplate tx; Inner(Seats seats, TransactionTemplate tx) { this.seats = seats; this.tx = tx; }
+  public String set(String n, String how) { return tx.execute(status -> { seats.findById(1L).orElseThrow().setOwner(n); if (how.equals("only")) status.setRollbackOnly(); if (how.equals("throw")) throw new IllegalStateException("t"); return n + status.isNewTransaction() + status.isRollbackOnly(); }); }
+}
+@Service class Outer { private final Inner inner; Outer(Inner inner) { this.inner = inner; }
+  @Transactional public String in(String n, String how) { return inner.set(n, how); }
+  @Transactional public String caught(String n) { try { return inner.set(n, "throw"); } catch (IllegalStateException e) { return "caught"; } }
+}
+@RestController class Web { private final Seats seats; private final Inner inner; private final Outer outer; private final TransactionTemplate tx;
+  Web(Seats seats, Inner inner, Outer outer, TransactionTemplate tx) { this.seats = seats; this.inner = inner; this.outer = outer; this.tx = tx; seats.save(new Seat(1L, "start")); }
+  @GetMapping("/out") String out(@RequestParam String n, @RequestParam String how) { try { return inner.set(n, how); } catch (Exception e) { return e.getClass().getSimpleName() + " " + e.getMessage(); } }
+  @GetMapping("/in") String in(@RequestParam String n, @RequestParam String how) { try { return outer.in(n, how); } catch (Exception e) { return e.getClass().getSimpleName() + " " + e.getMessage(); } }
+  @GetMapping("/caught") String caught() { try { return outer.caught("c"); } catch (Exception e) { return e.getClass().getSimpleName() + " " + e.getMessage(); } }
+  @GetMapping("/nothing") String nothing() { Object o = tx.execute(s -> null); tx.executeWithoutResult(s -> seats.findById(1L).orElseThrow().setOwner("quiet")); return "" + o; }
+  @GetMapping("/owner") String owner() { return seats.findById(1L).orElseThrow().getOwner(); }
+}`, requests: get('/out?n=a&how=ok', '/owner', '/out?n=b&how=only', '/owner', '/out?n=c&how=throw', '/owner', '/in?n=d&how=ok', '/owner', '/in?n=e&how=only', '/owner', '/in?n=f&how=throw', '/owner', '/caught', '/owner', '/nothing', '/owner') },
+
+  { name: 'data: rows with a lock', sql: true, code: `${SEATS}
+interface Seats extends JpaRepository<Seat, Long> {
+  @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("SELECT s FROM Seat s WHERE s.id = :id") Optional<Seat> locked(Long id);
+  @Lock(LockModeType.PESSIMISTIC_WRITE) Optional<Seat> findWithLockById(Long id);
+  @Lock(LockModeType.PESSIMISTIC_WRITE) List<Seat> findByOwnerOrderById(String owner);
+  @Lock(LockModeType.PESSIMISTIC_READ) @Query("SELECT s FROM Seat s WHERE s.id = :id") Optional<Seat> shared(Long id);
+}
+interface Labels extends JpaRepository<Label, Long> {
+  @Lock(LockModeType.PESSIMISTIC_WRITE) Optional<Label> findFirstByText(String text);
+  @Lock(LockModeType.PESSIMISTIC_WRITE) List<Label> findByTextNot(String text);
+  @Lock(LockModeType.PESSIMISTIC_WRITE) @Query("SELECT l FROM Label l JOIN FETCH l.seat WHERE l.text = :t") List<Label> joined(String t);
+}
+@Service class News { private final Seats seats; News(Seats seats) { this.seats = seats; }
+  @Transactional(propagation = Propagation.REQUIRES_NEW) public void name(Long id, String n) { seats.findById(id).orElseThrow().setOwner(n); }
+}
+@RestController class Web { private final Seats seats; private final Labels labels; private final News news;
+  Web(Seats seats, Labels labels, News news) { this.seats = seats; this.labels = labels; this.news = news; Seat s = seats.save(new Seat(1L, "start")); seats.save(new Seat(2L, "two")); labels.save(new Label("x", s)); }
+  @Transactional @GetMapping("/lock") public String lock(@RequestParam String how) { return switch (how) { case "query" -> seats.locked(1L).get().getOwner(); case "name" -> seats.findWithLockById(1L).get().getOwner(); case "list" -> "" + seats.findByOwnerOrderById("two").size(); case "read" -> seats.shared(1L).get().getOwner(); case "first" -> labels.findFirstByText("x").get().getText(); case "not" -> "" + labels.findByTextNot("y").size(); case "join" -> "" + labels.joined("x").size(); case "twice" -> seats.findById(1L).get().getOwner() + seats.locked(1L).get().getOwner(); default -> "none"; }; }
+  @Transactional @GetMapping("/change") public String change() { Seat s = seats.locked(1L).get(); s.setOwner("changed"); return seats.locked(1L).get().getOwner(); }
+  @Transactional @GetMapping("/stale") public String stale() { seats.findById(1L); news.name(1L, "faster"); try { return seats.locked(1L).get().getOwner(); } catch (ObjectOptimisticLockingFailureException e) { return "too late"; } }
+  @Transactional @GetMapping("/same") public String same() { seats.locked(1L); try { news.name(1L, "never"); return "fine"; } catch (CannotAcquireLockException e) { return "locked"; } }
+  @GetMapping("/without") String without() { try { return seats.locked(1L).get().getOwner(); } catch (InvalidDataAccessApiUsageException e) { return e.getMessage(); } }
+  @GetMapping("/without2") String without2() { try { return seats.findWithLockById(1L).get().getOwner(); } catch (InvalidDataAccessApiUsageException e) { return e.getMessage(); } }
+  @GetMapping("/owner") String owner() { return seats.findById(1L).orElseThrow().getOwner(); }
+}`, requests: get(...['query', 'name', 'list', 'read', 'first', 'not', 'join', 'twice', 'none'].map(h => `/lock?how=${h}`), '/without', '/without2', '/change', '/owner', '/same', '/owner', '/stale', '/owner') },
+
+  { name: 'data: only one connection', sql: true, settings: { 'spring.datasource.hikari.maximum-pool-size': 1, 'spring.datasource.hikari.connection-timeout': 300 }, code: `${SEATS}
+interface Seats extends JpaRepository<Seat, Long> { @Query("SELECT s FROM Seat s") List<Seat> all(); }
+@Service class News { private final Seats seats; News(Seats seats) { this.seats = seats; }
+  @Transactional(propagation = Propagation.REQUIRES_NEW) public void name(Long id, String n) { seats.findById(id).orElseThrow().setOwner(n); }
+  @Transactional(propagation = Propagation.NOT_SUPPORTED) public int plain() { return seats.all().size(); }
+}
+@RestController class Web { private final Seats seats; private final News news; Web(Seats seats, News news) { this.seats = seats; this.news = news; seats.save(new Seat(1L, "start")); }
+  private String chain(Throwable e) { String s = ""; for (; e != null; e = e.getCause()) s += e.getClass().getSimpleName() + ": " + e.getMessage().replaceAll("after \\\\d+ms", "in time") + " | "; return s; }
+  @GetMapping("/alone") String alone() { news.name(1L, "alone"); return seats.findById(1L).get().getOwner(); }
+  @Transactional @GetMapping("/new") public String fresh() { try { news.name(1L, "new"); return "fine"; } catch (Exception e) { return chain(e); } }
+  @Transactional @GetMapping("/plain") public String plain() { try { return "" + news.plain(); } catch (Exception e) { return chain(e); } }
+  @GetMapping("/view") String view() { seats.findById(1L); try { news.name(1L, "view"); return "fine"; } catch (Exception e) { return chain(e); } }
+  @Transactional @GetMapping("/loud") public String loud() { news.name(1L, "loud"); return "fine"; }
+}`, requests: get('/alone', '/new', '/plain', '/view', '/loud', '/alone') },
 ]

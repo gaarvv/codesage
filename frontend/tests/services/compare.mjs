@@ -50,15 +50,32 @@ for (const plain of joinCourse('design', design).values()) {
 let bad = 0
 let total = 0
 const skipped = []
-async function check(job, options) {
+const shaky = []
+/** Runs a check once, and gives back what went wrong. */
+async function once(job, options) {
   let world
-  const began = performance.now()
   let problem = null
   try {
     world = await realWorld({ level: job.item, names: job.names, files: job.files, ...options })
     await job.check.run(world.t)
   } catch (e) { if (e instanceof Skip) { skipped.push(`${job.title} (${e.message})`); total-- } else problem = `${e.message}\n    ${(world?.said ?? []).slice(-6).join('    ').trimEnd()}` }
   await world?.close()
+  return problem
+}
+/**
+ * With real clocks and a real network, a timer can hit an order that somebody is working on, or Kafka is still
+ * choosing a leader. So whoever fails gets a second try, with everything fresh. It's in the report all the same.
+ */
+async function check(job, options) {
+  const began = performance.now()
+  let problem = await once(job, options)
+  if (problem) {
+    const first = problem
+    await Promise.all([options.kafka.fresh(), options.redis.fresh()])
+    for (const name of job.names) await options.empty?.(name)
+    problem = await once(job, { ...options, folder: `${options.folder}-again` })
+    if (!problem) shaky.push(`${job.title}: ${first.split('\n')[0]}`)
+  }
   total++
   if (problem) { bad++; console.log(`✗ ${job.title}\n    ${problem}`) }
   if (process.env.TIMES) console.log(`${((performance.now() - began) / 1000).toFixed(1)} s  ${job.title}`)
@@ -117,5 +134,6 @@ postgres?.stop()
 rmSync(temporary, { recursive: true, force: true })
 rmSync(join(here, 'run', String(process.pid)), { recursive: true, force: true })
 if (skipped.length) console.log(`Not for real: ${skipped.length}, as they need a clock that jumps, or a look inside.${process.env.TIMES ? `\n  ${skipped.join('\n  ')}` : ''}`)
+if (shaky.length) console.log(`Only right at the second try: ${shaky.length}\n  ${shaky.join('\n  ')}`)
 console.log(bad ? `${bad} of ${total} checks differ.` : `All ${total} checks go the same way with real services.`)
 process.exit(bad ? 1 : 0)

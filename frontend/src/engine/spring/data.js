@@ -69,6 +69,16 @@ export function createDatabase(rt, settings = {}) {
     return plan
   }
 
+  /** Reads @Lock(LockModeType.PESSIMISTIC_WRITE): the rows that are found belong to whoever asked, until the transaction is over. */
+  function lockOf(method, line) {
+    const lock = method.annotations.find(a => a.name === 'Lock')
+    if (!lock) return null
+    const mode = lock.args.value?.name
+    if (!mode) throw new JavaError('@Lock needs to know which lock', line, 'Write @Lock(LockModeType.PESSIMISTIC_WRITE).')
+    if (!['PESSIMISTIC_WRITE', 'PESSIMISTIC_READ'].includes(mode)) throw new JavaError(`CodeSage doesn’t know LockModeType.${mode}`, line, 'It knows PESSIMISTIC_WRITE. For versions, a @Version field is enough.')
+    return () => { if (!db.open) rt.raise('InvalidDataAccessApiUsageException', 'No active transaction', 'A lock lasts as long as the transaction, so there must be one. Put @Transactional above the method that calls this.'); db.step() }
+  }
+
   // ---- Giving back what was found ----
   /** What a method wants for each row: the object itself, or a record with some of its fields. */
   function shapeOf(cls, method) {
@@ -82,10 +92,12 @@ export function createDatabase(rt, settings = {}) {
    * @param question from sql.js, with its conditions, `where` and `by`
    * @param make makes objects of the rows that are wanted
    */
-  function giveBack(method, found, how, { question, what, where, by, group, having, limit = null, always = false }, make) {
+  function giveBack(method, found, how, { question, what, where, by, group, having, limit = null, always = false, lock = null }, make) {
     const paged = how?.type === 'PageRequest' ? how : null
     if (!paged) {
-      db.ask(question.select({ what, where, by, group, having, most: limit }))
+      const sql = `${question.select({ what, where, by, group, having, most: limit })}${lock ? ' for update' : ''}`
+      if (lock) lock(limit === null ? found : found.slice(0, limit), sql) // Finding and locking are one step.
+      db.ask(sql)
       const all = make(limit === null ? found : found.slice(0, limit))
       if (['List', 'Collection'].includes(method.returns.name)) return new JList(all, false, 'ArrayList')
       if (all.length > 1) rt.raise('IncorrectResultSizeDataAccessException', `Query did not return a unique result: ${all.length} results were returned`, 'Return a List, or use findFirstBy.')
@@ -138,8 +150,11 @@ export function createDatabase(rt, settings = {}) {
     const limit = m[2] ? Number(m[3] || 1) : null
     const graph = graphOf(cls, method)
     const shape = shapeOf(cls, method)
+    const lock = lockOf(method, line)
+    if (lock && (shape || extra || !/^(find|read|get)$/.test(m[1]))) throw new JavaError(`@Lock doesn’t fit above ${method.name}`, line, 'Lock whole objects that you look for, such as with findByName. No counts, no records and no pages.')
     const parts = shape?.components.map(c => path(cls, c.name) ?? (() => { throw new JavaError(`${cls.name} has no ${c.name}, so ${method.name} can’t fill a ${shape.name}`, line, `${didYouMean(c.name, names) ?? ''} ${cls.name} has: ${names.join(', ')}.`.trim()) })())
     return args => {
+      lock?.()
       db.before(cls)
       const question = questionFor(describe, cls)
       question.fetch(graph)
@@ -159,7 +174,7 @@ export function createDatabase(rt, settings = {}) {
         return method.returns.name === 'void' ? undefined : found.length
       }
       if (shape) return giveBack(method, found, how, { question, what: parts.map(p => question.at(p.steps)), where, by, limit }, rows => rows.map(r => rt.construct(shape, parts.map(p => p.get(r)))))
-      return giveBack(method, found, how, { question, where, by, limit }, objects)
+      return giveBack(method, found, how, { question, where, by, limit, lock: lock && ((rows, sql) => db.lock(cls, rows.map(r => r.row), sql)) }, objects)
     }
   }
 
@@ -177,6 +192,8 @@ export function createDatabase(rt, settings = {}) {
 
     const extra = method.params.some(isHow)
     const graph = graphOf(cls, method)
+    const lock = lockOf(method, line)
+    if (lock && (read.kind === 'values' || extra || read.distinct)) throw new JavaError(`@Lock doesn’t fit above ${method.name}`, line, 'Lock whole objects: SELECT s FROM Seat s WHERE … . No counts, no records and no pages.')
     const lists = read.joins.filter(j => j.fetch && j.field.kind === 'list')
     if (lists.length > 1) throw new JavaError(`Cannot simultaneously fetch multiple bags: [${lists.map(j => `${j.field.decl.name}`).join(', ')}]`, line, 'Two lists at once would give every pair of them. Load one with JOIN FETCH, and the other with a second query.')
     const shape = read.kind === 'values' ? shapeOf(cls, method) ?? (read.made ? rt.classes.get(read.made) : null) : null
@@ -185,6 +202,7 @@ export function createDatabase(rt, settings = {}) {
       shape.components.forEach((c, n) => { if (read.what[n].whole64 && /^(int|Integer)$/.test(c.type.name)) throw new JavaError(`Missing constructor for type '${shape.name}'`, line, `A count is a long, so make it long ${c.name}.`) })
     }
     return args => {
+      lock?.()
       db.before(cls, ...read.joins.map(j => j.field.to))
       const question = questionFor(describe, cls)
       question.fetch(graph)
@@ -211,7 +229,7 @@ export function createDatabase(rt, settings = {}) {
       if (lists.length && how?.type === 'PageRequest') rt.log('hint', `${method.name} fetches a list and wants a page. The rows of the list are in the way when pages are counted, so load the list in a second question.`)
       for (const { as, from, field } of lists) plans[from][field.name].$only = new Set(rows.map(row => row[as]?.row))
       const roots = [...new Set(rows.map(row => row[read.alias]))]
-      return giveBack(method, lists.length || read.distinct ? roots : rows.map(row => row[read.alias]), how, { question, where, by }, all => db.bring(cls, all.map(r => r.row), plans[read.alias]))
+      return giveBack(method, lists.length || read.distinct ? roots : rows.map(row => row[read.alias]), how, { question, where, by, lock: lock && ((rows, sql) => db.lock(cls, rows.map(r => r.row), sql)) }, all => db.bring(cls, all.map(r => r.row), plans[read.alias]))
     }
 
     function values(q, question, rows, args, how, where) {
@@ -300,18 +318,18 @@ export function createDatabase(rt, settings = {}) {
     }
     const built = { ...reads, ...writes }
     const queries = new Map(cls.methods.filter(m => !m.body && (has(m, 'Query') || !(m.name in built))).map(m => [m.name, has(m, 'Query') ? asked(m, cls, m.line) : derive(m, entity, m.line)]))
+    const locks = cls.methods.find(m => m.name in built && has(m, 'Lock'))
+    if (locks) throw new JavaError(`CodeSage doesn’t know @Lock above ${locks.name}`, locks.line, 'Give the method a name of its own, such as findWithLockById(Long id). Spring understands that as well.')
     const graphs = cls.methods.find(m => m.name in built && has(m, 'EntityGraph'))
     if (graphs) throw new JavaError(`CodeSage doesn’t know @EntityGraph above ${graphs.name}`, graphs.line, 'Give the method a name of its own, such as findAllBy() or findByOrderById().')
-    const spoken = new Set(cls.methods.filter(m => has(m, 'Query')).map(m => m.name))
-    const own = new Map(cls.methods.map(m => [m.name, [...m.annotations, ...cls.annotations].find(a => a.name === 'Transactional')]))
+    const own = new Map(cls.methods.map(m => [m.name, [[...m.annotations, ...cls.annotations].find(a => a.name === 'Transactional'), m.line]]))
     const repo = new JObj(cls)
     repo.handler = (name, args) => {
-      const tx = own.get(name)
+      const [tx, at] = own.get(name) ?? []
       const asks = queries.get(name)
-      if (asks && tx) return db.transaction(() => asks(args), { readOnly: isOn(tx, 'readOnly') })
-      if (asks && (db.open || spoken.has(name) || name.startsWith('delete'))) return db.inSession(() => asks(args)) // Only the methods that every repository has bring a transaction of their own.
+      if (asks && tx) return rt.transactions.run(() => asks(args), rt.transactions.planOf(tx, at))
+      if (asks) return db.inSession(() => asks(args)) // Only the methods that every repository has bring a transaction of their own.
       return db.transaction(() => {
-        if (asks) return asks(args)
         if (!(name in built)) throw new JavaError(`${cls.name} has no method ${name}()`, rt.line, didYouMean(name, repo.handler.names))
         if (built[name].length > args.length && name !== 'findAll') throw new JavaError(`${cls.name}.${name} needs a value in its brackets`, rt.line)
         return built[name](...args.map(a => (typeof a === 'object' ? a : typeof a === 'number' ? num(a) : a)))
@@ -323,10 +341,11 @@ export function createDatabase(rt, settings = {}) {
   }
 
   return {
-    isRepository, createRepository, said: db.said, transaction: db.transaction, dump: db.dump, inRequest: db.inRequest,
+    isRepository, createRepository, store: db, said: db.said, transaction: db.transaction, aside: db.aside, dump: db.dump, inRequest: db.inRequest,
     checkEntities: classes => mapping.check(classes.filter(isEntity)),
     /** Makes the tables. `scripts` are the migrations, `kept` is what was in the database before. */
     prepare: (classes, scripts, kept) => db.prepare(classes.filter(c => isEntity(c) && describe(c).id), scripts, kept),
     get inside() { return Boolean(db.open) },
+    get current() { return db.open },
   }
 }

@@ -16,6 +16,7 @@ import { installRedis, REDIS_TYPES } from './redis.js'
 import { installRest, REST_TYPES } from './rest.js'
 import { installRules, RULE_TYPES, RULES_PRELUDE } from './rules.js'
 import { timersOf } from './timers.js'
+import { installTransactions, TRANSACTION_TYPES } from './transactions.js'
 import { installAddresses } from './uri.js'
 import { createWorld } from '../world/world.js'
 
@@ -67,7 +68,7 @@ function installHttp(rt) {
   rt.extraConstants.GenerationType = { IDENTITY: 1, AUTO: 2, SEQUENCE: 3 }
   rt.extraConstants.FetchType = { LAZY: 1, EAGER: 2 }
   rt.extraConstants.CascadeType = { ALL: 1, PERSIST: 2, MERGE: 3, REMOVE: 4, REFRESH: 5, DETACH: 6 }
-  rt.extraConstants.Propagation = { REQUIRES_NEW: 1, REQUIRED: 2 }
+  rt.extraConstants.LockModeType = Object.fromEntries(['NONE', 'READ', 'WRITE', 'OPTIMISTIC', 'OPTIMISTIC_FORCE_INCREMENT', 'PESSIMISTIC_READ', 'PESSIMISTIC_WRITE', 'PESSIMISTIC_FORCE_INCREMENT'].map((n, i) => [n, i + 1]))
   rt.extraConstants.EnumType = { STRING: 1, ORDINAL: 2 }
   rt.extraStatics.HttpStatus = { valueOf: c => Object.values(status).find(s => s.code === c || s.name === c) ?? rt.raise('IllegalArgumentException', `No matching constant for [${rt.str(c)}]`) }
   const hundreds = (...n) => s => n.includes(Math.floor(s.code / 100))
@@ -117,7 +118,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     line += f.code.split('\n').length
   }
   const rt = createRuntime(programOf(java))
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, 'ObjectProvider'])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, 'ObjectProvider'])
   rt.now = () => world.now
   rt.pass = ms => { world.now += ms }
   rt.setTime = at => { world.now = at }
@@ -133,6 +134,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown })
   const db = createDatabase(rt, settings)
   rt.inTransaction = () => db.inside
+  const transactions = rt.transactions = installTransactions(rt, db)
   const own = [...rt.classes.values()].filter(c => !c.native && !c.library)
   const rules = installRules(rt, { constant, make: cls => build(cls) })
 
@@ -165,7 +167,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   }
   function inSpring(obj, method, run, args) {
     const tx = mark(method, 'Transactional') ?? mark(obj.cls, 'Transactional')
-    return cached(method, args, () => (tx ? db.transaction(run, { readOnly: constant(tx.args.readOnly) === true, fresh: constant(tx.args.propagation) === 'REQUIRES_NEW' }) : run()))
+    return cached(method, args, () => (tx ? transactions.run(run, transactions.planOf(tx, method.line)) : run()))
   }
   if (!cacheOn && own.some(c => c.methods.some(m => mark(m, 'Cacheable')))) rt.log('hint', '@Cacheable does nothing until a @Configuration class has @EnableCaching.')
   rt.beanHint = cls => (mark(cls, ...BEANS) || db.isRepository(cls) ? `Ask Spring for a ${cls.name} in your constructor, and call the method on that.` : null)
@@ -229,6 +231,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (type.name === 'HttpSecurity') return security.http()
     if (type.name === 'StringRedisTemplate') return redis.template
     if (type.name === 'KafkaTemplate') return kafka.template
+    if (type.name === 'TransactionTemplate') return transactions.template
     if (type.name === 'ObjectProvider') return new Native('ObjectProvider', { of: type.args[0], line })
     if (type.name === 'List' || type.name === 'Collection') return new JList(inOrder(matching(type.args[0])).map(get))
     if (type.name === 'Set') return rt.library.construct.LinkedHashSet(new JList(matching(type.args[0]).map(get)))
@@ -440,7 +443,14 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
 
   /** Sends one pretend HTTP request, and gives back the status, body and headers. */
   /** `ms` is how long it took, on the clock in here. `queries` is how often it asked the database, and `sql` is what. */
-  const request = (...sent) => { const began = world.now; db.said.length = 0; const reply = db.inRequest(() => answer(...sent)); return Object.assign(reply, { ms: world.now - began, sql: [...db.said], queries: db.said.length }) }
+  function request(...sent) {
+    const began = world.now
+    const around = db.said.splice(0) // Another request may be in the middle of its work.
+    try {
+      const reply = db.inRequest(() => answer(...sent))
+      return Object.assign(reply, { ms: world.now - began, sql: [...db.said], queries: db.said.length })
+    } finally { db.said.splice(0, Infinity, ...around) }
+  }
   function answer(verb, url, { body, rawBody, headers = {} } = {}) {
     const [path, search = ''] = url.split('?')
     const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
