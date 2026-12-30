@@ -126,6 +126,7 @@ export const OUTLINE = [
   {
     id: 'spring', letter: 'B', name: 'Spring Boot', about: 'Build servers in Java the way big companies do: from your first class to a secure, tested API.', own: true,
     project: { name: 'Ticket office', repo: 'ticket-office-spring', about: 'A complete booking API in Java and Spring Boot, with a database, logins and tests.' },
+    diary: { name: 'My Spring Boot diary', repo: 'spring-boot-diary', about: 'What I learned about Java and Spring Boot, module by module, with the code I wrote in the tests at the end of each.' },
     former: { name: 'Ticket office', repo: 'ticket-office-spring', about: 'A booking API in Java and Spring Boot, with a database, logins and tests.' },
     modules: [
       {

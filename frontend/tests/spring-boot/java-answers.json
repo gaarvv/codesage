@@ -1,4 +1,9 @@
 {
+ "angles and roots": [
+  "true 180.0 45 500 500 1000",
+  "3.0 true 0.0 0.0 0.0 1.0",
+  "true true false true false false false"
+ ],
  "bytes, Base64 and signatures": [
   "10 71 -61 [71, 114, -61, -74, -61, -97, 101, 32, 49, 50] Größe 12 2 UTF-8",
   "R3LDtsOfZSAxMg R3LDtsOfZSAxMg== Pz8-Pn5- Pz8+Pn5+",

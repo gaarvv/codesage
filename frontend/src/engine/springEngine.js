@@ -34,7 +34,7 @@ function client(app, sources, trace = []) {
     try {
       const res = app.request(method, url, options)
       const { thrown } = res
-      trace.push({ method, url, body: options?.body ?? options?.rawBody, status: res.status, reply: res.body, thrown: thrown ? `${sources.find(thrown.line).where.replace(/^In .*/, '')}${thrown.text.replace('java.lang.', '')}${thrown.hint ? `. ${thrown.hint}` : ''}` : null })
+      trace.push({ method, url, body: options?.body ?? options?.rawBody, headers: options?.headers, status: res.status, reply: res.body, quoted: res.quoted, thrown: thrown ? `${sources.find(thrown.line).where.replace(/^In .*/, '')}${thrown.text.replace('java.lang.', '')}${thrown.hint ? `. ${thrown.hint}` : ''}` : null })
       return res
     } catch (e) {
       const { message, hint } = explain(e, sources)
@@ -92,8 +92,8 @@ export async function ask({ method, url, headers, body }) {
   if (running.world) return running.world.ask({ method, url, headers, body })
   const { app, sources } = running
   const { request, trace } = client(app, sources)
-  const { status, body: reply, headers: own } = request(method, url, { rawBody: body, headers })
-  const [type, text] = reply === undefined ? [] : typeof reply === 'string' ? ['text/plain;charset=UTF-8', reply] : ['application/json', JSON.stringify(reply)]
+  const { status, body: reply, headers: own, quoted } = request(method, url, { rawBody: body, headers })
+  const [type, text] = reply === undefined ? [] : typeof reply === 'string' && !quoted ? ['text/plain;charset=UTF-8', reply] : ['application/json', JSON.stringify(reply)]
   return { status, headers: { ...(type && { 'content-type': type }), ...own }, text: text ?? '', thrown: trace.at(-1).thrown, logs: app.logs.splice(0) }
 }
 

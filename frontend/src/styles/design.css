@@ -127,3 +127,19 @@
   .stage-tabs button { padding-inline: 9px; font-size: 0.93rem; }
 }
 @media (max-width: 350px) { .stage-tabs button { padding-inline: 4px; font-size: 0.86rem; } }
+
+/* The course diary */
+.diary-entry { grid-template-columns: minmax(0, 1fr); }
+.proj-list > .diary-entry { justify-items: stretch; padding: 18px 22px 16px; }
+.proj-list > .diary-entry h2 { font-size: 1.25rem; }
+.diary-entry:not([data-begun]) { box-shadow: none; background: transparent; border: 2px dashed var(--rule); }
+.diary-entry > .btn { justify-self: start; }
+.diary-entry details { border-radius: 14px; background: var(--sunk); }
+.diary-entry summary { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 14px 5px; border-radius: 14px; cursor: pointer; list-style: none; }
+.diary-entry summary::-webkit-details-marker { display: none; }
+.diary-entry summary b { flex: 1; }
+.diary-entry summary svg:first-child { color: var(--good); }
+.diary-entry summary svg:last-child { transition: transform 0.15s; }
+.diary-entry [open] > summary svg:last-child { transform: rotate(180deg); }
+.diary-entry details > p { padding: 2px 16px 12px; max-width: 46em; }
+.exam-diary { width: min(100% - 2 * var(--pad), 800px); margin: 24px auto 0; padding: 14px 18px 11px; border-radius: 14px; background: color-mix(in srgb, var(--line) 12%, var(--panel)); }

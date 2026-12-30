@@ -196,6 +196,11 @@ export const projectOf = (key, s = state) => ({ ...NO_PROJECT, ...s.projects[key
 const change = (key, part) => set({ projects: { ...state.projects, [key]: { ...projectOf(key), ...part } } })
 export const saveFiles = (key, files, at) => change(key, { files, at })
 export const markShown = build => { const key = projectKey(build); change(key, { shown: [...new Set([...projectOf(key).shown, build.id])] }) }
+/** The course diary keeps what the learner wrote in module tests: the right answers, one file for each task. */
+export const diaryKey = line => `${line.id}-diary`
+export const keepAnswers = (line, answers) => { if (line.diary && Object.keys(answers).length) change(diaryKey(line), { files: { ...projectOf(diaryKey(line)).files, ...Object.fromEntries(Object.entries(answers).map(([id, text]) => [`${id}.java`, text])) }, at: 1 }) }
+/** What's in the diary, by task: `{ 'spring-m1-t1': 'class Library …' }`. */
+export const answersOf = (line, s = state) => Object.fromEntries(Object.entries(projectOf(diaryKey(line), s).files).map(([file, text]) => [file.replace(/\.java$/, ''), text]))
 export function published(key, repo, sent) {
   change(key, { repo, sent })
   return awardStamps()

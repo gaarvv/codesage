@@ -20,7 +20,7 @@ import { useGrader, waiting } from '../engine/useGrader.js'
 import { shuffle } from '../game/rules.js'
 import { draw, moduleState, PASS, QUESTIONS, scoreTest, solved, TASKS } from '../game/scores.js'
 import { play } from '../game/sound.js'
-import { finishTest, getProgress, useLanguage, useProgress, useStep } from '../game/store.js'
+import { diaryKey, finishTest, getProgress, keepAnswers, useLanguage, useProgress, useStep } from '../game/store.js'
 import NotFound from './NotFound.jsx'
 import { readDrawing } from '../traffic/drawing.js'
 import '../styles/design.css'
@@ -84,6 +84,7 @@ function Exam({ test, m, onStart }) {
     }
     const right = attempt.questions.filter(q => attempt.answers[q.id] === 0).length
     const score = scoreTest(right, results.map(r => solved(r.result)))
+    keepAnswers(line, Object.fromEntries(results.filter(r => r.result.ok).map(r => [r.id, r.code])))
     const reward = finishTest(test, score, [...attempt.questions.map(q => q.id), ...attempt.tasks])
     setOutcome({ ...attempt, results, right, score, reward })
     change(null)
@@ -270,6 +271,9 @@ function Outcome({ test, m, outcome, onAgain }) {
           <Link className="btn btn-quiet" to={`/map/${test.line}`}>Back to the map</Link>
         </div>
       </div>
+      {lineOf(test.line).diary && results.some(r => r.result.ok) && (
+        <p className="exam-diary">{results.every(r => r.result.ok) ? 'Your code is' : 'What you got right is'} in <Link to={`/project/${diaryKey(lineOf(test.line))}`}>your course diary</Link> now, with tests of its own. Put it on GitHub, and it grows with every module.</p>
+      )}
       <div className="exam-review">
         <h2>Your answers</h2>
         <ol>

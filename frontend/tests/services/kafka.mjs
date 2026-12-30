@@ -33,6 +33,8 @@ export async function startKafka(require = createRequire(import.meta.url)) {
   await admin.connect()
   const producer = kafka.producer()
   await producer.connect()
+  // The part of Kafka that looks after the groups is only loaded when the first one is asked for. Until then, it refuses.
+  for (let i = 0; ; i++) { try { await admin.describeGroups(['reader']); break } catch (e) { if (i > 100) throw e; await wait(150) } }
 
   const topics = async () => (await admin.listTopics()).filter(t => !t.startsWith('__'))
   /** Every group with somebody in it, and how many events it hasn't dealt with yet. */

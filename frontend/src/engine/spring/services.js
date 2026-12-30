@@ -3,8 +3,8 @@ import { startApp } from './app.js'
 import { addresses, newWorld } from '../world/make.js'
 
 /** What a request gave back, as text with a type. */
-function sent({ status, body, headers }) {
-  const [type, text] = body === undefined ? [] : typeof body === 'string' ? ['text/plain;charset=UTF-8', body] : ['application/json', JSON.stringify(body)]
+function sent({ status, body, headers, quoted }) {
+  const [type, text] = body === undefined ? [] : typeof body === 'string' && !quoted ? ['text/plain;charset=UTF-8', body] : ['application/json', JSON.stringify(body)]
   return { status, headers: { ...(type && { 'content-type': type }), ...headers }, text: text ?? '' }
 }
 

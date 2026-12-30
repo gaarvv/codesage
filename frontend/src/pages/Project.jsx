@@ -5,16 +5,17 @@ import { CodeBlock, languageOf } from '../components/Code.jsx'
 import Diagram from '../components/Diagram.jsx'
 import { Check } from '../components/Icons.jsx'
 import LanguageSwitch from '../components/LanguageSwitch.jsx'
-import Publish from '../components/Publish.jsx'
+import Publish, { workOf } from '../components/Publish.jsx'
 import { inLanguage, languageById, LANGUAGES } from '../content/language.js'
-import { lineOf, moduleById } from '../content/lines.js'
+import { LINES, lineOf, moduleById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
 import { readClasses } from '../diagram/read.js'
 import { courseScore, nextStep } from '../game/scores.js'
-import { isBuilt, projectKey, projectOf, restartProject, useLanguage, useProgress } from '../game/store.js'
+import { diaryKey, isBuilt, projectKey, projectOf, restartProject, useLanguage, useProgress } from '../game/store.js'
 import { formerProject } from '../export/index.js'
 import { saveAs, zip } from '../export/zip.js'
 import { FILE } from '../traffic/drawing.js'
+import Diary, { DiaryCard } from './Diary.jsx'
 import NotFound from './NotFound.jsx'
 import '../styles/design.css'
 
@@ -23,6 +24,8 @@ const System = lazy(() => import('../components/traffic/System.jsx'))
 /** Most courses have one project, which grows. In others, every module has its own. */
 export default function Project() {
   const { line: id } = useParams()
+  const diary = LINES.find(l => l.diary && id === diaryKey(l))
+  if (diary) return <Diary line={diary} />
   const own = moduleById(id)
   const line = lineOf(own?.line ?? id)
   if (!line || (own && !own.own)) return <NotFound />
@@ -111,6 +114,7 @@ function Projects({ line }) {
       </header>
       <div className="proj-body">
         <ol className="proj-list">
+          {line.diary && <DiaryCard line={line} />}
           {line.modules.filter(m => m.own).map(m => {
             const own = states(m)
             return (
@@ -202,7 +206,7 @@ function Workbench({ line, own, course }) {
           </div>
         ) : <Empty line={line} m={m} own={own} language={language} next={next} />}
         <aside className="proj-side">
-          {started && <Publish key={key} line={line} page={own?.id ?? line.id} build={build} project={project} done={done} answer={answer} />}
+          {started && <Publish key={key} page={own?.id ?? line.id} work={workOf({ line, build, project, done })} project={project} answer={answer} />}
           <Scores line={line} modules={own && [own]} progress={progress} note={own && !language ? 'Your best try counts.' : own ? 'Your best try counts, whichever language it was in.' : `${courseScore(line, progress)} of 100 for the whole course. Your best try counts.`} />
           {started && <StartOver key={key} project={key} language={language} own={Boolean(own)} drawn={drawn} />}
         </aside>

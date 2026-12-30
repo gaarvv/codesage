@@ -15,6 +15,10 @@ ${body}
 const java = (name, body, more) => ({ name, code: says(body, more), requests: [['GET', '/']] })
 
 export const JAVA = [
+  java('angles and roots', `
+    say(Math.toRadians(180) == Math.PI, Math.toDegrees(Math.PI), Math.round(Math.toDegrees(Math.atan2(1, 1))), Math.round(Math.sin(Math.toRadians(30)) * 1000), Math.round(Math.cos(Math.toRadians(60)) * 1000), Math.round(Math.tan(Math.toRadians(45)) * 1000));
+    say(Math.cbrt(27), Math.asin(1) * 2 == Math.PI, Math.acos(1), Math.atan(0.0), Math.sin(0), Math.cos(0));
+    say("while (x)".startsWith("while"), "a while".startsWith("while", 2), "a while".startsWith("a", 2), "abc".startsWith("", 3), "abc".startsWith("", 4), "abc".startsWith("a", -1), "abc".startsWith("abcd"));`),
   java('bytes, Base64 and signatures', `
     byte[] text = "Größe 12".getBytes(StandardCharsets.UTF_8);
     say(text.length, text[0], text[2], Arrays.toString(text), new String(text, StandardCharsets.UTF_8), "ab".getBytes().length, StandardCharsets.UTF_8);

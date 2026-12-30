@@ -9,8 +9,8 @@ import { PATH } from './progress.js'
 const PASS = 'codesage_github'
 const STATE = 'codesage_github_state'
 const HOURS = 8
-/** The project to come back to: a course, or one module of system design. */
-const PROJECT = /^[a-z]{1,20}(-m\d{1,2})?$/
+/** The project to come back to: a course, one of its modules, or its diary. */
+const PROJECT = /^[a-z]{1,20}(-(m\d{1,2}|[a-z]{1,20}))?$/
 const NAME = /^[A-Za-z0-9._-]{1,100}$/
 const REPO = /^[\w.-]{1,100}\/[\w.-]{1,100}$/
 

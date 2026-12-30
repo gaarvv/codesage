@@ -34,6 +34,11 @@ export const PACKAGES = {
   'org.springframework.boot': 'CommandLineRunner',
   'org.springframework.boot.autoconfigure': 'SpringBootApplication',
   'org.springframework.boot.test.context': 'SpringBootTest',
+  'org.springframework.boot.test.context.SpringBootTest': 'WebEnvironment',
+  'org.springframework.boot.test.web.server': 'LocalServerPort',
+  'org.springframework.test.annotation': 'DirtiesContext',
+  'org.springframework.test.annotation.DirtiesContext': 'ClassMode',
+  'org.springframework.test.web.servlet.client': 'RestTestClient',
   'org.springframework.cache.annotation': 'EnableCaching Cacheable CacheEvict CachePut',
   'org.springframework.context.annotation': 'Bean Configuration Primary',
   'org.springframework.core.annotation': 'Order',
@@ -87,7 +92,7 @@ const ASSERT = /(?<![.\w])(assert(?:Equals|NotEquals|True|False|Null|NotNull|Thr
 
 /** The code without its texts and comments, so that a word in a message doesn't count. */
 const words = text => bare(text).replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\])*"/g, '""')
-const declared = text => [...words(text).matchAll(/\b(?:class|interface|record|enum)\s+([A-Z]\w*)/g)].map(m => m[1])
+export const declared = text => [...words(text).matchAll(/\b(?:class|interface|record|enum)\s+([A-Z]\w*)/g)].map(m => m[1])
 
 /** Adds the package and the imports, and leaves the rest as the learner wrote it. */
 export function javaFile(name, text, own, home) {
@@ -109,11 +114,17 @@ const starter = (id, scope) => `    <dependency>
       <artifactId>spring-boot-starter-${id}</artifactId>${scope ? `\n      <scope>${scope}</scope>` : ''}
     </dependency>`
 
-function pom(all, { repo, about }, postgres) {
-  const parts = [
-    starter('webmvc'),
-    /jakarta\.validation/.test(all) && starter('validation'),
-    /jakarta\.persistence|springframework\.data\.(?!redis)/.test(all) && `${starter('data-jpa')}
+export const PARENT = `  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>${SPRING_BOOT}</version>
+  </parent>`
+
+/** What a pom.xml has to name, for the code in `all`. */
+export const dependencies = (all, postgres) => [
+  starter('webmvc'),
+  /jakarta\.validation/.test(all) && starter('validation'),
+  /jakarta\.persistence|springframework\.data\.(?!redis)/.test(all) && `${starter('data-jpa')}
     <dependency>
       <groupId>com.h2database</groupId>
       <artifactId>h2</artifactId>
@@ -124,21 +135,19 @@ function pom(all, { repo, about }, postgres) {
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
     </dependency>` : ''}`,
-    /springframework\.security/.test(all) && starter('security'),
-    /springframework\.data\.redis/.test(all) && starter('data-redis'),
-    /springframework\.cache/.test(all) && starter('cache'),
-    /springframework\.kafka/.test(all) && starter('kafka'),
-    starter('test', 'test'),
-    /springframework\.kafka\.test/.test(all) && starter('kafka-test', 'test'),
-  ]
+  /springframework\.security/.test(all) && starter('security'),
+  /springframework\.data\.redis/.test(all) && starter('data-redis'),
+  /springframework\.cache/.test(all) && starter('cache'),
+  /springframework\.kafka/.test(all) && starter('kafka'),
+  starter('test', 'test'),
+  /springframework\.kafka\.test/.test(all) && starter('kafka-test', 'test'),
+].filter(Boolean).join('\n')
+
+function pom(all, { repo, about }, postgres) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
-  <parent>
-    <groupId>org.springframework.boot</groupId>
-    <artifactId>spring-boot-starter-parent</artifactId>
-    <version>${SPRING_BOOT}</version>
-  </parent>
+${PARENT}
 
   <groupId>com.example</groupId>
   <artifactId>${repo}</artifactId>
@@ -150,7 +159,7 @@ function pom(all, { repo, about }, postgres) {
   </properties>
 
   <dependencies>
-${parts.filter(Boolean).join('\n')}
+${dependencies(all, postgres)}
   </dependencies>
 
   <build>
@@ -165,7 +174,7 @@ ${parts.filter(Boolean).join('\n')}
 `
 }
 
-const APPLICATION = home => `package ${home};
+export const APPLICATION = home => `package ${home};
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

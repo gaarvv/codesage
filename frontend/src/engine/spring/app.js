@@ -353,7 +353,9 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (v instanceof Native && v.type === 'ProblemDetail' && !fixed && value === v) status = v.code
     if (v === undefined || v === null) return { status, body: undefined, headers }
     if (typeof v === 'string') return { status, body: v, headers }
-    return { status, body: toJson(rt, v), headers }
+    const body = toJson(rt, v)
+    // An enum or a date is a text in the end, but unlike a String it travels as JSON: in quotes.
+    return { status, body, headers, ...(typeof body === 'string' && { quoted: true }) }
   }
 
   function handleError(e, route, path, req) {
