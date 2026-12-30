@@ -916,6 +916,7 @@ const TRIP = { from: 'Calder', to: 'Lakeside', zones: 1, seats: 60 }
 const left = (trip, n) => [`GET /trips/${trip}`, { that: r => (r.body?.seatsLeft === n ? null : `Trip ${trip} should have ${n} seats left, but it has ${r.body?.seatsLeft}`) }]
 
 const build = {
+  before,
   intro: 'Anyone can cancel a train at the moment, and read everyone’s bookings. Your railway needs a door, and somebody at it who knows people by name.',
   steps: [
     'Write the entity `Account` with an `email`, a `password` that holds the hash, and a `Role` stored as a word. `AccountRepository` finds one with `Optional<Account> findByEmail(String email)`.',

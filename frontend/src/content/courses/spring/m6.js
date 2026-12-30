@@ -21,6 +21,7 @@ const lessons = {
   'spring-states': {
     mode: 'write',
     story: 'One ticket was scanned at the gate three times this morning, by three different people. The system said “welcome aboard” to each of them.',
+    used: 'An order can’t be sent before it’s paid, and a payment can’t be given back twice. Shops, banks and hospitals draw such steps on a whiteboard first, and then write exactly this class.',
     learn: [
       'Many things move through fixed steps: booked, then boarded. An `enum` lists all of them: `enum Status { BOOKED, BOARDED, CANCELLED }`.',
       'Mark the field `@Enumerated(EnumType.STRING)`, and the table holds the word. Without it, it holds a number that changes its meaning when you reorder the list.',
@@ -153,6 +154,7 @@ class Gate {
   'spring-dirty': {
     mode: 'write',
     story: 'A new colleague deletes a line that says `save`, and everything still works. They delete another one, and yesterday’s delays are gone. What’s going on?',
+    used: 'Hibernate does this in nearly every Spring app, and it surprises people on both sides: some write a `save` that isn’t needed, and others wonder why a page that only shows something has changed the table.',
     learn: [
       'Inside a `@Transactional` method, Spring keeps an eye on every entity it loaded for you.',
       'When the method ends, it compares them with how they were. What has changed is written to the table, **without** `save`.',
@@ -286,6 +288,7 @@ class DelayController {
   'spring-version': {
     mode: 'write',
     story: 'One window seat is left. Ada and Bo press the button in the same second. Both see “it’s yours”, and on Friday they both stand in front of seat 12A.',
+    used: 'Two people edit the same page of a wiki, the same customer or the same ticket. “Somebody has changed this in the meantime” is a version that didn’t fit. In HTTP, the same idea is called `ETag`.',
     learn: [
       'Both requests read the row while the seat was free. Both checked, both wrote, and the second one wiped out the first. Your `if` can’t see that.',
       'Give the entity a field `@Version private int version;`. Spring adds 1 with every change.',

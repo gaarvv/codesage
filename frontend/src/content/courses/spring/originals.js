@@ -230,6 +230,7 @@ const levels = [
       { name: 'WalletController.java', code: 'record Move(String from, String to, int points) {}\n\n@RestController\nclass WalletController {\n  private final PointsService service;\n  private final WalletRepository wallets;\n\n  WalletController(PointsService service, WalletRepository wallets) {\n    this.service = service;\n    this.wallets = wallets;\n    wallets.save(new Wallet("Amara", 1240));\n    wallets.save(new Wallet("Dev", 480));\n  }\n\n  @GetMapping("/wallets/{owner}")\n  int points(@PathVariable String owner) {\n    return wallets.findById(owner).orElseThrow().getPoints();\n  }\n\n  @PostMapping("/moves")\n  void move(@RequestBody Move move) {\n    service.move(move.from(), move.to(), move.points());\n  }\n\n  @ExceptionHandler\n  @ResponseStatus(HttpStatus.NOT_FOUND)\n  String missing(NoSuchElementException e) { return "No such wallet"; }\n\n  @ExceptionHandler\n  @ResponseStatus(HttpStatus.CONFLICT)\n  String refused(IllegalStateException e) { return e.getMessage(); }\n}\n' },
     ],
     story: 'Amara sent 300 points to a friend and mistyped the name. The points left Amara’s wallet, and never arrived anywhere.',
+    used: 'Moving money, placing an order, closing an account: each of them changes several rows, and half of it would be worse than nothing. That’s the main reason why banks still love databases with transactions.',
     learn: [
       '`@Transactional` on a method makes its database work all or nothing. If the method throws a `RuntimeException`, Spring undoes every change.',
       '`findById(name).orElseThrow()` gives you the wallet, or throws if there isn’t one.',
@@ -256,6 +257,7 @@ const levels = [
       { name: 'SeedData.java', code: '@Component\nclass SeedData implements CommandLineRunner {\n  private final TripRepository trips;\n\n  SeedData(TripRepository trips) {\n    this.trips = trips;\n  }\n\n  public void run(String... args) {\n    trips.save(new Trip("Blossom Festival", 5));\n    trips.save(new Trip("Calder", 80));\n  }\n}\n' },
     ],
     story: 'The Blossom Festival starts tomorrow, and bookings open tonight. Five seats are left on the first train, and thousands of people want them.',
+    used: 'Concerts, flights, tables in a restaurant, appointments at the doctor: behind each of these buttons is a small booking office with the same three layers, and the same worry about the last seat.',
     learn: [
       'This stop uses the whole line. The controller reads the request, the service decides, and the repositories store.',
       '`throw new ResponseStatusException(HttpStatus.CONFLICT)` answers with that status straight away. 409 (conflict) means “fine request, but not possible right now”.',

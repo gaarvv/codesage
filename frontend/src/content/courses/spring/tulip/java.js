@@ -963,7 +963,7 @@ class Audit {
     this.orders = orders;
   }
 
-  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  @Transactional(readOnly = true, isolation = Isolation.SERIALIZABLE)
   public AuditReport check() {
     List<String> wrong = new ArrayList<>();
     for (Leak leak : entries.leaks()) {
