@@ -5,6 +5,7 @@ import { createRuntime } from '../java/runtime.js'
 import { didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thrown } from '../java/values.js'
 import { ASPECT_TYPES, installAspects } from './aspects.js'
 import { createDatabase, DATA_TYPES } from './data.js'
+import { isMigration } from './migrations.js'
 import { createFilters, FILTER_TYPES, FILTERS_PRELUDE, installServlets, requestOf, responseOf } from './filters.js'
 import { fromJson, toJson } from './json.js'
 import { installJunit } from './junit.js'
@@ -65,6 +66,7 @@ function installHttp(rt) {
   rt.extraConstants.HttpStatus = status
   rt.extraConstants.GenerationType = { IDENTITY: 1, AUTO: 2, SEQUENCE: 3 }
   rt.extraConstants.FetchType = { LAZY: 1, EAGER: 2 }
+  rt.extraConstants.CascadeType = { ALL: 1, PERSIST: 2, MERGE: 3, REMOVE: 4, REFRESH: 5, DETACH: 6 }
   rt.extraConstants.Propagation = { REQUIRES_NEW: 1, REQUIRED: 2 }
   rt.extraConstants.EnumType = { STRING: 1, ORDINAL: 2 }
   rt.extraStatics.HttpStatus = { valueOf: c => Object.values(status).find(s => s.code === c || s.name === c) ?? rt.raise('IllegalArgumentException', `No matching constant for [${rt.str(c)}]`) }
@@ -105,10 +107,12 @@ export const readSettings = text => Object.fromEntries(text.split('\n').map(l =>
 export function startApp(code, { settings = {}, page, redis: server, world = createWorld(), name: called = 'app', kept } = {}) {
   const files = typeof code === 'string' ? [{ name: 'App.java', code }] : code
   const java = []
+  const scripts = []
   let line = 1
   for (const f of files) {
     line = f.from ?? line
     if (f.name.endsWith('.properties')) settings = { ...readSettings(f.code), ...settings }
+    else if (isMigration(f.name)) scripts.push({ ...f, from: line })
     else if (!/\.(html|css|js|sql|sh)$/.test(f.name)) java.push({ code: f.code, line })
     line += f.code.split('\n').length
   }
@@ -127,7 +131,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   const redis = installRedis(rt, server)
   const rest = installRest(rt, { world, name: called })
   const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown })
-  const db = createDatabase(rt)
+  const db = createDatabase(rt, settings)
   rt.inTransaction = () => db.inside
   const own = [...rt.classes.values()].filter(c => !c.native && !c.library)
   const rules = installRules(rt, { constant, make: cls => build(cls) })
@@ -295,7 +299,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
 
   // Repositories are checked first, as a misspelt query method stops a real app too.
   db.checkEntities(own)
-  if (kept) db.restore(kept)
+  db.prepare(own, scripts, kept)
   wrap = installAspects(rt, { own, constant, isBean: c => sources.some(s => s.id === c.name), get: c => get(sources.find(s => s.id === c.name)), placeOf: c => placeOf({ cls: c }) })
   sources.filter(s => s.cls && db.isRepository(s.cls)).forEach(get)
   sources.filter(s => !isEach(s)).forEach(get)
@@ -303,7 +307,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   db.inRequest(() => {
     runners.forEach(r => rt.invoke(r, 'run', []))
     sources.filter(s => s.type === 'CommandLineRunner').map(get).forEach(r => rt.fn(r)(new JArray([])))
-  })
+  }, { view: false })
   // ---- Events ----
   const filled = v => { const text = constant(v); return [].concat(text ?? []).map(t => setting({ args: { value: { t: 'literal', value: t } } }, { name: 'String', args: [], dims: 0 })) }
   const ears = own.filter(c => mark(c, ...BEANS)).flatMap(cls => cls.methods.filter(m => mark(m, 'KafkaListener')).map(method => {
@@ -311,9 +315,9 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     const group = filled(groupId)[0] ?? settings['spring.kafka.consumer.group-id']
     if (!group) throw new JavaError(`${cls.name}.${method.name} listens without a group`, method.line, 'Say who is listening: @KafkaListener(topics = "…", groupId = "…").')
     const bean = get(sources.find(s => s.id === cls.name))
-    return kafka.listen({ cls, method, topics: filled(topics ?? value), group, early: settings['spring.kafka.consumer.auto-offset-reset'] === 'earliest', valueOf: constant, invoke: args => db.inRequest(() => rt.invoke(bean, method.name, args, method.line)) })
+    return kafka.listen({ cls, method, topics: filled(topics ?? value), group, early: settings['spring.kafka.consumer.auto-offset-reset'] === 'earliest', valueOf: constant, invoke: args => db.inRequest(() => rt.invoke(bean, method.name, args, method.line), { view: false }) })
   }))
-  const timers = timersOf(own, { get: cls => get(sources.find(s => s.id === cls.name)), rt, inRequest: db.inRequest, setting: text => filled({ t: 'literal', value: text })[0] })
+  const timers = timersOf(own, { get: cls => get(sources.find(s => s.id === cls.name)), rt, inRequest: work => db.inRequest(work, { view: false }), setting: text => filled({ t: 'literal', value: text })[0] })
   const guard = security.guard(type => { const found = matching({ name: type })[0]; return found ? get(found) : null })
 
   // ---- Requests ----
@@ -432,8 +436,8 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   }
 
   /** Sends one pretend HTTP request, and gives back the status, body and headers. */
-  /** `ms` is how long it took, on the clock in here. */
-  const request = (...sent) => { const began = world.now; const reply = db.inRequest(() => answer(...sent)); return Object.assign(reply, { ms: world.now - began }) }
+  /** `ms` is how long it took, on the clock in here. `queries` is how often it asked the database, and `sql` is what. */
+  const request = (...sent) => { const began = world.now; db.said.length = 0; const reply = db.inRequest(() => answer(...sent)); return Object.assign(reply, { ms: world.now - began, sql: [...db.said], queries: db.said.length }) }
   function answer(verb, url, { body, rawBody, headers = {} } = {}) {
     const [path, search = ''] = url.split('?')
     const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))

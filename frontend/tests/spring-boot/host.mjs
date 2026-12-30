@@ -9,12 +9,15 @@ import { IMPORTS, MORE_IMPORTS } from '../../src/engine/spring/names.js'
 const here = fileURLToPath(new URL('.', import.meta.url))
 const generated = `${here}target/generated`
 
-export const isJava = f => !/\.(properties|sh)$/.test(f.name)
+export const isJava = f => !/\.(properties|sh|sql)$/.test(f.name)
 /** Writes one program, in a package of its own. */
 export const write = (name, files, folder = generated) => {
   const code = files.filter(isJava).map(f => f.code).join('\n')
   const imports = [...IMPORTS, ...MORE_IMPORTS.filter(([test]) => test.test(code)).flatMap(([, list]) => list)]
   mkdirSync(`${folder}/${name}`, { recursive: true })
+  const scripts = files.filter(f => f.name.endsWith('.sql'))
+  if (scripts.length) mkdirSync(`${folder}/${name}/migration`, { recursive: true })
+  for (const f of scripts) writeFileSync(`${folder}/${name}/migration/${f.name.split('/').pop()}`, f.code)
   // One file holds them all, so only App may be public.
   writeFileSync(`${folder}/${name}/App.java`, `package ${name};\n${imports.map(i => `import ${i};`).join('\n')}\n@org.springframework.boot.autoconfigure.SpringBootApplication\npublic class App {}\n${code.replace(/^import .*;$/gm, '').replace(/^public (?=(?:final |abstract )?(?:class|interface|record|enum) )/gm, '')}`)
 }
@@ -43,14 +46,21 @@ export function host(classpath) {
   return { next, start: (...words) => { java.stdin.write(`${words.join('\t')}\n`); return next() }, stop: () => java.stdin.end(), kill: () => java.kill('SIGKILL') }
 }
 
-export const realRequest = (port, name) => async (method, url, { body, rawBody, headers = {} } = {}) => {
+/** What an app needs to be told if it has migrations. */
+export const forScripts = (name, files) => (files.some(f => f.name.endsWith('.sql')) ? { 'spring.flyway.enabled': 'true', 'spring.flyway.locations': `filesystem:${generated}/${name}/migration`, 'spring.jpa.hibernate.ddl-auto': 'none' } : {})
+
+/** `jvm` tells what the database was asked in the meantime. */
+export const realRequest = (port, name, jvm = null) => async (method, url, { body, rawBody, headers = {} } = {}) => {
   const sent = rawBody ?? (body === undefined ? undefined : JSON.stringify(body))
+  if (jvm) await jvm.start('sql')
   const began = performance.now()
   const r = await fetch(`http://localhost:${port}${url}`, { method, body: sent, redirect: 'manual', headers: { ...(sent === undefined ? {} : { 'content-type': 'application/json' }), ...headers } })
   const text = (await r.text()).replaceAll(`${name}.`, '') // The learner's own code stands in no package.
   let value = text === '' ? undefined : text
   if (/json/.test(r.headers.get('content-type') ?? '')) value = JSON.parse(text)
-  return { status: r.status, body: value, headers: Object.fromEntries(r.headers), ms: performance.now() - began }
+  const ms = performance.now() - began
+  const sql = jvm ? (await jvm.start('sql')).split('\t').filter(Boolean) : []
+  return { status: r.status, body: value, headers: Object.fromEntries(r.headers), ms, sql, queries: sql.length }
 }
 // Security closes every door by itself as soon as it's there, so it's left out where a program doesn't use it.
 export const NO_SECURITY = `--spring.autoconfigure.exclude=${['web.servlet.ServletWebSecurityAutoConfiguration', 'web.servlet.SecurityFilterAutoConfiguration', 'UserDetailsServiceAutoConfiguration'].map(c => `org.springframework.boot.security.autoconfigure.${c}`).join(',')}`

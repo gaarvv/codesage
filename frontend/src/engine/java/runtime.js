@@ -148,6 +148,7 @@ export function createRuntime(program) {
     if (v instanceof JOptional) { const name = { int: 'OptionalInt', long: 'OptionalLong', double: 'OptionalDouble' }[v.kind] ?? 'Optional'; return v.value === null ? `${name}.empty` : `${name}[${str(v.value)}]` }
     if (v instanceof ClassRef) return `${v.cls?.kind === 'interface' ? 'interface' : 'class'} ${v.name}`
     if (v instanceof JObj && v.isProxy) return String(v.handler('toString', []))
+    if (v instanceof JObj && v.standIn) return str(v.standIn.wake())
     if (v instanceof JObj) {
       const own = findMethods(v.cls, 'toString').find(m => !m.params.length)
       return own ? invokeMethod(v, own, []) : plainText(v)
@@ -350,6 +351,7 @@ export function createRuntime(program) {
   const isTooDeep = e => (e instanceof RangeError && e.message.includes('call stack')) || e?.name === 'InternalError' // the second is Firefox
   function invokeMethod(self, method, args, line) {
     if (self?.isProxy && !method.mods.has('static')) return self.handler(method.name, args, method)
+    if (self?.standIn && !method.mods.has('static')) { const known = self.standIn.quick(method, args); if (known !== undefined) return known; self = self.standIn.wake() }
     if (!method.body) {
       if (self?.cls.kind === 'record' && method.name in self.f) return self.f[method.name]
       if (self?.handler) return self.handler(method.name, args, method)

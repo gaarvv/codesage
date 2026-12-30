@@ -55,7 +55,7 @@ for (const [line, body] of level.alarm ?? []) {
 }
 await new Promise(r => setTimeout(r, 400))
 if (level.heap) said += `\n$ jcmd 1 GC.class_histogram\n${(await promisify(execFile)('jcmd', [String(java.pid), 'GC.class_histogram'])).stdout.split('\n').slice(1).filter((l, i) => i < level.heap || l.includes(home)).join('\n')}\n`
-java.kill()
+java.kill('SIGKILL') // One that ran out of memory wouldn't hear a polite word.
 
 const own = new RegExp(`^\\s+at ${home.replaceAll('.', '\\.')}`)
 const lines = said.slice(began).replaceAll(`${root}/classes`, `/srv/${home.split('.').pop()}/classes`).split('\n').map(l => l.replace(/\((\w+\.java):(\d+)\)/, (whole, file, n) => (file in moved ? `(${file}:${n - moved[file]})` : whole)).replace(/ ~?\[.*?\.jar:.*?\]$| ~?\[classes\/:na\]$| ~?\[na:na\]$/, '').replace(/\t/g, '    ')).filter(l => !own.test(l) || !/\$\$|Application\.main/.test(l))

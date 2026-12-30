@@ -20,11 +20,12 @@ function properties(rt, obj) {
 }
 
 export function toJson(rt, v, depth = 0) {
-  if (depth > 40) rt.raise('StackOverflowError', null, 'Two objects point at each other, so the JSON would never end. Return a record with only the fields you need.')
+  if (depth > 40) rt.raise('HttpMessageNotWritableException', 'Could not write JSON: Document nesting depth (501) exceeds the maximum allowed (500, from `StreamWriteConstraints.getMaxNestingDepth()`)', 'Two objects point at each other, so the JSON would never end. Return a record with only the fields you need.')
   const next = x => toJson(rt, x, depth + 1)
   if (v === null || v === undefined || typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number') return v ?? null
   if (v instanceof Dbl || v instanceof Chr) return v.v
   if (v instanceof JObj && v.base) return next(v.base)
+  if (v instanceof JObj && v.standIn) return { ...next(v.standIn.wake()), hibernateLazyInitializer: {} }
   if (v instanceof JList || v instanceof JSet || v instanceof JView || v instanceof JArray) return rt.library.itemsOf(v).map(next)
   if (v instanceof JMap) return Object.fromEntries(rt.library.mapEntries(v).map(e => [rt.str(e.key), next(e.value)]))
   if (v instanceof JOptional) return next(v.value)

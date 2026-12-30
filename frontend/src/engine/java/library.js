@@ -238,7 +238,7 @@ export function createLibrary(rt) {
   const listTable = {
     ...collection,
     get: (l, i) => l.items[inRange(l, i)],
-    add: (l, ...a) => { if (a.length === 1) { change(l, items => items.push(a[0])); return true } canChange(l); if (a[0] !== l.items.length) inRange(l, a[0], true); change(l, items => { items.splice(a[0], 0, a[1]) }); return undefined },
+    add: (l, ...a) => { if (l.bag?.asleep && a.length === 1) return l.bag.later(a[0]); if (a.length === 1) { change(l, items => items.push(a[0])); return true } canChange(l); if (a[0] !== l.items.length) inRange(l, a[0], true); change(l, items => { items.splice(a[0], 0, a[1]) }); return undefined },
     addAll: (l, ...a) => { const more = [...itemsOf(a.at(-1))]; change(l, items => { items.splice(a.length === 2 ? a[0] : items.length, 0, ...more) }); return more.length > 0 },
     addIfAbsent: (l, v) => !has(l, v) && listTable.add(l, v),
     set: (l, i, v) => { if (l.fixed !== 'size') canChange(l); const old = l.items[inRange(l, i)]; if (l.whole) change(l, items => { items[i] = v }); else l.items[i] = v; return old },

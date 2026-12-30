@@ -46,10 +46,10 @@ export const KNOWN = {
     ...BEANS, ...Object.keys(VERBS), 'RequestMapping', 'PathVariable', 'RequestParam', 'RequestBody', 'RequestHeader', 'ResponseStatus', 'ResponseBody', 'ExceptionHandler',
     'Autowired', 'Bean', 'Primary', 'Transactional', 'Valid', 'Validated', 'NotNull', 'NotBlank', 'NotEmpty', 'Min', 'Max', 'Positive', 'PositiveOrZero', 'Size', 'Email', 'Pattern',
     'Negative', 'NegativeOrZero', 'DecimalMin', 'DecimalMax', 'Future', 'FutureOrPresent', 'Past', 'PastOrPresent', 'AssertTrue', 'AssertFalse', 'Constraint',
-    'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'JoinColumn', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param',
+    'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'OneToMany', 'JoinColumn', 'EntityGraph', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param',
     'EnableWebSecurity', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation', 'FieldError', 'BindingResult']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'FieldError', 'BindingResult']),
   calls: new Set(ASSERTIONS),
 }
 
@@ -58,13 +58,15 @@ export const IMPORTS = [
   'java.net.URI', 'java.time.*', 'java.util.*', 'java.util.concurrent.ConcurrentHashMap', 'java.util.concurrent.CopyOnWriteArrayList', 'java.util.concurrent.Semaphore', 'java.util.concurrent.ThreadLocalRandom', 'java.util.concurrent.atomic.*', 'java.util.concurrent.locks.*', 'java.util.function.*', 'java.util.stream.*',
   'jakarta.persistence.*', 'jakarta.validation.Valid', 'jakarta.validation.constraints.*',
   'org.slf4j.*', 'org.springframework.beans.factory.annotation.*', 'org.springframework.boot.CommandLineRunner', 'org.springframework.cache.annotation.CacheEvict', 'org.springframework.cache.annotation.CachePut', 'org.springframework.cache.annotation.Cacheable', 'org.springframework.cache.annotation.EnableCaching', 'org.springframework.context.annotation.*',
-  'org.springframework.dao.*', 'org.springframework.data.domain.*', 'org.springframework.data.jpa.repository.JpaRepository', 'org.springframework.data.jpa.repository.Modifying', 'org.springframework.data.jpa.repository.Query', 'org.springframework.data.repository.CrudRepository', 'org.springframework.data.repository.ListCrudRepository', 'org.springframework.data.repository.query.Param', 'org.springframework.transaction.UnexpectedRollbackException', 'org.springframework.http.*', 'org.springframework.stereotype.*',
+  'org.springframework.dao.*', 'org.springframework.data.domain.*', 'org.springframework.data.jpa.repository.EntityGraph', 'org.springframework.data.jpa.repository.JpaRepository', 'org.springframework.data.jpa.repository.Modifying', 'org.springframework.data.jpa.repository.Query', 'org.springframework.data.repository.CrudRepository', 'org.springframework.data.repository.ListCrudRepository', 'org.springframework.data.repository.query.Param', 'org.springframework.transaction.UnexpectedRollbackException', 'org.springframework.http.*', 'org.springframework.stereotype.*',
   'org.springframework.transaction.annotation.*', 'org.springframework.web.bind.*', 'org.springframework.web.bind.annotation.*', 'org.springframework.web.server.ResponseStatusException',
 ]
 /** Extra imports for the files that need them, by a word they use. */
 export const MORE_IMPORTS = [
   [/PasswordEncoder|SecurityFilterChain|HttpSecurity|UserDetails|Authentication\b|GrantedAuthority|SessionCreationPolicy|\bCustomizer/, ['org.springframework.security.config.Customizer', 'org.springframework.security.config.annotation.web.builders.HttpSecurity', 'org.springframework.security.config.annotation.web.configuration.EnableWebSecurity', 'org.springframework.security.config.http.SessionCreationPolicy', 'org.springframework.security.core.*', 'org.springframework.security.core.authority.SimpleGrantedAuthority', 'org.springframework.security.core.userdetails.*', 'org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder', 'org.springframework.security.crypto.password.PasswordEncoder', 'org.springframework.security.provisioning.InMemoryUserDetailsManager', 'org.springframework.security.web.SecurityFilterChain']],
   [/\b(FieldError|BindingResult)\b/, ['org.springframework.validation.*']],
+  [/\bLazyInitializationException\b/, ['org.hibernate.LazyInitializationException']],
+  [/\bJpaSystemException\b/, ['org.springframework.orm.jpa.JpaSystemException']],
   [/@Order\b/, ['org.springframework.core.annotation.Order']],
   [/@(Scheduled|EnableScheduling)\b/, ['org.springframework.scheduling.annotation.*']],
   [/\bPrincipal\b/, ['java.security.Principal']],

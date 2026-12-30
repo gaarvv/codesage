@@ -1,8 +1,10 @@
 package host;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Scanner;
+import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
@@ -12,6 +14,12 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 /** Starts one of the generated apps, runs its JUnit tests, or works with its objects, when a comparison asks. */
 public class Host {
+  /** Hears every statement that Hibernate sends to the database. */
+  public static class Ear implements StatementInspector {
+    static final List<String> HEARD = Collections.synchronizedList(new ArrayList<>());
+    @Override public String inspect(String sql) { HEARD.add(sql); return sql; }
+  }
+
   public static void main(String[] args) throws Exception {
     ConfigurableApplicationContext app = null;
     int count = 0;
@@ -21,6 +29,12 @@ public class Host {
       String line = in.nextLine().trim();
       if (line.startsWith("{")) {
         System.out.println("HOST " + Objects.answer(line));
+        continue;
+      }
+      if (line.equals("sql")) {
+        String heard = String.join("\t", Ear.HEARD).replace('\n', ' ');
+        Ear.HEARD.clear(); // before the answer, because the next request may come right after it
+        System.out.println("HOST " + heard);
         continue;
       }
       String[] words = line.split("\t");
@@ -36,6 +50,7 @@ public class Host {
           continue;
         }
         List<String> settings = new ArrayList<>(List.of("--server.port=0", "--spring.jpa.hibernate.ddl-auto=create", "--spring.main.banner-mode=off",
+            "--spring.flyway.enabled=false", "--spring.jpa.properties.hibernate.session_factory.statement_inspector=host.Host$Ear",
             "--spring.datasource.url=jdbc:h2:mem:" + words[0] + (count++), "--logging.level.root=OFF",
             // Redis is only there for the programs that ask for it. Without this, @Cacheable would use it too.
             "--spring.cache.type=simple", "--spring.data.redis.repositories.enabled=false", "--spring.data.redis.timeout=300ms"));

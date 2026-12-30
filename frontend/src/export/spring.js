@@ -25,7 +25,7 @@ export const PACKAGES = {
   'javax.crypto': 'Mac',
   'javax.crypto.spec': 'SecretKeySpec',
   'jakarta.annotation': 'PostConstruct PreDestroy',
-  'jakarta.persistence': 'Entity Table Id GeneratedValue GenerationType Column Enumerated EnumType ManyToOne OneToOne JoinColumn FetchType Version Transient',
+  'jakarta.persistence': 'Entity Table Id GeneratedValue GenerationType Column Enumerated EnumType ManyToOne OneToOne OneToMany JoinColumn FetchType CascadeType Version Transient EntityNotFoundException',
   'jakarta.validation': 'Valid Constraint ConstraintValidator ConstraintValidatorContext ConstraintDefinitionException ConstraintDeclarationException UnexpectedTypeException ValidationException',
   'jakarta.validation.constraints': 'NotNull NotBlank NotEmpty Min Max Positive PositiveOrZero Negative NegativeOrZero DecimalMin DecimalMax Size Email Pattern Future FutureOrPresent Past PastOrPresent AssertTrue AssertFalse',
   'com.fasterxml.jackson.annotation': 'JsonIgnore JsonProperty',
@@ -55,12 +55,15 @@ export const PACKAGES = {
   'org.springframework.data.redis.core': 'StringRedisTemplate ValueOperations HashOperations ListOperations SetOperations ZSetOperations DefaultTypedTuple',
   'org.springframework.data.redis.core.ZSetOperations': 'TypedTuple',
   'org.springframework.data.domain': 'Page Pageable PageRequest Sort Slice',
-  'org.springframework.data.jpa.repository': 'JpaRepository Modifying Query',
+  'org.springframework.data.core': 'PropertyReferenceException',
+  'org.springframework.data.jpa.repository': 'JpaRepository Modifying Query EntityGraph',
+  'org.hibernate': 'LazyInitializationException',
+  'org.springframework.orm.jpa': 'JpaSystemException',
   'org.springframework.data.repository': 'CrudRepository ListCrudRepository',
   'org.springframework.data.repository.query': 'Param',
   'org.springframework.http': 'ResponseEntity HttpStatus HttpStatusCode HttpHeaders HttpMethod MediaType ProblemDetail',
   'org.springframework.http.client': 'JdkClientHttpRequestFactory SimpleClientHttpRequestFactory',
-  'org.springframework.http.converter': 'HttpMessageNotReadableException',
+  'org.springframework.http.converter': 'HttpMessageNotReadableException HttpMessageNotWritableException',
   'org.springframework.kafka': 'KafkaException',
   'org.springframework.kafka.annotation': 'KafkaListener',
   'org.springframework.kafka.core': 'KafkaTemplate',
@@ -134,7 +137,7 @@ export const PARENT = `  <parent>
   </parent>`
 
 /** What a pom.xml has to name, for the code in `all`. */
-export const dependencies = (all, postgres) => [
+export const dependencies = (all, postgres, scripts = false) => [
   starter('webmvc'),
   /jakarta\.validation/.test(all) && starter('validation'),
   /jakarta\.persistence|springframework\.data\.(?!redis)/.test(all) && `${starter('data-jpa')}
@@ -148,6 +151,7 @@ export const dependencies = (all, postgres) => [
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
     </dependency>` : ''}`,
+  scripts && starter('flyway'),
   /org\.aspectj/.test(all) && starter('aspectj'),
   /springframework\.security/.test(all) && starter('security'),
   /springframework\.data\.redis/.test(all) && starter('data-redis'),
@@ -157,7 +161,7 @@ export const dependencies = (all, postgres) => [
   /springframework\.kafka\.test/.test(all) && starter('kafka-test', 'test'),
 ].filter(Boolean).join('\n')
 
-function pom(all, { repo, about }, postgres) {
+function pom(all, { repo, about }, postgres, scripts) {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
@@ -173,7 +177,7 @@ ${PARENT}
   </properties>
 
   <dependencies>
-${dependencies(all, postgres)}
+${dependencies(all, postgres, scripts)}
   </dependencies>
 
   <build>
@@ -241,6 +245,7 @@ export function routes(files) {
  * @param all the files, by name. @param service true if it's one of several, which get their database from a compose file.
  */
 export function springFiles({ all, project, page, home, service }) {
+  const scripts = Object.entries(all).filter(([name]) => name.endsWith('.sql'))
   const java = Object.fromEntries(Object.entries(all).filter(([name, text]) => name.endsWith('.java') && text.trim()))
   const own = new Set(Object.values(java).flatMap(declared))
   const out = {}
@@ -261,7 +266,8 @@ export function springFiles({ all, project, page, home, service }) {
   const stored = /jakarta\.persistence/.test(written)
   if (settings || stored) out['src/main/resources/application.properties'] = `${settings}\n${stored && !/spring\.datasource/.test(settings) ? (service ? ALONE : DATABASE) : ''}`.trimStart()
   if (page) out['src/main/resources/static/index.html'] = page
-  return { files: { 'pom.xml': pom(Object.values(out).join('\n'), project, service), ...out }, java, settings, redis }
+  for (const [name, text] of scripts) out[`src/main/resources/db/migration/${name.split('/').pop()}`] = `${text.trimEnd()}\n`
+  return { files: { 'pom.xml': pom(Object.values(out).join('\n'), project, service, scripts.length > 0), ...out }, java, settings, redis }
 }
 
 /**
