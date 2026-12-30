@@ -2,7 +2,7 @@
 import { ask, asks, careful, gives, tidy, works } from '../../checks.js'
 import { travel } from '../../film.js'
 import { file } from './parts.js'
-import m7, { ADA_LOGIN, BO_LOGIN, book, join, STAFF, travellers } from './m7.js'
+import { ADA_LOGIN, BO_LOGIN, book, GUARDED_OFFICE, join, STAFF, travellers } from './office.js'
 
 const passes = name => ({ name, suite: 'passes' })
 const catches = (name, swap) => ({ name, suite: 'fails', swap })
@@ -577,7 +577,7 @@ class Board {
   },
 }
 
-const before = m7.build.solution
+const before = GUARDED_OFFICE
 const evict = text => text.replace(/^( {2})(@Transactional\n {2}Booking (?:book|cancel)\()/gm, '$1@CacheEvict(value = "stats", allEntries = true)\n$1$2')
 const solution = {
   ...before,
@@ -701,6 +701,7 @@ const [ada, bo] = [ADA_LOGIN, BO_LOGIN]
 const stats = has => ['GET /stats', { as: STAFF, has }]
 
 const build = {
+  before,
   intro: 'Everything works, and tomorrow you’ll change something. This last build makes sure that you notice when it breaks, and that somebody can find out why at three in the morning.',
   steps: [
     'Write tests for `GroupDiscount` and `LongTripDiscount` in `DiscountTest.java`. We’ll plant mistakes at the edges: is it really 5 people, and really 6 zones?',

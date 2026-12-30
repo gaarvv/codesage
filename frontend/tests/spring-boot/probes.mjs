@@ -393,6 +393,9 @@ ${controller(`
   // Things that must stop the app from starting
   { name: 'a service with no annotation', fails: true, code: `class Prices { int p() { return 1; } }\n@RestController class Probe { private final Prices p; Probe(Prices p) { this.p = p; } @GetMapping("/") int x() { return p.p(); } }` },
   { name: 'two beans that need each other', fails: true, code: '@Service class A { A(B b) {} }\n@Service class B { B(A a) {} }' },
+  { name: 'a bean from a controller, and one from a service', code: '@RestController class A { @Bean B made() { return new B(7); } @GetMapping("/a") int a() { return 1; } }\n@Service class S { @Bean C also(B b) { return new C(b.n * 2); } }\nrecord C(int n) {}\nclass B { int n; B(int n) { this.n = n; } }\n@RestController class D { private final B b; private final C c; D(B b, C c) { this.b = b; this.c = c; } @GetMapping("/") int n() { return b.n + c.n(); } }', requests: get('/', '/a') },
+  { name: 'a class and a method with one name', fails: true, code: '@RestController class Clock { @Bean String clock() { return "x"; } }' },
+  { name: 'two methods with one name', fails: true, code: '@Configuration class A { @Bean String clock() { return "x"; } }\n@Configuration class B { @Bean Integer clock() { return 1; } }' },
   { name: 'two candidates', fails: true, code: 'interface I {}\n@Service class A implements I {}\n@Service class B implements I {}\n@Service class C { C(I i) {} }' },
   { name: 'a query on a field that isn’t there', fails: true, code: `${BOOK}\ninterface BookRepository extends JpaRepository<Book, Long> { List<Book> findByWriter(String w); }` },
   { name: 'the same route twice', fails: true, code: '@RestController class A { @GetMapping("/x") String a() { return ""; } @GetMapping("/x") String b() { return ""; } }' },

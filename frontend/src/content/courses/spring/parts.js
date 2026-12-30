@@ -17,3 +17,7 @@ ${lines.map(l => `    ${field}.save(new ${name}(${l}));`).join('\n')}
   }
 }
 `)
+/** What’s written in the middle part of a token. */
+export const inside = token => { try { return JSON.parse(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/'))) } catch { return null } }
+/** The same token with other claims in it, and the old signature. */
+export const forged = (token, change) => { const [head, , sign] = token.split('.'); return [head, btoa(JSON.stringify({ ...inside(token), ...change })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', ''), sign].join('.') }

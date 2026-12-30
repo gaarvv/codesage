@@ -180,7 +180,8 @@ export const OUTLINE = [
           ['spring-fault-pool', 'Nobody gets through', 'Monday, five past eight', 60, 'incident']],
       },
       {
-        id: 'spring-m7', was: 7, name: 'Logins and security', about: 'Know who is asking, and what they may do.', build: ['Accounts', 'Add logins, staff-only actions, and bookings only their owner can see.'],
+        id: 'spring-m7', was: 7, name: 'Logins and security', about: 'Know who is asking, and what they may do.', build: ['Your own sign-in server', 'Keys that nobody can forge, passes that notice a thief, and the six digits from your phone.'], buildId: 'spring-porter',
+        project: { name: 'Porter', repo: 'porter-sign-in', about: 'A sign-in server in Java and Spring Boot, with everything written by hand: signed tokens, refresh tokens that work once and notice a thief, accounts that shut after five wrong tries, and two-step login with a QR code.' },
         stops: [['spring-hash', 'Hash passwords', 'Never store a password', 50], ['spring-lock', 'Lock the doors', 'Who may come in?', 55], ['spring-users', 'Your own users', 'Log in from the database', 55], ['spring-roles', 'Roles', 'Staff only', 50], ['spring-own', 'Only your own', 'Someone else’s ticket', 50],
           ['spring-guard', 'Rules on methods', 'The page for the printer', 55],
           ['spring-cookie', 'Logins in a browser', 'Win a weekend by the sea', 60],

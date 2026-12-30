@@ -2,7 +2,7 @@
 // that nobody can change, and a 401 that isn't true.
 import { asks, browses, telling } from '../../checks.js'
 import { travel } from '../../film.js'
-import { file } from './parts.js'
+import { file, forged, inside } from './parts.js'
 
 /** Who can log in. Each is [name, password, role]. */
 const crowd = (...all) => file('People.java', `@Configuration
@@ -44,9 +44,6 @@ class SecurityConfig {
 /** What a browser asks before it sends something unusual. */
 const may = (method, headers) => ({ 'Access-Control-Request-Method': method, ...(headers && { 'Access-Control-Request-Headers': headers }) })
 const allows = (reply, who = SHOP) => (reply.headers['access-control-allow-origin'] === who ? null : `The answer should have the header Access-Control-Allow-Origin: ${who}, but ${reply.headers['access-control-allow-origin'] ? `it’s ${reply.headers['access-control-allow-origin']}` : 'it’s missing'}. So the browser throws the answer away.`)
-/** What’s written in the middle part of a token. */
-const inside = token => { try { return JSON.parse(atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/'))) } catch { return null } }
-const forged = (token, change) => { const [head, , sign] = token.split('.'); return [head, btoa(JSON.stringify({ ...inside(token), ...change })).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', ''), sign].join('.') }
 
 export const lessons = {
   'spring-guard': {

@@ -15,7 +15,7 @@ function Input({ step: s }) {
       {s.first && <p className="io-words">Before your code runs:</p>}
       <pre>{method ? <><b>{method}</b> {rest}</> : s.in}</pre>
       {s.send && <pre className="io-body">{s.send}</pre>}
-      {s.by?.map(words => <p className="io-words" key={words}>{words.startsWith('logged in') ? words : `with the header ${words}`}</p>)}
+      {s.by?.map(words => <p className="io-words" key={words}>{/^[\w-]+: /.test(words) ? `with the header ${words}` : words}</p>)}
       {s.at && <p className="io-words">sent to {s.at}</p>}
       {s.times && <p className="io-words">{s.times} times</p>}
     </>

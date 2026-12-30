@@ -571,3 +571,257 @@ export const SEATED_OFFICE = {
   @ResponseStatus(HttpStatus.BAD_REQUEST)
   Problem wrong`),
 }
+
+/** The office with a door: accounts, staff, and bookings that belong to somebody. */
+export const GUARDED_OFFICE = {
+  ...SEATED_OFFICE,
+  'application.properties': `${SEATED_OFFICE['application.properties']}staff.email=staff@railway.example\nstaff.password=\${STAFF_PASSWORD:open-the-gates}\n`,
+  'Role.java': 'enum Role { TRAVELLER, STAFF }\n',
+  'Account.java': `@Entity
+class Account {
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+  @Column(unique = true, nullable = false)
+  private String email;
+  private String password; // the hash, never the password itself
+  @Enumerated(EnumType.STRING)
+  private Role role;
+
+  protected Account() {}
+
+  Account(String email, String password, Role role) {
+    this.email = email;
+    this.password = password;
+    this.role = role;
+  }
+
+  public Long getId() { return id; }
+  public String getEmail() { return email; }
+  public String getPassword() { return password; }
+  public Role getRole() { return role; }
+}
+`,
+  'AccountRepository.java': `interface AccountRepository extends JpaRepository<Account, Long> {
+  Optional<Account> findByEmail(String email);
+}
+`,
+  'NewAccount.java': `record NewAccount(
+    @NotBlank @Email String email,
+    @NotNull @Size(min = 8, max = 72) String password) {}
+`,
+  'AccountView.java': `/** What others see of an account. */
+record AccountView(Long id, String email) {
+
+  static AccountView of(Account account) {
+    return new AccountView(account.getId(), account.getEmail());
+  }
+}
+`,
+  'AccountService.java': `@Service
+class AccountService implements UserDetailsService {
+  private final AccountRepository accounts;
+  private final PasswordEncoder encoder;
+
+  AccountService(AccountRepository accounts, PasswordEncoder encoder) {
+    this.accounts = accounts;
+    this.encoder = encoder;
+  }
+
+  Account register(String email, String password, Role role) {
+    String address = email.toLowerCase();
+    if (accounts.findByEmail(address).isPresent()) {
+      throw new IllegalStateException("This email already has an account.");
+    }
+    return accounts.save(new Account(address, encoder.encode(password), role));
+  }
+
+  Account find(String email) {
+    return accounts.findByEmail(email.toLowerCase())
+        .orElseThrow(() -> new UsernameNotFoundException(email));
+  }
+
+  /** Spring Security asks this when somebody logs in. */
+  @Override
+  public UserDetails loadUserByUsername(String email) {
+    Account account = find(email);
+    return User.withUsername(account.getEmail())
+        .password(account.getPassword())
+        .roles(account.getRole().name())
+        .build();
+  }
+}
+`,
+  'AccountController.java': `@RestController
+class AccountController {
+  private final AccountService accounts;
+
+  AccountController(AccountService accounts) {
+    this.accounts = accounts;
+  }
+
+  @PostMapping("/accounts")
+  @ResponseStatus(HttpStatus.CREATED)
+  AccountView register(@Valid @RequestBody NewAccount sent) {
+    return AccountView.of(accounts.register(sent.email(), sent.password(), Role.TRAVELLER));
+  }
+}
+`,
+  'SeedStaff.java': `/** Makes sure that somebody can open the gates. */
+@Component
+class SeedStaff implements CommandLineRunner {
+  private final AccountRepository accounts;
+  private final PasswordEncoder encoder;
+  private final String email;
+  private final String password;
+
+  SeedStaff(AccountRepository accounts, PasswordEncoder encoder,
+            @Value("\${staff.email}") String email, @Value("\${staff.password}") String password) {
+    this.accounts = accounts;
+    this.encoder = encoder;
+    this.email = email;
+    this.password = password;
+  }
+
+  public void run(String... args) {
+    if (accounts.findByEmail(email).isEmpty()) {
+      accounts.save(new Account(email, encoder.encode(password), Role.STAFF));
+    }
+  }
+}
+`,
+  'SecurityConfig.java': `@Configuration
+class SecurityConfig {
+
+  @Bean
+  PasswordEncoder passwordEncoder() {
+    return new BCryptPasswordEncoder();
+  }
+
+  @Bean
+  SecurityFilterChain rules(HttpSecurity http) throws Exception {
+    return http
+        .csrf(csrf -> csrf.disable())
+        .httpBasic(Customizer.withDefaults())
+        .authorizeHttpRequests(auth -> auth
+            .requestMatchers("/error").permitAll()
+            .requestMatchers(HttpMethod.POST, "/accounts").permitAll()
+            .requestMatchers(HttpMethod.GET, "/trips/*/bookings").hasRole("STAFF")
+            .requestMatchers(HttpMethod.GET, "/trips/**").permitAll()
+            .requestMatchers(HttpMethod.POST, "/trips/*/quote").permitAll()
+            .requestMatchers(HttpMethod.POST, "/trips").hasRole("STAFF")
+            .requestMatchers(HttpMethod.DELETE, "/trips/*").hasRole("STAFF")
+            .anyRequest().authenticated())
+        .build();
+  }
+}
+`,
+  'NewBooking.java': 'record NewBooking(@NotEmpty @Size(max = 10) List<@Valid Traveller> travellers) {}\n',
+  'Booking.java': SEATED_OFFICE['Booking.java']
+    .replace('  private String email;\n', '  @ManyToOne(optional = false)\n  private Account owner;\n')
+    .replace('Booking(Trip trip, String email, int seats', 'Booking(Trip trip, Account owner, int seats')
+    .replace('    this.email = email;\n', '    this.owner = owner;\n')
+    .replace('  public String getEmail() { return email; }\n', '  public Account getOwner() { return owner; }\n'),
+  'BookingView.java': SEATED_OFFICE['BookingView.java'].replace('booking.getEmail()', 'booking.getOwner().getEmail()'),
+  'BookingRepository.java': SEATED_OFFICE['BookingRepository.java'].replace('  boolean', '  List<Booking> findByOwnerEmailOrderById(String email);\n  boolean'),
+  'BookingService.java': `@Service
+class BookingService {
+  private final BookingRepository bookings;
+  private final TripService trips;
+  private final FareService fares;
+  private final AccountService accounts;
+
+  BookingService(BookingRepository bookings, TripService trips, FareService fares, AccountService accounts) {
+    this.bookings = bookings;
+    this.trips = trips;
+    this.fares = fares;
+    this.accounts = accounts;
+  }
+
+  @Transactional
+  Booking book(String email, Long tripId, NewBooking sent) {
+    Trip trip = trips.find(tripId);
+    List<Integer> ages = sent.travellers().stream().map(Traveller::age).toList();
+    int total = fares.quote(trip.getZones(), ages).total();
+    trip.take(ages.size());
+    return bookings.save(new Booking(trip, accounts.find(email), ages.size(), total));
+  }
+
+  @Transactional
+  Booking cancel(String email, Long id) {
+    Booking booking = find(email, id);
+    booking.cancel();
+    return booking;
+  }
+
+  @Transactional
+  Booking move(String email, Long id, Long tripId) {
+    Booking booking = find(email, id);
+    booking.moveTo(trips.find(tripId));
+    return booking;
+  }
+
+  /** Somebody else's booking is treated as if it didn't exist. */
+  Booking find(String email, Long id) {
+    return bookings.findById(id)
+        .filter(booking -> booking.getOwner().getEmail().equals(email))
+        .orElseThrow(() -> new BookingNotFoundException(id));
+  }
+
+  List<Booking> of(String email) {
+    return bookings.findByOwnerEmailOrderById(email);
+  }
+
+  List<Booking> ofTrip(Long tripId) {
+    return bookings.findByTripIdOrderById(trips.find(tripId).getId());
+  }
+}
+`,
+  'BookingController.java': `@RestController
+class BookingController {
+  private final BookingService bookings;
+
+  BookingController(BookingService bookings) {
+    this.bookings = bookings;
+  }
+
+  @PostMapping("/trips/{id}/bookings")
+  @ResponseStatus(HttpStatus.CREATED)
+  BookingView book(@PathVariable Long id, @Valid @RequestBody NewBooking sent, Principal me) {
+    return BookingView.of(bookings.book(me.getName(), id, sent));
+  }
+
+  @GetMapping("/trips/{id}/bookings")
+  List<BookingView> ofTrip(@PathVariable Long id) {
+    return bookings.ofTrip(id).stream().map(BookingView::of).toList();
+  }
+
+  @GetMapping("/bookings")
+  List<BookingView> mine(Principal me) {
+    return bookings.of(me.getName()).stream().map(BookingView::of).toList();
+  }
+
+  @GetMapping("/bookings/{id}")
+  BookingView one(@PathVariable Long id, Principal me) {
+    return BookingView.of(bookings.find(me.getName(), id));
+  }
+
+  @PostMapping("/bookings/{id}/cancel")
+  BookingView cancel(@PathVariable Long id, Principal me) {
+    return BookingView.of(bookings.cancel(me.getName(), id));
+  }
+
+  @PostMapping("/bookings/{id}/move")
+  BookingView move(@PathVariable Long id, @Valid @RequestBody MoveRequest sent, Principal me) {
+    return BookingView.of(bookings.move(me.getName(), id, sent.tripId()));
+  }
+}
+`,
+}
+
+export const STAFF = ['staff@railway.example', 'open-the-gates']
+export const ADA_LOGIN = ['ada@example.com', 'blue-train-7']
+export const BO_LOGIN = ['bo@example.com', 'red-signal-3']
+export const join = ([email, password]) => ['POST /accounts', { send: { email, password }, status: 201 }]
+export const travellers = (...ages) => ({ travellers: ages.map((age, i) => ({ name: `Traveller ${i + 1}`, age })) })
+export const book = (as, trip, seats, code = 201) => [`POST /trips/${trip}/bookings`, { as, send: travellers(...Array(seats).fill(30)), status: code }]

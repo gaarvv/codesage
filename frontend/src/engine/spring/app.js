@@ -202,7 +202,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   const sources = [
     ...own.filter(c => mark(c, ...BEANS) && c.kind === 'class').map(c => ({ id: c.name, cls: c, make: () => build(c) })),
     ...own.filter(c => db.isRepository(c)).map(c => ({ id: c.name, cls: c, make: () => db.createRepository(c) })),
-    ...own.filter(c => mark(c, 'Configuration')).flatMap(c => c.methods.filter(m => mark(m, 'Bean')).map(m => ({ id: `${c.name}.${m.name}`, method: m.name, marks: m, type: m.returns.name, cls: rt.classes.get(m.returns.name), make: () => rt.invokeMethod(get(sources.find(s => s.id === c.name)), m, m.params.map(p => inject(p, m.name, m.line))) }))),
+    ...own.filter(c => mark(c, ...BEANS) && c.kind === 'class').flatMap(c => c.methods.filter(m => mark(m, 'Bean')).map(m => ({ id: `${c.name}.${m.name}`, method: m.name, marks: m, type: m.returns.name, cls: rt.classes.get(m.returns.name), make: () => rt.invokeMethod(get(sources.find(s => s.id === c.name)), m, m.params.map(p => inject(p, m.name, m.line))) }))),
   ]
   function get(source) {
     if (beans.has(source.id)) return beans.get(source.id)
@@ -249,6 +249,10 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     try { return fromText(value, type) } catch { throw new JavaError(`Failed to convert '${value}' to ${showType(type)} for ${text}`, line) }
   }
   const beanName = s => s.method ?? constant(mark(s.cls, ...BEANS)?.args.value) ?? low(s.id)
+  for (const [i, s] of sources.entries()) {
+    const first = sources.slice(0, i).find(f => beanName(f) === beanName(s) && !(f.method && s.method && f.id === s.id))
+    if (first) throw new JavaError(`Invalid bean definition with name '${beanName(s)}': Cannot register it, since there is already one bound. The two are ${first.id} and ${s.id}`, (s.marks ?? s.cls)?.line, 'A bean from a method has the name of the method, and a class has its own name with a small letter in front. Give the method another name.')
+  }
   function inject({ type, name, annotations }, owner, line) {
     const value = mark({ annotations }, 'Value')
     if (value) return setting(value, type, line)

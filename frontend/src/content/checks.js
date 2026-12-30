@@ -14,7 +14,7 @@ export function contains(whole, part) {
 /**
  * A check made of requests, sent in order. Each is ['GET /trips', what we want],
  * where "what we want" can have:
- *   send     the JSON to send
+ *   send     the JSON to send, or a function of what was kept
  *   as       [name, password] to log in with
  *   headers  extra headers
  *   bearer   a token to send along, or a function of what was kept
@@ -39,7 +39,8 @@ const sends = (name, calls, by) => ({
     const http = by(request)
     for (const [line, want = {}] of calls) {
       const [method, url] = (typeof line === 'function' ? line(kept) : line).split(/ (.*)/)
-      const { send, as, bearer, form, from, token, goes, status = 200, that, keep } = want
+      const { as, bearer, form, from, token, goes, status = 200, that, keep } = want
+      const send = typeof want.send === 'function' ? want.send(kept) : want.send
       const headers = { ...(typeof want.headers === 'function' ? want.headers(kept) : want.headers), ...(as && { Authorization: `Basic ${btoa(as.join(':'))}` }), ...(bearer && { Authorization: `Bearer ${typeof bearer === 'function' ? bearer(kept) : bearer}` }) }
       const reply = await http(method, url, { ...(send !== undefined && (typeof send === 'string' ? { rawBody: send } : { body: send })), ...(form && { form }), ...(from && { from }), ...(token && { token }), headers })
       const fine = [status].flat()
