@@ -45,11 +45,12 @@ export function host(classpath) {
 
 export const realRequest = (port, name) => async (method, url, { body, rawBody, headers = {} } = {}) => {
   const sent = rawBody ?? (body === undefined ? undefined : JSON.stringify(body))
+  const began = performance.now()
   const r = await fetch(`http://localhost:${port}${url}`, { method, body: sent, redirect: 'manual', headers: { ...(sent === undefined ? {} : { 'content-type': 'application/json' }), ...headers } })
   const text = (await r.text()).replaceAll(`${name}.`, '') // The learner's own code stands in no package.
   let value = text === '' ? undefined : text
   if (/json/.test(r.headers.get('content-type') ?? '')) value = JSON.parse(text)
-  return { status: r.status, body: value, headers: Object.fromEntries(r.headers) }
+  return { status: r.status, body: value, headers: Object.fromEntries(r.headers), ms: performance.now() - began }
 }
 // Security closes every door by itself as soon as it's there, so it's left out where a program doesn't use it.
 export const NO_SECURITY = `--spring.autoconfigure.exclude=${['web.servlet.ServletWebSecurityAutoConfiguration', 'web.servlet.SecurityFilterAutoConfiguration', 'UserDetailsServiceAutoConfiguration'].map(c => `org.springframework.boot.security.autoconfigure.${c}`).join(',')}`

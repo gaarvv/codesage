@@ -104,6 +104,25 @@
 .v-lane > div { position: relative; height: 38px; border-radius: 9px; background: var(--paper); }
 .v-lane i { position: absolute; inset-block: 3px; display: grid; place-items: center; overflow: hidden; border-radius: 7px; background: var(--line); color: var(--on-line); font-style: normal; font-size: 0.86rem; white-space: nowrap; padding-top: 3px; animation: v-grow 0.6s cubic-bezier(0.4, 0, 0.2, 1); transform-origin: left; transition: left 0.6s, width 0.6s; }
 .v-lane i.is-soft { background: none; color: var(--ink); outline: 2px dashed var(--muted); outline-offset: -2px; }
+/* What's in the memory */
+.v-memory { position: relative; max-width: 520px; font-size: 0.92rem; }
+.v-memory svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.v-memory path { fill: none; stroke: var(--muted); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
+.v-memory path[data-fresh] { stroke: var(--line); stroke-width: 3.5px; animation: way 0.45s ease both; stroke-dasharray: 100; }
+.v-memory path[data-lost] { stroke-dasharray: 4 5; }
+@keyframes way { from { opacity: 0; } }
+.v-tip { position: absolute; left: calc(48% - 2px); width: 11px; height: 14px; margin-top: -7px; background: var(--ink); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.v-tip.is-back { left: calc(92% - 6px); clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.v-tip[data-lost] { background: var(--muted); }
+.v-name { position: absolute; left: 0; width: 34%; height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 10px 0; border-radius: 9px; background: var(--paper); font-family: var(--mono); font-size: 0.86rem; overflow: hidden; white-space: nowrap; }
+.v-name.is-fresh { box-shadow: inset 0 0 0 2px var(--line); }
+.v-thing { position: absolute; left: calc(48% + 8px); right: 9%; border-radius: 11px; background: var(--paper); overflow: hidden; transition: opacity 0.4s; }
+.v-thing.is-fresh { box-shadow: 0 0 0 2px var(--line); }
+.v-thing > b { display: block; height: 34px; padding: 8px 12px 0; line-height: 1.3; background: color-mix(in srgb, var(--line) 26%, var(--panel)); white-space: nowrap; }
+.v-thing > span { display: flex; justify-content: space-between; gap: 8px; height: 27px; padding: 4px 12px 0; font-family: var(--mono); font-size: 0.82rem; white-space: nowrap; }
+.v-thing em { font-style: normal; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.v-thing.is-lost { background: none; outline: 2px dashed var(--muted); outline-offset: -2px; }
+.v-thing.is-lost > b { background: none; }
 .v-lane i[data-tone='good'] { background: var(--good); color: var(--panel); }
 .v-lane i[data-tone='bad'] { background: var(--bad); color: var(--panel); }
 @keyframes v-grow { from { transform: scaleX(0); } }

@@ -98,12 +98,13 @@ function Boxes({ visual, step }) {
   )
 }
 
-// These are only for system design.
+// These are only for some of the courses.
 const Classes = lazy(() => import('./ClassPicture.jsx'))
 const System = lazy(() => import('./traffic/Picture.jsx'))
+const Memory = lazy(() => import('./MemoryPicture.jsx'))
 const Talking = lazy(() => import('./services/TalkPicture.jsx'))
 
-const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes, classes: Classes, traffic: System, talk: Talking }
+const KINDS = { table: Rows, flow: Flow, lanes: Lanes, cells: Cells, boxes: Boxes, classes: Classes, traffic: System, talk: Talking, memory: Memory }
 const SPEAKS = ['classes', 'traffic', 'talk'] // These describe themselves. For the others, the words above are enough.
 
 /** What the button says that leads to them. */

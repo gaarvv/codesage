@@ -4,6 +4,7 @@
 //
 // The lesson's starter runs as a project of its own. `alarm` lists the requests that go wrong, as
 // ['GET /price?type=week', body]. Line numbers are those of the editor, where nobody sees any imports.
+// With `heap: 5`, what's in the memory comes after the log.
 // With `check`, it only says whether the errors in the lesson's log are the real ones.
 import { execFile, spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -48,10 +49,12 @@ await until(() => /Started Application|APPLICATION FAILED|Application run failed
 const began = /Started Application/.test(said) && !level.wholeLog ? said.length : 0
 for (const [line, body] of level.alarm ?? []) {
   const [method, url] = line.split(/ (.*)/)
-  const r = await fetch(`http://localhost:${port}${url}`, { method, body: body && JSON.stringify(body), headers: body && { 'content-type': 'application/json' } })
-  if (!check) console.log(`${line} -> ${r.status} ${(await r.text()).slice(0, 300)}`)
+  const r = await fetch(`http://localhost:${port}${url}`, { method, body: body && JSON.stringify(body), headers: body && { 'content-type': 'application/json' } }).catch(e => { if (level.heap) return { status: 500 }; throw e })
+  if (level.heap && r.status >= 500) break // It's full. From here on, all it does is look for a free corner.
+  if (!check && !level.heap) console.log(`${line} -> ${r.status} ${(await r.text()).slice(0, 300)}`)
 }
 await new Promise(r => setTimeout(r, 400))
+if (level.heap) said += `\n$ jcmd 1 GC.class_histogram\n${(await promisify(execFile)('jcmd', [String(java.pid), 'GC.class_histogram'])).stdout.split('\n').slice(1).filter((l, i) => i < level.heap || l.includes(home)).join('\n')}\n`
 java.kill()
 
 const own = new RegExp(`^\\s+at ${home.replaceAll('.', '\\.')}`)

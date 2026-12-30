@@ -420,7 +420,8 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   }
 
   /** Sends one pretend HTTP request, and gives back the status, body and headers. */
-  const request = (...sent) => db.inRequest(() => answer(...sent))
+  /** `ms` is how long it took, on the clock in here. */
+  const request = (...sent) => { const began = world.now; const reply = db.inRequest(() => answer(...sent)); return Object.assign(reply, { ms: world.now - began }) }
   function answer(verb, url, { body, rawBody, headers = {} } = {}) {
     const [path, search = ''] = url.split('?')
     const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))

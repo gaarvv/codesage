@@ -56,6 +56,32 @@ export function watch(...steps) {
   }
 }
 
+/** A value like '@ada' leads to the thing called ada. */
+export const points = v => typeof v === 'string' && v.startsWith('@')
+
+/**
+ * What is in the memory: names on the left, and the objects they lead to on the right.
+ * Every step is [lines, what to say, { names: { a: '@ada' }, things: { ada: ['Ticket', { seat: '12C' }] }, lost: ['ada'] }].
+ * Everything stays until it's set to undefined. Nobody leads to what is `lost` any more.
+ */
+export function memory(...steps) {
+  let names = {}
+  let things = {}
+  const kept = (all, change) => Object.fromEntries(Object.entries({ ...all, ...change }).filter(([, v]) => v !== undefined))
+  return {
+    kind: 'memory',
+    frames: steps.map(([on, say, change = {}]) => {
+      names = kept(names, change.names)
+      things = kept(things, change.things)
+      return {
+        on: lines(on), say, fresh: [...Object.keys(change.names ?? {}), ...Object.keys(change.things ?? {})],
+        names: Object.entries(names).map(([name, value]) => ({ name, value })),
+        things: Object.entries(things).map(([id, [is, parts = {}]]) => ({ id, is, lost: change.lost?.includes(id), parts: Object.entries(parts).map(([name, value]) => ({ name, value })) })),
+      }
+    }),
+  }
+}
+
 /** A short way to write a flow: each step is [lines, station, card, what to say, { tone, notes }]. */
 export const travel = (stations, ...steps) => flow(stations, steps.map(([on, at, card, say, more]) => ({ on: lines(on), at, card, say, ...more })))
 
