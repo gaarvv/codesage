@@ -17,8 +17,8 @@ describe('the error book', () => {
     expect(all.filter(c => c.solved).map(c => c.stop.id)).toEqual([first.id])
     expect(solvedIn(SPRING, progress)).toBe(1)
   })
-  it('names every error once in a chapter', () => {
-    for (const { stop, errors } of all) expect(new Set(errors.map(e => e.name)).size, stop.id).toBe(errors.length)
+  it('has no error twice in a chapter', () => {
+    for (const { stop, errors } of all) expect(new Set(errors.map(e => e.name + e.says)).size, stop.id).toBe(errors.length)
   })
   it('finds an error by a word, in capitals or not', () => {
     expect(names('nullpointer')).toContain('NullPointerException')

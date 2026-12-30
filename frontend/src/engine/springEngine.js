@@ -51,9 +51,9 @@ const openWorld = (level, sources, settings) => startServices(servicesIn(level, 
 
 export const warm = async () => true
 
-/** Sandbox: a main method runs, and lines like "// GET /trains" are sent as requests once the app is up. */
-export async function run({ code }) {
-  const sources = sourcesOf(null, code)
+/** Sandbox: a main method runs, and lines like "// GET /trains" are sent as requests once the app is up. With a `level`, the code goes into its file, next to the given ones. */
+export async function run({ code, level }) {
+  const sources = sourcesOf(level, code)
   let app
   try {
     app = startApp(sources.list)

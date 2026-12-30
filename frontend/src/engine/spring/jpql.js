@@ -4,7 +4,9 @@ import { JavaError } from '../java/parser.js'
 import { Dbl, didYouMean, JObj, num } from '../java/values.js'
 
 const TOKEN = /\s*(?:('(?:[^']|'')*')|(\d+(?:\.\d+)?)|([:?]\w+)|([A-Za-z_][\w]*(?:\.[A-Za-z_]\w*)*)|(<>|!=|<=|>=|\|\||[=<>+\-*/(),]))/y
-const WORDS = new Set('select distinct new from join left inner outer fetch update delete set where and or not is null between in like order group by asc desc as count sum min max avg true false'.split(' '))
+const WORDS = new Set('select distinct new from join left inner outer fetch update delete set where and or not is null between in like order group by having asc desc as count sum min max avg true false'.split(' '))
+const NUMBERS = ['count', 'sum', 'min', 'max', 'avg'] // They tell something about many rows.
+const GROUP = Symbol('the rows of a group')
 
 function cut(text, line) {
   const out = []
@@ -90,7 +92,10 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
   // ---- Values: each can be worked out from a row and the arguments ----
   const given = method.params.map(p => p.annotations?.find(a => a.name === 'Param')?.args.value?.value ?? p.name)
   const used = new Set()
+  // In HAVING, a line stands for a whole group, and numbers about it can be compared.
+  let ofGroups = false
   function single() {
+    if (ofGroups && NUMBERS.includes(next())) { const about = choice(); return { get: (row, args) => about.about(row[GROUP], args), sql: about.sql } }
     if (took('(')) { const inner = sum(); need(')'); return { ...inner, sql: q => `(${inner.sql(q)})` } }
     if (took('-')) { const inner = single(); return { get: (row, args) => { const v = inner.get(row, args); return v === null ? null : rt.arithmetic('-', 0, v, line) }, sql: q => `-${inner.sql(q)}` } }
     const value = took('value')
@@ -165,7 +170,7 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
 
   // ---- What's chosen: whole objects, some of their fields, or numbers about them ----
   function choice() {
-    const word = ['count', 'sum', 'min', 'max', 'avg'].find(took)
+    const word = NUMBERS.find(took)
     if (!word) return sum()
     need('(')
     const once = Boolean(took('distinct'))
@@ -235,9 +240,13 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
   const test = where()
   const groups = []
   if (took('group')) { need('by'); do groups.push(fieldAt(need('name', 'a field to group by'))); while (took(',')) }
+  ofGroups = Boolean(took('having'))
+  const having = ofGroups ? either() : null
+  ofGroups = false
+  if (having && !groups.length) wrong('HAVING needs a GROUP BY before it', 'For single rows, use WHERE.')
   const orders = []
-  if (took('order')) { need('by'); do { const field = ['count', 'sum', 'min', 'max', 'avg'].includes(next()) ? choice() : fieldAt(need('name', 'a field to sort by')); orders.push([field, took('desc') ? -1 : (took('asc'), 1)]) } while (took(',')) }
+  if (took('order')) { need('by'); do { const field = NUMBERS.includes(next()) ? choice() : fieldAt(need('name', 'a field to sort by')); orders.push([field, took('desc') ? -1 : (took('asc'), 1)]) } while (took(',')) }
   const whole = !what || (what.length === 1 && what[0].whole !== undefined && !made)
   if (whole && what && what[0].whole !== alias) wrong('CodeSage can only select the object that stands after FROM', `Write SELECT ${alias} FROM ${cls.name} ${alias}.`)
-  return done({ kind: whole ? 'objects' : 'values', what, made, distinct, test, groups, orders, rows: chosenBy(test) })
+  return done({ kind: whole ? 'objects' : 'values', what, made, distinct, test, groups, having: having && { test: (group, args) => having.get({ ...group[0], [GROUP]: group }, args) === true, sql: having.sql }, orders, rows: chosenBy(test) })
 }

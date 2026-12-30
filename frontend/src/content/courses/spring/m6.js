@@ -2,7 +2,7 @@
 import { ask, asks, careful, gives, tidy, works } from '../../checks.js'
 import { film, travel } from '../../film.js'
 import { file } from './parts.js'
-import m5 from './m5.js'
+import { BOOKED_OFFICE } from './office.js'
 
 const conflicts = (...types) => file('ApiErrors.java', `@RestControllerAdvice
 class ApiErrors {
@@ -465,7 +465,7 @@ class SeatController {
   },
 }
 
-const before = m5.build.solution
+const before = BOOKED_OFFICE
 const solution = {
   ...before,
   'Trip.java': before['Trip.java']
@@ -561,6 +561,7 @@ const small = seats => ['POST /trips', { send: { from: 'Calder', to: 'Lakeside',
 const refused = { status: 409, that: r => (r.body?.error ? null : 'The answer should be a Problem, with "error" and "fields"') }
 
 const build = {
+  before,
   intro: 'Right now you could sell 500 seats on a train with 80. In this build, seats become something you can run out of, even when two people click in the same second.',
   steps: [
     'A `Trip` remembers how many seats are left. It starts with all of them. Give it the methods `take(int seats)`, which throws an `IllegalStateException` if there aren’t enough, and `giveBack(int seats)`. `TripView` shows `seatsLeft` at the end.',

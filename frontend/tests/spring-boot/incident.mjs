@@ -58,7 +58,7 @@ if (level.heap) said += `\n$ jcmd 1 GC.class_histogram\n${(await promisify(execF
 java.kill('SIGKILL') // One that ran out of memory wouldn't hear a polite word.
 
 const own = new RegExp(`^\\s+at ${home.replaceAll('.', '\\.')}`)
-const lines = said.slice(began).replaceAll(`${root}/classes`, `/srv/${home.split('.').pop()}/classes`).split('\n').map(l => l.replace(/\((\w+\.java):(\d+)\)/, (whole, file, n) => (file in moved ? `(${file}:${n - moved[file]})` : whole)).replace(/ ~?\[.*?\.jar:.*?\]$| ~?\[classes\/:na\]$| ~?\[na:na\]$/, '').replace(/\t/g, '    ')).filter(l => !own.test(l) || !/\$\$|Application\.main/.test(l))
+const lines = said.slice(began).replaceAll(`${root}/classes`, `/srv/${home.split('.').pop()}/classes`).replaceAll(`${root}/src/main/resources`, `/srv/${home.split('.').pop()}/classes`).split('\n').map(l => l.replace(/\((\w+\.java):(\d+)\)/, (whole, file, n) => (file in moved ? `(${file}:${n - moved[file]})` : whole)).replace(/ ~?\[.*?\.jar:.*?\]$| ~?\[classes\/:na\]$| ~?\[na:na\]$/, '').replace(/\t/g, '    ')).filter(l => !own.test(l) || !/\$\$|Application\.main/.test(l))
 if (check) {
   // What a line says, without the time and the thread in front.
   const said = l => /(?:Exception encountered |Resolved \[|\*\*\*|Caused by: ).*/.exec(l)?.[0] ?? l.trim()

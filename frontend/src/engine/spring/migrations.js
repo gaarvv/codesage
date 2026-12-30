@@ -3,7 +3,7 @@
 
 /** A script that failed: what H2 says, and in which line of which file the statement stands. */
 export class MigrationError extends Error {
-  constructor(message, { state = null, file = null, line = 1, hint = null } = {}) { super(message); Object.assign(this, { state, file, line, hint }) }
+  constructor(message, { state = null, file = null, line = 1, hint = null } = {}) { super(message); Object.assign(this, { state, file, line, hint, code: state && `${state}-252` }) }
 }
 const fail = (message, state, hint) => { throw new MigrationError(message, { state, hint }) }
 

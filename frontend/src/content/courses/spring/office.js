@@ -207,3 +207,277 @@ class ApiErrors {
   }`)
     .replace(/\n {2}private Trip find[\s\S]*?\n {2}\}\n/, ''),
 }
+
+/** With a database, and with bookings. */
+export const BOOKED_OFFICE = {
+  'Quote.java': STRICT_OFFICE['Quote.java'],
+  'Trip.java': `@Entity
+class Trip {
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+  private String origin;
+  private String destination;
+  private int zones;
+  private int seats;
+
+  protected Trip() {}
+
+  Trip(String origin, String destination, int zones, int seats) {
+    this.origin = origin;
+    this.destination = destination;
+    this.zones = zones;
+    this.seats = seats;
+  }
+
+  public Long getId() { return id; }
+  public String getOrigin() { return origin; }
+  public String getDestination() { return destination; }
+  public int getZones() { return zones; }
+  public int getSeats() { return seats; }
+}
+`,
+  'NewTrip.java': STRICT_OFFICE['NewTrip.java'],
+  'TripController.java': `@RestController
+@RequestMapping("/trips")
+class TripController {
+  private final TripService trips;
+  private final FareService fares;
+
+  TripController(TripService trips, FareService fares) {
+    this.trips = trips;
+    this.fares = fares;
+  }
+
+  @GetMapping
+  List<TripView> list(@RequestParam(required = false) String to,
+                      @RequestParam(defaultValue = "0") int page,
+                      @RequestParam(defaultValue = "20") int size) {
+    return trips.list(to, page, size).stream().map(TripView::of).toList();
+  }
+
+  @GetMapping("/{id}")
+  TripView one(@PathVariable Long id) {
+    return TripView.of(trips.find(id));
+  }
+
+  @PostMapping
+  @ResponseStatus(HttpStatus.CREATED)
+  TripView add(@Valid @RequestBody NewTrip sent) {
+    return TripView.of(trips.add(sent));
+  }
+
+  @DeleteMapping("/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void cancel(@PathVariable Long id) {
+    trips.cancel(id);
+  }
+
+  @GetMapping("/{id}/quote")
+  Quote quote(@PathVariable Long id, @RequestParam List<Integer> ages) {
+    return fares.quote(trips.find(id).getZones(), ages);
+  }
+
+  @PostMapping("/{id}/quote")
+  Quote quote(@PathVariable Long id, @Valid @RequestBody QuoteRequest request) {
+    List<Integer> ages = request.travellers().stream().map(Traveller::age).toList();
+    return fares.quote(trips.find(id).getZones(), ages);
+  }
+}
+`,
+  'TripService.java': `@Service
+class TripService {
+  private static final int MOST_PER_PAGE = 50;
+
+  private final TripRepository trips;
+  private final BookingRepository bookings;
+
+  TripService(TripRepository trips, BookingRepository bookings) {
+    this.trips = trips;
+    this.bookings = bookings;
+  }
+
+  /** One page of all trips, or only of those to one city. */
+  List<Trip> list(String to, int page, int size) {
+    PageRequest wanted = PageRequest.of(page, Math.min(size, MOST_PER_PAGE), Sort.by("id"));
+    if (to == null) {
+      return trips.findAll(wanted).getContent();
+    }
+    return trips.findByDestinationIgnoreCase(to, wanted).getContent();
+  }
+
+  Trip find(Long id) {
+    return trips.findById(id).orElseThrow(() -> new TripNotFoundException(id));
+  }
+
+  Trip add(NewTrip sent) {
+    if (sent.from().equalsIgnoreCase(sent.to())) {
+      throw new IllegalArgumentException("A trip has to go somewhere else.");
+    }
+    return trips.save(new Trip(sent.from(), sent.to(), sent.zones(), sent.seats()));
+  }
+
+  void cancel(Long id) {
+    Trip trip = find(id);
+    if (bookings.existsByTripId(id)) {
+      throw new IllegalStateException("People have booked this trip.");
+    }
+    trips.delete(trip);
+  }
+}
+`,
+  'FareService.java': STRICT_OFFICE['FareService.java'],
+  'Discount.java': STRICT_OFFICE['Discount.java'],
+  'GroupDiscount.java': STRICT_OFFICE['GroupDiscount.java'],
+  'LongTripDiscount.java': STRICT_OFFICE['LongTripDiscount.java'],
+  'application.properties': STRICT_OFFICE['application.properties'],
+  'Traveller.java': STRICT_OFFICE['Traveller.java'],
+  'QuoteRequest.java': STRICT_OFFICE['QuoteRequest.java'],
+  'TripNotFoundException.java': STRICT_OFFICE['TripNotFoundException.java'].replace('int id', 'Long id'),
+  'Problem.java': STRICT_OFFICE['Problem.java'],
+  'ApiErrors.java': STRICT_OFFICE['ApiErrors.java']
+    .replace('  @ExceptionHandler\n  @ResponseStatus(HttpStatus.NOT_FOUND)\n  Problem missing(TripNotFoundException e)', '  @ExceptionHandler({TripNotFoundException.class, BookingNotFoundException.class})\n  @ResponseStatus(HttpStatus.NOT_FOUND)\n  Problem missing(RuntimeException e)')
+    .replace('  @ExceptionHandler\n  @ResponseStatus(HttpStatus.BAD_REQUEST)\n  Problem wrong', `  @ExceptionHandler
+  @ResponseStatus(HttpStatus.CONFLICT)
+  Problem notNow(IllegalStateException e) {
+    return new Problem(e.getMessage(), Map.of());
+  }
+
+  @ExceptionHandler
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  Problem wrong`),
+  'TripView.java': `/** What others see of a trip. */
+record TripView(Long id, String from, String to, int zones, int seats) {
+
+  static TripView of(Trip trip) {
+    return new TripView(trip.getId(), trip.getOrigin(), trip.getDestination(), trip.getZones(), trip.getSeats());
+  }
+}
+`,
+  'TripRepository.java': `interface TripRepository extends JpaRepository<Trip, Long> {
+  Page<Trip> findByDestinationIgnoreCase(String destination, Pageable page);
+}
+`,
+  'SeedTrips.java': `/** Adds a few trips when the table is still empty. */
+@Component
+class SeedTrips implements CommandLineRunner {
+  private final TripRepository trips;
+
+  SeedTrips(TripRepository trips) {
+    this.trips = trips;
+  }
+
+  public void run(String... args) {
+    if (trips.count() > 0) {
+      return;
+    }
+    trips.save(new Trip("Northam", "Calder", 2, 120));
+    trips.save(new Trip("Calder", "Westry", 3, 80));
+    trips.save(new Trip("Westry", "Calder", 3, 200));
+  }
+}
+`,
+  'Booking.java': `@Entity
+class Booking {
+  @Id
+  @GeneratedValue(strategy = GenerationType.IDENTITY)
+  private Long id;
+  @ManyToOne(optional = false)
+  private Trip trip;
+  private String email;
+  private int seats;
+  private int total;
+
+  protected Booking() {}
+
+  Booking(Trip trip, String email, int seats, int total) {
+    this.trip = trip;
+    this.email = email;
+    this.seats = seats;
+    this.total = total;
+  }
+
+  public Long getId() { return id; }
+  public Trip getTrip() { return trip; }
+  public String getEmail() { return email; }
+  public int getSeats() { return seats; }
+  public int getTotal() { return total; }
+}
+`,
+  'NewBooking.java': `record NewBooking(
+    @NotBlank @Email String email,
+    @NotEmpty @Size(max = 10) List<@Valid Traveller> travellers) {}
+`,
+  'BookingView.java': `/** What others see of a booking. */
+record BookingView(Long id, Long tripId, String email, int seats, int total) {
+
+  static BookingView of(Booking booking) {
+    return new BookingView(booking.getId(), booking.getTrip().getId(), booking.getEmail(), booking.getSeats(), booking.getTotal());
+  }
+}
+`,
+  'BookingRepository.java': `interface BookingRepository extends JpaRepository<Booking, Long> {
+  List<Booking> findByTripIdOrderById(Long tripId);
+  boolean existsByTripId(Long tripId);
+}
+`,
+  'BookingNotFoundException.java': `class BookingNotFoundException extends RuntimeException {
+  BookingNotFoundException(Long id) {
+    super("No booking with number " + id);
+  }
+}
+`,
+  'BookingService.java': `@Service
+class BookingService {
+  private final BookingRepository bookings;
+  private final TripService trips;
+  private final FareService fares;
+
+  BookingService(BookingRepository bookings, TripService trips, FareService fares) {
+    this.bookings = bookings;
+    this.trips = trips;
+    this.fares = fares;
+  }
+
+  Booking book(Long tripId, NewBooking sent) {
+    Trip trip = trips.find(tripId);
+    List<Integer> ages = sent.travellers().stream().map(Traveller::age).toList();
+    int total = fares.quote(trip.getZones(), ages).total();
+    return bookings.save(new Booking(trip, sent.email(), ages.size(), total));
+  }
+
+  Booking find(Long id) {
+    return bookings.findById(id).orElseThrow(() -> new BookingNotFoundException(id));
+  }
+
+  List<Booking> ofTrip(Long tripId) {
+    return bookings.findByTripIdOrderById(trips.find(tripId).getId());
+  }
+}
+`,
+  'BookingController.java': `@RestController
+class BookingController {
+  private final BookingService bookings;
+
+  BookingController(BookingService bookings) {
+    this.bookings = bookings;
+  }
+
+  @PostMapping("/trips/{id}/bookings")
+  @ResponseStatus(HttpStatus.CREATED)
+  BookingView book(@PathVariable Long id, @Valid @RequestBody NewBooking sent) {
+    return BookingView.of(bookings.book(id, sent));
+  }
+
+  @GetMapping("/trips/{id}/bookings")
+  List<BookingView> ofTrip(@PathVariable Long id) {
+    return bookings.ofTrip(id).stream().map(BookingView::of).toList();
+  }
+
+  @GetMapping("/bookings/{id}")
+  BookingView one(@PathVariable Long id) {
+    return BookingView.of(bookings.find(id));
+  }
+}
+`,
+}

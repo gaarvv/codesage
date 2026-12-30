@@ -1,7 +1,7 @@
 // Validation: the rules on records and parameters, those of Java and the learner's own.
 import { JavaError } from '../java/parser.js'
 import { isLabel, stays } from '../java/reflect.js'
-import { JList, JObj, Native, num, Thrown } from '../java/values.js'
+import { JList, JMap, JObj, Native, num, Thrown } from '../java/values.js'
 
 export const RULE_TYPES = ['ConstraintValidatorContext', 'Payload', 'ObjectError']
 const mark = (x, ...names) => x?.annotations?.find(a => names.includes(a.name)) ?? null
@@ -16,7 +16,7 @@ export const RULES_PRELUDE = {
 
 export function installRules(rt, { constant, make }) {
   const amount = a => constant(a.args.value) ?? 0
-  const sizeOf = v => (typeof v === 'string' ? v.length : rt.library.itemsOf(v).length)
+  const sizeOf = v => (typeof v === 'string' ? v.length : (v instanceof JMap ? rt.library.mapEntries(v).length : rt.library.itemsOf(v).length))
   const now = v => rt.extraStatics[v.type].now()
   const RULES = {
     NotNull: v => v !== null, NotBlank: v => typeof v === 'string' && v.trim() !== '',
@@ -126,6 +126,10 @@ export function installRules(rt, { constant, make }) {
     if (v === null) return own
     const each = p.type.args?.[0]?.annotations ?? [] // the marks inside List<@Valid Seat>
     const deep = mark(p, 'Valid') || each.some(a => a.name === 'Valid')
+    if (v instanceof JMap) {
+      const parts = (x, type, at) => [...(type?.annotations ?? []).filter(isRule).flatMap(a => broken(a, x, at, type)), ...(x !== null && (deep || type?.annotations?.some(a => a.name === 'Valid')) ? violations(x, `${at}.`) : [])]
+      return [...own, ...rt.library.mapEntries(v).flatMap(e => { const at = `${field}[${rt.str(e.key)}]`; return [...parts(e.key, p.type.args?.[0], at), ...parts(e.value, p.type.args?.[1], at)] })]
+    }
     if (v instanceof JObj) return deep ? [...own, ...violations(v, `${field}.`)] : own
     return [...own, ...(v.items ?? []).flatMap((x, i) => [...each.filter(isRule).flatMap(a => broken(a, x, `${field}[${i}]`, p.type.args[0])), ...(deep ? violations(x, `${field}[${i}].`) : [])])]
   }

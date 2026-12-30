@@ -1,7 +1,7 @@
 // Turns any lesson into one with tiles. What the learner was given stays where it is, and
 // what they would have to write is cut into pieces, with a gap for each of them.
 import { indent } from '../engine/sources.js'
-import { reindent } from './indent.js'
+import { reindent, writes } from './indent.js'
 
 /** Tiles in one lesson. With more than this, you'd be searching instead of thinking. */
 const MOST = 12
@@ -148,7 +148,7 @@ const tidy = parts => parts.reduce((out, p) => { if (p.tile === undefined && out
  */
 export function gapsFor(level, step) {
   const nice = pretty(level).replace(/\n+$/, '')
-  const code = step ? reindent(nice, step, level.kind) : nice
+  const code = step ? reindent(nice, step, writes(level)) : nice
   const starter = level.starter ?? ''
   const lines = code.split('\n')
   const old = trimmed(starter)

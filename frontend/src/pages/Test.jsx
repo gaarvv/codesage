@@ -12,7 +12,7 @@ import { Checks, DataTable, Docs, Logs, Problem } from '../components/Output.jsx
 import Owl from '../components/Owl.jsx'
 import Rails from '../components/Rails.jsx'
 import { useEvenings } from '../components/traffic/useEvenings.js'
-import { inStep } from '../content/indent.js'
+import { inStep, writes } from '../content/indent.js'
 import { inLanguage } from '../content/language.js'
 import { after, lineOf, moduleById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
@@ -238,14 +238,14 @@ function Write({ task, attempt, change, grader }) {
       )}
       <div className="exam-editor">
         <div className="bench-bar"><button className="btn btn-quiet" onClick={run} disabled={grader.busy || !code.trim()}><Go size={17} />{grader.busy ? 'Running…' : 'Run it'}</button><span className="quiet" role="status">{grader.busy ? waiting(grader.status, task.kind) : ''}</span></div>
-        <Editor kind={task.kind} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." />
+        <Editor kind={writes(task)} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." />
       </div>
       {result && !grader.busy && <div className="exam-out" role="status"><Glance task={task} result={result} /></div>}
     </div>
   )
 }
 
-const Work = ({ task, children }) => (task.kind === 'traffic' ? <Suspense fallback={null}><System text={children} scene={task.scene} label={task.name} /></Suspense> : <CodeBlock kind={task.kind}>{children}</CodeBlock>)
+const Work = ({ task, children }) => (task.kind === 'traffic' ? <Suspense fallback={null}><System text={children} scene={task.scene} label={task.name} /></Suspense> : <CodeBlock kind={writes(task)}>{children}</CodeBlock>)
 
 function Outcome({ test, m, outcome, onAgain }) {
   const { score, right, reward, results } = outcome

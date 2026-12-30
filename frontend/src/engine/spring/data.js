@@ -82,10 +82,10 @@ export function createDatabase(rt, settings = {}) {
    * @param question from sql.js, with its conditions, `where` and `by`
    * @param make makes objects of the rows that are wanted
    */
-  function giveBack(method, found, how, { question, what, where, by, group, limit = null, always = false }, make) {
+  function giveBack(method, found, how, { question, what, where, by, group, having, limit = null, always = false }, make) {
     const paged = how?.type === 'PageRequest' ? how : null
     if (!paged) {
-      db.ask(question.select({ what, where, by, group, most: limit }))
+      db.ask(question.select({ what, where, by, group, having, most: limit }))
       const all = make(limit === null ? found : found.slice(0, limit))
       if (['List', 'Collection'].includes(method.returns.name)) return new JList(all, false, 'ArrayList')
       if (all.length > 1) rt.raise('IncorrectResultSizeDataAccessException', `Query did not return a unique result: ${all.length} results were returned`, 'Return a List, or use findFirstBy.')
@@ -93,7 +93,7 @@ export function createDatabase(rt, settings = {}) {
     }
     const skip = paged.page * paged.size
     const sliced = method.returns.name === 'Slice'
-    db.ask(question.select({ what, where, by, group, skip, most: paged.size, always }))
+    db.ask(question.select({ what, where, by, group, having, skip, most: paged.size, always }))
     const items = make(found.slice(skip, skip + paged.size))
     if (method.returns.name === 'List') return new JList(items, false, 'ArrayList')
     if (sliced) return slice(items, paged, found.length > skip + paged.size)
@@ -222,11 +222,12 @@ export function createDatabase(rt, settings = {}) {
       const sorts = [...read.orders, ...ordersOf(cls, how?.sort ?? (how?.type === 'Sort' ? how : NO_SORT)).map(([p, way]) => [{ get: row => p.get(row[read.alias]), sql: () => question.at(p.steps) }, way])]
       const what = read.what.map(w => w.sql(q, args))
       const group = read.groups.map(g => g.sql(q, args))
+      const having = read.having?.sql(q, args)
       const by = orderText(sorts.map(([w, way]) => [w.sql(q, args), way]))
-      const all = byOrders(groups, sorts.map(([w, way]) => [g => valueOf(w, g), way])).map(g => read.what.map(w => valueOf(w, g)))
+      const all = byOrders(read.having ? groups.filter(g => read.having.test(g, args)) : groups, sorts.map(([w, way]) => [g => valueOf(w, g), way])).map(g => read.what.map(w => valueOf(w, g)))
       const some = read.distinct ? all.filter((row, n) => all.findIndex(other => other.every((v, at) => same(v, row[at]))) === n) : all
       if (read.distinct) what[0] = `distinct ${what[0]}`
-      const made = giveBack(method, some, how, { question, what, where, by, group }, list => list.map(row => (shape ? rt.construct(shape, row) : row.length === 1 ? row[0] : new JArray(row))))
+      const made = giveBack(method, some, how, { question, what, where, by, group, having }, list => list.map(row => (shape ? rt.construct(shape, row) : row.length === 1 ? row[0] : new JArray(row))))
       return typeof made === 'number' || made instanceof Dbl ? rt.coerce(made, method.returns, line) : made
     }
   }

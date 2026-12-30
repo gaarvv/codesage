@@ -186,6 +186,7 @@ const levels = [
       'Extend `JpaRepository<Trip, Long>` and Spring writes the everyday methods for you: `save`, `findAll`, `findById` and more.',
       'It even reads your method names. `findByDestination(String destination)` becomes a query. You can add `GreaterThan`, `And` and `OrderBy…Desc`.',
     ],
+    used: 'In most Spring projects, more than half of the questions to the database are written like this. For the rest there’s `@Query`, and you’ll meet it soon.',
     example: '@Entity\nclass Book {\n  @Id\n  @GeneratedValue\n  private Long id;\n  private String title;\n  private int pages;\n\n  public Long getId() { return id; }\n  public String getTitle() { return title; }\n  public int getPages() { return pages; }\n}\n\ninterface BookRepository extends JpaRepository<Book, Long> {\n  List<Book> findByPagesLessThanOrderByTitleAsc(int pages);\n}',
     task: 'Add a method to `TripRepository` that finds trips with a `delayMin` greater than a number, highest delay first. Use it to answer `GET /trips/late` with every trip more than 10 minutes late.',
     starter: 'interface TripRepository extends JpaRepository<Trip, Long> {\n  \n}\n\n@RestController\nclass TripController {\n  private final TripRepository trips;\n\n  TripController(TripRepository trips) {\n    this.trips = trips;\n  }\n\n  @GetMapping("/trips/late")\n  List<Trip> late() {\n    return trips.findAll();\n  }\n}\n',

@@ -98,7 +98,7 @@ export function createStore(rt, mapping, settings) {
   const sortedRows = cls => { const { id } = describe(cls); return [...table(cls).rows.values()].sort((a, b) => rt.compare(a[id.name], b[id.name])) }
 
   /** What comes along when one object is loaded by its id: all links that aren't lazy, but none twice on the way. */
-  const along = (cls, way = []) => Object.fromEntries([...describe(cls).links, ...describe(cls).lists].filter(f => !f.lazy && !way.includes(`${cls.name}.${f.name}`)).map(f => [f.name, along(f.to, [...way, `${cls.name}.${f.name}`])]))
+  const along = (cls, way = [], merging = false) => Object.fromEntries([...describe(cls).links, ...describe(cls).lists].filter(f => (!f.lazy || (merging && f.merges)) && !way.includes(`${cls.name}.${f.name}`)).map(f => [f.name, along(f.to, [...way, `${cls.name}.${f.name}`], merging)]))
   /**
    * Makes objects of rows, or finds those that the session has already.
    * @param plan what came along in the same question. A list may have picked only some: { bookings: { $only: Set of rows } }.
@@ -143,21 +143,24 @@ export function createStore(rt, mapping, settings) {
     if (there?.standIn && !lazy) there.standIn.wake(true)
     return there ?? (lazy ? standInFor(cls, id) : loadOne(cls, id))
   }
-  function loadOne(cls, id) {
-    const plan = along(cls)
+  function loadOne(cls, id, merging) {
+    const plan = along(cls, [], merging)
     const question = questionFor(describe, cls)
     question.fetch(plan)
     ask(question.select({ where: `${question.at([])}=?` }))
     const row = rowAt(cls, id)
     return row ? bring(cls, [row], plan)[0] : null
   }
-  /** Finds one object by its id. Whoever is in the session already isn't asked for again. */
-  function find(cls, id) {
+  /**
+   * Finds one object by its id. Whoever is in the session already isn't asked for again.
+   * To save an object from outside, everything that's saved along with it is needed too, so it comes in the same question.
+   */
+  function find(cls, id, merging = false) {
     const h = handle(cls, id)
     if (session.gone.has(h)) return null
     const stand = session.standIns.get(h)
     if (stand) return stand.standIn.wake(true) && stand
-    return session.objects.get(h) ?? loadOne(cls, id)
+    return session.objects.get(h) ?? loadOne(cls, id, merging)
   }
   const refer = (cls, id) => seen(cls, id) ?? standInFor(cls, id)
 
@@ -309,6 +312,8 @@ export function createStore(rt, mapping, settings) {
       // Hibernate fetches the numbers of a sequence fifty at a time, after a first one alone.
       if (about.generated === 'sequence' && (table(cls).next === 1 || (table(cls).next - 2) % 50 === 0)) ask(`select next value for ${about.table}_seq`)
       obj.f[about.id.name] = about.generated === 'uuid' ? newId(about.id) : table(cls).next++
+      // Only the insert itself tells the number, so it can't wait. Whatever came before it goes first.
+      if (about.generated === 'number') session.fresh.splice(0).forEach(insertRow)
       if (about.generated === 'number') try { insertRow(obj) } catch (e) { obj.f[about.id.name] = before; throw e }
     }
     if (!obj.row) session.fresh.push(obj)
@@ -371,9 +376,10 @@ export function createStore(rt, mapping, settings) {
     const about = describe(cls)
     const current = idOf(obj)
     const { version } = about
-    const found = find(cls, current)
+    const unborn = Boolean(about.generated) && (current === null || current === 0)
+    const found = unborn ? null : find(cls, current, true)
     let mine = found?.standIn ? found.standIn.wake() : found
-    if (!mine && about.generated) rt.raise('ObjectOptimisticLockingFailureException', `Row was updated or deleted by another transaction (or unsaved-value mapping was incorrect): [${cls.name}#${rt.str(current)}]`, `The database chooses ${about.id.name}, so leave it empty on a new ${cls.name}.`)
+    if (!mine && about.generated && !unborn) rt.raise('ObjectOptimisticLockingFailureException', `Row was updated or deleted by another transaction (or unsaved-value mapping was incorrect): [${cls.name}#${rt.str(current)}]`, `The database chooses ${about.id.name}, so leave it empty on a new ${cls.name}.`)
     if (mine && version && obj.f[version.name] !== mine.f[version.name]) rt.raise('ObjectOptimisticLockingFailureException', `Row was updated or deleted by another transaction (or unsaved-value mapping was incorrect): [${cls.name}#${rt.str(current)}]`)
     const fresh = !mine
     if (fresh) { mine = rt.construct(cls, [], cls.line); mine.f[about.id.name] = current }
@@ -381,9 +387,10 @@ export function createStore(rt, mapping, settings) {
       const v = obj.f[f.name]
       mine.f[f.name] = f.kind === 'link' && v ? (f.merges ? merge(v.cls, v) : idOf(v) === null ? v : target(new Link(v.cls, idOf(v)), f.lazy) ?? refer(v.cls, idOf(v))) : v
     }
-    for (const f of about.lists) if (f.merges && obj.f[f.name] instanceof JList && !obj.f[f.name].bag?.asleep && obj.f[f.name] !== mine.f[f.name]) mine.f[f.name].items = obj.f[f.name].items.map(v => (isNew(v) && describe(v.cls).generated ? v : merge(v.cls, v)))
-    if (fresh) { session.fresh.push(mine); session.objects.set(handle(cls, current), mine) }
-    return seen(cls, current)
+    if (unborn) persist(mine)
+    else if (fresh) { session.fresh.push(mine); session.objects.set(handle(cls, current), mine) }
+    for (const f of about.lists) if (f.merges && obj.f[f.name] instanceof JList && !obj.f[f.name].bag?.asleep && obj.f[f.name] !== mine.f[f.name]) mine.f[f.name].items = obj.f[f.name].items.map(v => merge(v.cls, v))
+    return seen(cls, idOf(mine))
   }
   /** The row goes when the changes are written. */
   function remove(given) {

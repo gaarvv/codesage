@@ -97,7 +97,7 @@ const GIVES = Object.fromEntries(Object.entries({
   Future: '0 get resultNow; boolean isDone isCancelled cancel', CompletableFuture: '0 join getNow; boolean isCompletedExceptionally complete completeExceptionally; CompletableFuture<0> exceptionally whenComplete orTimeout completeOnTimeout; CompletableFuture<Void> thenAccept thenRun',
   ExecutorService: 'boolean isShutdown isTerminated awaitTermination; void execute shutdown close', CountDownLatch: 'long getCount; void countDown', TimeUnit: 'long toMillis toSeconds toMinutes toNanos',
   InputStream: 'int read available; byte[] readNBytes readAllBytes; long skip; void close', OutputStream: 'void write flush close', ByteArrayOutputStream: 'byte[] toByteArray; int size; String toString; void write writeBytes writeTo reset flush close',
-  Mac: 'byte[] doFinal', MessageDigest: 'byte[] digest', Encoder: 'String encodeToString; Encoder withoutPadding', Decoder: 'byte[] decode', HexFormat: 'String formatHex',
+  Mac: 'byte[] doFinal', MessageDigest: 'byte[] digest', Encoder: 'String encodeToString; Encoder withoutPadding', Decoder: 'byte[] decode', HexFormat: 'String formatHex; byte[] parseHex',
   Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter', Clock: 'Instant instant; long millis',
 }).map(([name, text]) => [name, read(text)]))
 const STATIC = Object.fromEntries(Object.entries({

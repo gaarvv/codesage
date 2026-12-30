@@ -14,6 +14,7 @@ export const RANKS = [
   { name: 'Railway commissioner', from: 5500 },
   { name: 'Minister of transport', from: 8000 },
   { name: 'Legend of the rails', from: 12000 },
+  { name: 'Keeper of the whole network', from: 16000 },
 ]
 
 export function rankFor(xp) {

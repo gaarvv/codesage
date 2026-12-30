@@ -102,9 +102,11 @@ export function reindent(code, step, kind) {
 const KINDS = { java: 'spring', js: 'node', json: 'node', sql: 'sql' }
 /** The same for all files of a project. In other kinds, like YAML, white space means something. */
 export const reindentFiles = (files, step) => Object.fromEntries(Object.entries(files).map(([name, code]) => { const kind = KINDS[name.split('.').at(-1)]; return [name, kind ? reindent(code, step, kind) : code] }))
+/** The language of what a learner writes here. In a Spring Boot course, that can be a script for the database. */
+export const writes = item => (item.file?.endsWith('.sql') ? 'sql' : item.kind)
 /** A lesson, a build or a task with everything the learner begins with, or could have written, in this step. */
 export function inStep(item, step) {
   if (['traffic', 'interview'].includes(item.kind)) return item
-  const all = v => (typeof v === 'string' ? reindent(v, step, item.kind) : v && reindentFiles(v, step))
+  const all = v => (typeof v === 'string' ? reindent(v, step, writes(item)) : v && reindentFiles(v, step))
   return { ...item, ...Object.fromEntries(['starter', 'solution', 'before', 'adds'].filter(k => item[k]).map(k => [k, all(item[k])])) }
 }

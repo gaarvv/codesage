@@ -68,7 +68,9 @@ interface Trips extends JpaRepository<Trip, Long> {
 }
 interface Bookings extends JpaRepository<Booking, Long> { List<Line> findByWhoOrderBySeats(String who); List<Booking> findByTrip(Trip trip); List<Booking> findByTripDestination(String d); List<Booking> findByTripCompanyName(String n); int countByTripId(Long id);
   @Query("SELECT b.who, b.seats FROM Booking b WHERE b.trip.destination = :d ORDER BY b.id") List<Line> lines(String d);
-  @Query("SELECT b.who, sum(b.seats) FROM Booking b GROUP BY b.who ORDER BY sum(b.seats) DESC, b.who") List<Object[]> totals(); }
+  @Query("SELECT b.who, sum(b.seats) FROM Booking b GROUP BY b.who ORDER BY sum(b.seats) DESC, b.who") List<Object[]> totals();
+  @Query("SELECT b.who, count(b) FROM Booking b GROUP BY b.who HAVING sum(b.seats) > :seats AND count(b) < 9 ORDER BY b.who") List<Object[]> big(long seats);
+  @Query("SELECT b.trip.destination, avg(b.seats) FROM Booking b WHERE b.seats > 0 GROUP BY b.trip.destination HAVING avg(b.seats) >= 2 OR b.trip.destination = 'Dorn' ORDER BY avg(b.seats) DESC, b.trip.destination") List<Object[]> average(); }
 ${FULL}
 ${web([['Trips', 'trips'], ['Bookings', 'bookings'], ['Companies', 'companies']], `
   private List<Object> ids(List<Trip> all) { return all.stream().map(t -> (Object) t.getId()).toList(); }
@@ -135,6 +137,8 @@ ${web([['Trips', 'trips'], ['Bookings', 'bookings'], ['Companies', 'companies']]
       case "line" -> bookings.findByWhoOrderBySeats("Ada");
       case "lines" -> bookings.lines("Brill");
       case "totals" -> bookings.totals();
+      case "big" -> bookings.big(2);
+      case "average" -> bookings.average();
       case "trip" -> bookings.findByTrip(trips.getReferenceById(1L)).size();
       case "dest" -> bookings.findByTripDestination("Calder").size();
       case "deep" -> bookings.findByTripCompanyName("Boje").size();
@@ -332,4 +336,25 @@ ${web([['Folders', 'folders'], ['Papers', 'papers']], `
   @GetMapping("/byparent") Object byparent() { return papers.byParent().stream().map(Paper::getTitle).toList(); }
   @GetMapping("/paper/{id}") Object paper(@PathVariable long id) { return papers.findById(id).get(); }`)}`,
     requests: get('/folders', '/down', '/one/y', '/one/m', '/pairs', '/papers', '/copies', '/graph', '/in/b', '/byparent', '/paper/1', '/paper/2', '/paper/3') },
+
+  { name: 'data: lists on objects that bring their own id', sql: true, code: `@Entity class Text { @Id String hash; String words; protected Text() {} Text(String hash, String words) { this.hash = hash; this.words = words; } public String getHash() { return hash; } public String getWords() { return words; } }
+@Entity class Shelf { @Id String hash; @OneToMany(mappedBy = "shelf", cascade = CascadeType.ALL) List<Place> places = new ArrayList<>(); protected Shelf() {} Shelf(String hash) { this.hash = hash; } void add(String path, Text text) { places.add(new Place(this, path, text)); } public String getHash() { return hash; } List<Place> places() { return places; } }
+@Entity class Place { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) Long id; @ManyToOne(fetch = FetchType.LAZY, optional = false) Shelf shelf; String path; @ManyToOne(fetch = FetchType.LAZY, optional = false) Text text; protected Place() {} Place(Shelf shelf, String path, Text text) { this.shelf = shelf; this.path = path; this.text = text; } public Long getId() { return id; } public String getPath() { return path; } public Text getText() { return text; } }
+@Entity class Bench { @Id String hash; @OneToMany(mappedBy = "bench", cascade = CascadeType.ALL) List<Seat> seats = new ArrayList<>(); protected Bench() {} Bench(String hash) { this.hash = hash; } void add(String name) { seats.add(new Seat(this, name)); } public String getHash() { return hash; } }
+@Entity class Seat { @Id @GeneratedValue Long id; @ManyToOne(fetch = FetchType.LAZY) Bench bench; String name; protected Seat() {} Seat(Bench bench, String name) { this.bench = bench; this.name = name; } public Long getId() { return id; } public String getName() { return name; } }
+interface Texts extends JpaRepository<Text, String> {}
+interface Shelves extends JpaRepository<Shelf, String> {}
+interface Benches extends JpaRepository<Bench, String> {}
+interface Places extends JpaRepository<Place, Long> { List<Place> findByShelfOrderByPath(Shelf shelf); @Query("SELECT p FROM Place p JOIN FETCH p.text WHERE p.shelf = :shelf ORDER BY p.path") List<Place> withTexts(Shelf shelf); }
+${web([['Texts', 'texts'], ['Shelves', 'shelves'], ['Places', 'places'], ['Benches', 'benches']], `
+  @GetMapping("/new") @Transactional Object fresh() { Shelf s = new Shelf("s1"); s.add("b", texts.save(new Text("t1", "one"))); s.add("a", texts.save(new Text("t2", "two"))); Shelf saved = shelves.save(s); return List.of(saved == s, saved.places().size(), saved.places().get(0).getId() != null, String.valueOf(s.places().get(0).getId())); }
+  @GetMapping("/loose") Object loose() { Shelf s = new Shelf("s2"); s.add("c", texts.save(new Text("t3", "three"))); s.add("d", texts.findById("t1").get()); return shelves.save(s).getHash(); }
+  @GetMapping("/more") @Transactional Object more() { Shelf s = shelves.findById("s1").get(); s.add("z", texts.findById("t3").get()); return s.places().size(); }
+  @GetMapping("/again") @Transactional Object again() { Shelf s = new Shelf("s1"); s.add("y", texts.getReferenceById("t2")); return shelves.save(s).places().size(); }
+  @GetMapping("/row") @Transactional Object row() { Bench r = new Bench("r"); r.add("1a"); r.add("1b"); return benches.save(r).getHash(); }
+  @GetMapping("/row2") Object row2() { Bench r = new Bench("r2"); r.add("2a"); return benches.save(r).getHash(); }
+  @GetMapping("/in/{h}") Object in(@PathVariable String h) { return places.findByShelfOrderByPath(shelves.getReferenceById(h)).stream().map(p -> p.getPath() + p.getText().getHash()).toList(); }
+  @GetMapping("/texts/{h}") Object texts(@PathVariable String h) { return places.withTexts(shelves.findById(h).get()).stream().map(p -> p.getPath() + p.getText().getWords()).toList(); }
+  @GetMapping("/lost") @Transactional Object lost() { Shelf s = new Shelf("s9"); s.add("q", new Text("nobody", "x")); return shelves.save(s).getHash(); }`)}`,
+    requests: get('/new', '/loose', '/in/s1', '/in/s2', '/more', '/again', '/in/s1', '/row', '/row2', '/texts/s1', '/texts/s2', '/lost', '/in/s9') },
 ]

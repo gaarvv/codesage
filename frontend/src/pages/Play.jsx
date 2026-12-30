@@ -20,7 +20,7 @@ import { useEvenings } from '../components/traffic/useEvenings.js'
 import Visual from '../components/Visual.jsx'
 import WorkBar, { inColumn, Modes, PartHead, Result, useSlow } from '../components/WorkBar.jsx'
 import { fillGaps, gapsFor, pretty } from '../content/gaps.js'
-import { inStep, reindent } from '../content/indent.js'
+import { inStep, reindent, writes } from '../content/indent.js'
 import { inLanguage } from '../content/language.js'
 import { after, DAILY_POOL, levelById } from '../content/lines.js'
 import { loadCourse } from '../content/load.js'
@@ -67,7 +67,7 @@ function Learn({ level, onDone, children }) {
       </div>
       {children ?? (
         <>
-          <Visual visual={level.visual ?? VISUALS[level.id]} code={level.example} kind={level.kind} item={level} onDone={onDone} />
+          <Visual visual={level.visual ?? VISUALS[level.id]} code={level.example} kind={writes(level)} item={level} onDone={onDone} />
           <section className="points">
             <h2>Worth remembering</h2>
             <ul>{level.learn.map(p => <li key={p}><Rich>{p}</Rich></li>)}</ul>
@@ -92,8 +92,8 @@ function Help({ level, code, problem, help, setHelp, onReveal }) {
           ? <button className="btn btn-line" onClick={() => setHelp(h => ({ ...h, hints: h.hints + 1 }))}>{hints === 0 ? 'Show a hint' : 'Show another hint'}</button>
           : !revealed && <button className="btn btn-quiet" onClick={onReveal}>Show the answer</button>}
       </div>
-      {revealed && (level.moments ? <GoodAnswers moments={level.moments} /> : level.kind === 'traffic' ? <Suspense fallback={null}><System text={level.solution} scene={level.scene} label="The answer" /></Suspense> : <CodeBlock kind={level.kind}>{pretty(level)}</CodeBlock>)}
-      {level.kind === 'spring' && <p className="quiet">You don’t need to write imports. They’re added for you.</p>}
+      {revealed && (level.moments ? <GoodAnswers moments={level.moments} /> : level.kind === 'traffic' ? <Suspense fallback={null}><System text={level.solution} scene={level.scene} label="The answer" /></Suspense> : <CodeBlock kind={writes(level)}>{pretty(level)}</CodeBlock>)}
+      {writes(level) === 'spring' && <p className="quiet">You don’t need to write imports. They’re added for you.</p>}
       <AskSage level={level} code={code} problem={problem} onAsked={() => setHelp(h => ({ ...h, asked: true }))} />
     </section>
   )
@@ -145,7 +145,7 @@ function Level({ level }) {
   const key = workKey(level)
   const [work, setWork] = useState({})
   // What you wrote before gets the same step as everything else.
-  const begin = useMemo(() => { const draft = getProgress().drafts[key]; return draft === undefined || byHand ? draft : reindent(draft, step, level.kind) }, [key, byHand, step, level.kind])
+  const begin = useMemo(() => { const draft = getProgress().drafts[key]; return draft === undefined || byHand ? draft : reindent(draft, step, writes(level)) }, [key, byHand, step, level])
   const { code = begin ?? level.starter ?? '', placed = {}, result = null, reward = null } = work[key] ?? {}
   const update = useCallback(change => setWork(all => ({ ...all, [key]: { ...all[key], ...change } })), [key])
   const [picked, setPicked] = useState([])
@@ -265,9 +265,9 @@ function Level({ level }) {
         )}
         {!byHand && (
           <section className="bench-code" aria-label="Your code">
-            {typing ? <Editor key={key} kind={level.kind} schema={schema} value={code} onChange={edit} onRun={run} placeholder="Write your code here" label="Code editor. Press Escape then Tab to leave." />
+            {typing ? <Editor key={key} kind={writes(level)} schema={schema} value={code} onChange={edit} onRun={run} placeholder="Write your code here" label="Code editor. Press Escape then Tab to leave." />
               : building ? <Tiles tiles={level.tiles} order={order} picked={picked} onChange={setPicked} stacked={level.joiner === '\n'} guide={nextTile(level, picked)} />
-              : <Gaps key={`${key} ${round}`} gaps={gaps} kind={level.kind} placed={placed} done={Boolean(reward)} onChange={now => update({ placed: now, ...(result?.early && { result: null }) })} />}
+              : <Gaps key={`${key} ${round}`} gaps={gaps} kind={writes(level)} placed={placed} done={Boolean(reward)} onChange={now => update({ placed: now, ...(result?.early && { result: null }) })} />}
           </section>
         )}
         {!drawn && (

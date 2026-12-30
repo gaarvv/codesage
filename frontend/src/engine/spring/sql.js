@@ -39,9 +39,9 @@ export function questionFor(describe, cls) {
     return at(rest, join(from, f, { kind }), kind)
   }
   /** `what` is a list of columns, or nothing for the whole object. With `always`, the offset is named even if it’s 0. */
-  function select({ what, where, by, group, skip = 0, most = null, always = false } = {}) {
+  function select({ what, where, by, group, having, skip = 0, most = null, always = false } = {}) {
     const head = what ?? columns(root)
-    return `select ${head.join(',')} from ${of.table} ${root.as}${joins.join('')}${where ? ` where ${where}` : ''}${group?.length ? ` group by ${group.join(',')}` : ''}${by?.length ? ` order by ${by.join(',')}` : ''}${skip || always ? ' offset ? rows' : ''}${most === null ? '' : ' fetch first ? rows only'}`
+    return `select ${head.join(',')} from ${of.table} ${root.as}${joins.join('')}${where ? ` where ${where}` : ''}${group?.length ? ` group by ${group.join(',')}` : ''}${having ? ` having ${having}` : ''}${by?.length ? ` order by ${by.join(',')}` : ''}${skip || always ? ' offset ? rows' : ''}${most === null ? '' : ' fetch first ? rows only'}`
   }
   /** The rows of a list: the key to whom they belong comes first. */
   const members = field => { const key = `${root.as}.${of.byName.get(field.by).column}`; return `select ${key},${columns(root, field.by).join(',')} from ${of.table} ${root.as}${joins.join('')} where ${key}=?` }

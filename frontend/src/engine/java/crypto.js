@@ -46,7 +46,15 @@ export function installCrypto(rt) {
   rt.extraMethods.Encoder = { withoutPadding: e => encoder(e.url, false), encodeToString: show }
   rt.extraMethods.Decoder = { decode: read }
   rt.extraStatics.HexFormat = { of: () => new Native('HexFormat') }
-  rt.extraMethods.HexFormat = { formatHex: (_, a) => [...raw(a)].map(b => b.toString(16).padStart(2, '0')).join('') }
+  rt.extraMethods.HexFormat = {
+    parseHex: (_, text) => {
+      if (text.length % 2) raise('IllegalArgumentException', `string is incorrect length: ${text.length}`)
+      const wrong = [...text].findIndex(c => !/[0-9a-f]/i.test(c))
+      if (wrong >= 0) raise('IllegalArgumentException', `found: 1 characters, at index ${wrong}, not a hexadecimal digit: "${text}"`)
+      return bytes(Uint8Array.from({ length: text.length / 2 }, (_, i) => parseInt(text.slice(2 * i, 2 * i + 2), 16)))
+    },
+    formatHex: (_, a) => [...raw(a)].map(b => b.toString(16).padStart(2, '0')).join(''),
+  }
 
   // ---- Hashes and signatures ----
   const unknown = (name, what) => raise('NoSuchAlgorithmException', what === 'Mac' ? `Algorithm ${name} not available` : `${name} MessageDigest not available`)
