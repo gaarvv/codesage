@@ -15,10 +15,9 @@ export function installKafka(rt, { kafka, name, thrown = [] }) {
       const value = rest.at(-1)
       const key = rest.length > 1 ? textOf(rest.at(-2), 'key') : null
       const record = need().send(name, textOf(topic, 'topic'), { key, value: JSON.stringify(toJson(rt, value)), ...(rest.length > 2 && rest[0] !== null && { partition: rest[0] }) })
-      return new Native('CompletableFuture', { result: record })
+      return new Native('CompletableFuture', { done: rt.now(), value: record && new Native('SendResult', record), error: null })
     },
   }
-  rt.extraMethods.CompletableFuture = { join: f => f.result && new Native('SendResult', f.result), get: f => new Native('SendResult', f.result), whenComplete: (f, done) => { rt.fn(done)(new Native('SendResult', f.result), null); return f } }
   rt.extraMethods.ConsumerRecord = { key: r => r.record.key, value: r => r.record.value, topic: r => r.record.topic, partition: r => r.record.partition, offset: r => r.record.offset }
 
   rt.extraConstruct.StringJacksonJsonMessageConverter = () => new Native('StringJacksonJsonMessageConverter')

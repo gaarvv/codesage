@@ -1,4 +1,6 @@
 // The slice of Java's standard library that the lessons use.
+import { STREAM_TYPES } from './streams.js'
+import { THREAD_TYPES } from './threads.js'
 import { Chr, ClassRef, Dbl, exact, JArray, JEntry, JList, JMap, JOptional, JSet, JStream, JObj, JView, LONG_MAX, Native, num, typeName } from './values.js'
 import { JavaError } from './parser.js'
 import { REFLECT_TYPES } from './reflect.js'
@@ -638,12 +640,12 @@ export function createLibrary(rt) {
       floorDiv: (a, b) => (b === 0 ? raise('ArithmeticException', '/ by zero') : Math.floor(a / b)), ceilDiv: (a, b) => (b === 0 ? raise('ArithmeticException', '/ by zero') : Math.ceil(a / b) + 0), floorMod: (a, b) => (b === 0 ? raise('ArithmeticException', '/ by zero') : ((a % b) + b) % b),
       addExact: strictly((a, b) => a + b), subtractExact: strictly((a, b) => a - b), multiplyExact: strictly((a, b) => a * b), toIntExact: a => strictly(x => x)(a, 0, false), negateExact: strictly(a => -a), incrementExact: strictly(a => a + 1n), decrementExact: strictly(a => a - 1n),
     },
-    Integer: wrap(false), Long: wrap(true),
-    Double: { parseDouble: s => (Number.isNaN(Number(s)) || !s?.trim() ? raise('NumberFormatException', s === null ? null : s.trim() ? `For input string: "${s}"` : 'empty String') : D(Number(s))), valueOf: v => D(num(typeof v === 'string' ? Number(v) : v)), compare, toString: v => str(v), isNaN: v => Number.isNaN(num(v)), sum: (a, b) => D(num(a) + num(b)), max: (a, b) => D(Math.max(num(a), num(b))), min: (a, b) => D(Math.min(num(a), num(b))) },
-    Boolean: { parseBoolean: s => s?.toLowerCase() === 'true', valueOf: s => s === true || s === 'true', toString: v => str(v), compare, logicalAnd: (a, b) => a && b, logicalOr: (a, b) => a || b },
+    Integer: { ...wrap(false), hashCode: v => hash(v) }, Long: { ...wrap(true), hashCode: v => { const n = BigInt.asUintN(64, BigInt(exact(v))); return Number(BigInt.asIntN(32, n ^ (n >> 32n))) } },
+    Double: { hashCode: v => hash(v), parseDouble: s => (Number.isNaN(Number(s)) || !s?.trim() ? raise('NumberFormatException', s === null ? null : s.trim() ? `For input string: "${s}"` : 'empty String') : D(Number(s))), valueOf: v => D(num(typeof v === 'string' ? Number(v) : v)), compare, toString: v => str(v), isNaN: v => Number.isNaN(num(v)), sum: (a, b) => D(num(a) + num(b)), max: (a, b) => D(Math.max(num(a), num(b))), min: (a, b) => D(Math.min(num(a), num(b))) },
+    Boolean: { hashCode: v => hash(v), parseBoolean: s => s?.toLowerCase() === 'true', valueOf: s => s === true || s === 'true', toString: v => str(v), compare, logicalAnd: (a, b) => a && b, logicalOr: (a, b) => a || b },
     String: { valueOf: v => (v instanceof JArray ? v.items.map(str).join('') : str(v)), format: (p, ...a) => format(p, a), join: (gap, ...a) => (a.length === 1 && typeof a[0] !== 'string' ? itemsOf(a[0]) : a).map(str).join(gap) },
     Character: {
-      isDigit: letter(/\d/), isLetter: letter(/\p{L}/u), isLetterOrDigit: letter(/[\p{L}\p{Nd}]/u), isAlphabetic: letter(/\p{L}/u), isWhitespace: letter(/\s/), isUpperCase: letter(/\p{Lu}/u), isLowerCase: letter(/\p{Ll}/u),
+      hashCode: v => hash(v), isDigit: letter(/\d/), isLetter: letter(/\p{L}/u), isLetterOrDigit: letter(/[\p{L}\p{Nd}]/u), isAlphabetic: letter(/\p{L}/u), isWhitespace: letter(/\s/), isUpperCase: letter(/\p{Lu}/u), isLowerCase: letter(/\p{Ll}/u),
       toUpperCase: c => new Chr(c.v.toUpperCase()), toLowerCase: c => new Chr(c.v.toLowerCase()), getNumericValue: c => (/\d/.test(c.v) ? Number(c.v) : /[a-z]/i.test(c.v) ? c.v.toLowerCase().charCodeAt(0) - 87 : -1), toString: c => str(c), valueOf: c => c, compare: (a, b) => num(a) - num(b),
     },
     LoggerFactory: { getLogger: () => new Native('Logger') },
@@ -725,12 +727,12 @@ export const TABLES = {
 export const LIBRARY_TYPES = new Set([...Object.keys(TABLES), ...`Object String Integer Long Double Float Boolean Character Short Byte Number Void Iterable CharSequence Comparable Comparator Arrays Collections Collectors
   Function BiFunction Supplier Callable Consumer BiConsumer Predicate BiPredicate UnaryOperator BinaryOperator Runnable BooleanSupplier IntSupplier LongSupplier DoubleSupplier IntPredicate IntFunction IntUnaryOperator IntBinaryOperator IntConsumer
   LongFunction LongUnaryOperator LongBinaryOperator DoubleUnaryOperator DoubleBinaryOperator DoubleFunction ToIntFunction ToLongFunction ToDoubleFunction ToIntBiFunction ToLongBiFunction ToDoubleBiFunction IntToLongFunction ObjIntConsumer
-  Objects Math System Thread ThreadLocalRandom AbstractMap SimpleEntry Class Logger LoggerFactory Override Record Enum ${REFLECT_TYPES.join(' ')}`.split(/\s+/)])
+  Objects Math System Thread ThreadLocalRandom AbstractMap SimpleEntry Class Logger LoggerFactory Override Record Enum Executors AutoCloseable Closeable ${[...REFLECT_TYPES, ...THREAD_TYPES.filter(n => n !== 'ThreadBuilder'), ...STREAM_TYPES].join(' ')}`.split(/\s+/)])
 
 const THREADS = 'The checks call your code from several threads by themselves, so you only write the class that has to cope.'
 /** Real Java has these. What to do instead, here. */
 export const ELSEWHERE = {
   BigDecimal: 'Count whole cents in a long. That’s exact as well.', BigInteger: 'Use a long.', Scanner: 'Nobody can type anything here. Take the value as a parameter.', Vector: 'Use an ArrayList.', Hashtable: 'Use a HashMap, or a ConcurrentHashMap if several threads use it.',
-  ExecutorService: THREADS, Executors: THREADS, CompletableFuture: THREADS, Future: THREADS, CountDownLatch: THREADS, Condition: 'Use synchronized or a ReentrantLock. Waiting for a signal isn’t part of this course.', Timer: THREADS, ScheduledExecutorService: THREADS,
+  Condition: 'Use synchronized or a ReentrantLock. Waiting for a signal isn’t part of this course.', Timer: THREADS, ScheduledExecutorService: THREADS, BlockingQueue: THREADS, LinkedBlockingQueue: THREADS,
   Date: 'Use LocalDateTime or Instant.', Calendar: 'Use LocalDate or LocalDateTime.', File: 'There are no files here.', Files: 'There are no files here.',
 }

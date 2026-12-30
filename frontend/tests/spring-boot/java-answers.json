@@ -387,5 +387,79 @@
   "null [c, a] 2",
   "[a, c] 9",
   "[d, a] null"
+ ],
+ "letters that go into a byte": [
+  "65 -56 true [65, -56, 13, 0] 97",
+  "6 hé 5",
+  "StringIndexOutOfBoundsException: Range [4, 4 + 5) out of bounds for length 6",
+  "bc xy"
+ ],
+ "streams of bytes": [
+  "5 Abcef 5",
+  "* 1 10",
+  "4 $4 PING -1 -1 0",
+  "255"
+ ],
+ "the hash of a plain value": [
+  "1231 -7 4 0 1073217536 97"
+ ],
+ "threads take as long as the slowest": [
+  "true true true",
+  "3 false",
+  "Bo false false",
+  "IllegalThreadStateException: null"
+ ],
+ "futures of a virtual pool": [
+  "false 7 true 7"
+ ],
+ "two threads for four tasks": [
+  "false",
+  "pool-0",
+  "pool-1",
+  "pool-2",
+  "pool-3",
+  "4"
+ ],
+ "what a task throws comes out at get": [
+  "java.lang.ArithmeticException: / by zero | / by zero | java.util.concurrent.ExecutionException: java.lang.ArithmeticException: / by zero",
+  "late null",
+  "true true true",
+  "refused"
+ ],
+ "futures that go on": [
+  "13 null 30 3",
+  "CompletionException: java.lang.IllegalStateException: no",
+  "9 null CompletionException no true",
+  "java.lang.IllegalStateException: no",
+  "java.lang.IllegalStateException: no IllegalStateException",
+  "CompletionException: java.lang.IllegalStateException: no",
+  "saw 3 null",
+  "3",
+  "false 5 -1",
+  "CompletionException: java.util.concurrent.TimeoutException",
+  "1",
+  "false true false yes"
+ ],
+ "a try that closes what it opened": [
+  "in a b",
+  "caught",
+  "last",
+  "[open a, open b, close b, close a]",
+  "x 1 stuck",
+  "fine so far",
+  "stuck 0",
+  "true",
+  "5"
+ ],
+ "a map that throws out the eldest": [
+  "[a, c] 2"
+ ],
+ "a latch, and a value for each thread": [
+  "2 false",
+  "0",
+  "nobody",
+  "Ada",
+  "nobody",
+  "120 SECONDS 3000"
  ]
 }

@@ -384,8 +384,21 @@ export function parse(code, firstLine = 1) {
   }
 
   function tryStatement(line) {
-    if (is('(')) fail('try with resources isn’t available here. Use a plain try { }.')
-    const body = block()
+    const opened = []
+    if (accept('(')) {
+      do {
+        modifiers()
+        const at = peek().line
+        const t = localType()
+        if (!t) fail('Open something in the brackets of try, like var pool = …')
+        const id = name('a name for what you open')
+        expect('=')
+        opened.push({ t: 'using', name: id, decl: { t: 'variables', type: t, vars: [{ name: id, value: expression() }], fixed: true, line: at }, line: at })
+      } while (accept(';') && !is(')'))
+      expect(')')
+    }
+    const inside = block()
+    const body = opened.reduceRight((within, u) => ({ t: 'block', body: [{ ...u, body: within }], line }), inside)
     const catches = []
     while (accept('catch')) {
       expect('(')
@@ -397,7 +410,7 @@ export function parse(code, firstLine = 1) {
       catches.push({ types, name: id, body: block() })
     }
     const last = accept('finally') ? block() : null
-    if (!catches.length && !last) fail('try needs a catch or a finally after it', line)
+    if (!catches.length && !last && !opened.length) fail('try needs a catch or a finally after it', line)
     return { t: 'try', body, catches, last, line }
   }
 

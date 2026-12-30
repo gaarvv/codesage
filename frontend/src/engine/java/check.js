@@ -3,7 +3,7 @@
 import { JavaError } from './parser.js'
 import { createLibrary, ELSEWHERE, LIBRARY_TYPES, TABLES } from './library.js'
 import { isLabel, META } from './reflect.js'
-import { constantOf, createTypes, elementOf, FACES, gives, givesStatic, isBox, isPrimitive, isText, LIBRARY_THROWS, NOTHING, plain, together, type } from './types.js'
+import { constantOf, createTypes, elementOf, FACES, gives, givesStatic, isBox, isPrimitive, isText, libraryThrows, NOTHING, plain, together, type } from './types.js'
 import { called, didYouMean, EXCEPTIONS, showType } from './values.js'
 
 const PRIMITIVES = new Set(['int', 'long', 'double', 'float', 'boolean', 'char', 'byte', 'short', 'void', 'var'])
@@ -142,14 +142,14 @@ export function check(program, known) {
     if (s.t === 'block') return s.body.some(breaks)
     if (s.t === 'if') return breaks(s.then) || breaks(s.otherwise)
     if (s.t === 'try') return breaks(s.body) || s.catches.some(c => breaks(c.body))
-    if (s.t === 'synchronized') return breaks(s.body)
+    if (s.t === 'synchronized' || s.t === 'using') return breaks(s.body)
     return false
   }
   function finishes(s) {
     switch (s.t) {
       case 'return': case 'throw': case 'break': case 'continue': case 'yield': return false
       case 'block': return s.body.every(finishes)
-      case 'synchronized': return finishes(s.body)
+      case 'synchronized': case 'using': return finishes(s.body)
       case 'label': return finishes(s.body) || leaves(s.body, s.name)
       case 'if': return !s.otherwise || finishes(s.then) || finishes(s.otherwise)
       case 'while': case 'for': return !always(s.test) || breaks(s.body)
@@ -171,7 +171,7 @@ export function check(program, known) {
       case 'block': return s.body.flatMap(returnsIn)
       case 'if': return [...returnsIn(s.then), ...returnsIn(s.otherwise)]
       case 'try': return [...returnsIn(s.body), ...s.catches.flatMap(c => returnsIn(c.body)), ...returnsIn(s.last)]
-      case 'while': case 'do': case 'for': case 'forEach': case 'synchronized': case 'label': return returnsIn(s.body)
+      case 'while': case 'do': case 'for': case 'forEach': case 'synchronized': case 'using': case 'label': return returnsIn(s.body)
       case 'expression': return s.value.t === 'switch' ? s.value.cases.flatMap(c => returnsIn(c.body)) : []
       default: return []
     }
@@ -295,7 +295,7 @@ export function check(program, known) {
     function callOn(t, n, given) {
       const target = classes.get(t.name)
       if (t.isClass) {
-        if (!target) { announce(LIBRARY_THROWS[`${t.name}.${n.name}`], `${t.name}.${n.name}()`, n.line); n.long = given.some(g => plain(g) === 'long'); return givesStatic(t.name, n.name, given) }
+        if (!target) { announce(libraryThrows(t.name, n.name, given), `${t.name}.${n.name}()`, n.line); n.long = given.some(g => plain(g) === 'long'); return givesStatic(t.name, n.name, given) }
         const options = methodsOf(typeOf(target), n.name).filter(o => o.mods.has('static'))
         if (!options.length) return n.name === 'values' ? type(t.name, [], 1) : n.name === 'valueOf' ? type(t.name) : null
         const hit = settle(n, options, given, `${called(target)}.${n.name}`)
@@ -313,7 +313,7 @@ export function check(program, known) {
           n.byValue = !given[0] || !isPrimitive(given[0])
           return isA(t.name, 'Map') ? t.args[1] ?? null : isA(t.name, 'List') && !n.byValue ? t.args[0] ?? null : type('boolean')
         }
-        announce(LIBRARY_THROWS[`${t.name}.${n.name}`], `${n.name}()`, n.line)
+        announce(libraryThrows(t.name, n.name, given), `${n.name}()`, n.line)
         return gives(t, n.name)
       }
       const options = methodsOf(t, n.name)
@@ -550,6 +550,15 @@ export function check(program, known) {
           if (isPrimitive(t)) fail(`synchronized needs an object to lock, not ${t.name}`, s.line)
           return stmt(s.body, env)
         }
+        case 'using': {
+          const inner = open(env)
+          stmt(s.decl, inner)
+          const t = inner.vars.get(s.name)?.type
+          const own = t && classes.get(t.name)
+          if (own && isA(own.name, 'AutoCloseable') === false) fail(`${show(t)} can’t be opened in the brackets of try, because it isn’t AutoCloseable`, s.line, `Write class ${own.name} implements AutoCloseable, and give it a method close().`)
+          if (t) announce(own ? family(own).flatMap(c => c.methods).find(m => m.name === 'close' && !m.params.length)?.throws : libraryThrows(t.name, 'close', []), `close(), which happens at the end of this try,`, s.line)
+          return stmt(s.body, inner)
+        }
         case 'try': {
           const before = [allowed, raised]
           if (allowed) allowed = [...allowed, ...s.catches.flatMap(c => c.types.map(t => t.name))]
@@ -739,4 +748,4 @@ export function check(program, known) {
 }
 
 /** Classes of the library that a class can extend, or that can be made on the spot. */
-const LIBRARY_CLASSES = new Set(['Object', 'Thread', 'ArrayList', 'LinkedList', 'ArrayDeque', 'PriorityQueue', 'HashMap', 'LinkedHashMap', 'TreeMap', 'HashSet', 'LinkedHashSet', 'TreeSet', 'Stack', 'ConcurrentHashMap'])
+const LIBRARY_CLASSES = new Set(['Object', 'Thread', 'ArrayList', 'LinkedList', 'ArrayDeque', 'PriorityQueue', 'HashMap', 'LinkedHashMap', 'TreeMap', 'HashSet', 'LinkedHashSet', 'TreeSet', 'Stack', 'ConcurrentHashMap', 'InputStream', 'OutputStream'])

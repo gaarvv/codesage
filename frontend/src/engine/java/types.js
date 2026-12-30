@@ -28,7 +28,7 @@ export function together(a, b) {
 export const FACES = {
   Comparable: ['compareTo/1'], Comparator: ['compare/2'], Runnable: ['run/0'], Callable: ['call/0'], Iterable: ['iterator/0'], Iterator: ['hasNext/0', 'next/0'],
   Supplier: ['get/0'], Function: ['apply/1'], BiFunction: ['apply/2'], UnaryOperator: ['apply/1'], BinaryOperator: ['apply/2'], Predicate: ['test/1'], BiPredicate: ['test/2'],
-  Consumer: ['accept/1'], BiConsumer: ['accept/2'], CommandLineRunner: ['run/1'], InvocationHandler: ['invoke/3'],
+  AutoCloseable: ['close/0'], Closeable: ['close/0'], Consumer: ['accept/1'], BiConsumer: ['accept/2'], CommandLineRunner: ['run/1'], InvocationHandler: ['invoke/3'],
 }
 
 export const ABOVE = {
@@ -36,14 +36,29 @@ export const ABOVE = {
   HashSet: ['Set'], LinkedHashSet: ['HashSet'], TreeSet: ['SortedSet'], NavigableSet: ['SortedSet'], SortedSet: ['Set'], EnumSet: ['Set'], KeySetView: ['Set'], Set: ['Collection'], Collection: ['Iterable'], Iterable: [],
   HashMap: ['Map'], LinkedHashMap: ['HashMap'], TreeMap: ['SortedMap'], NavigableMap: ['SortedMap'], SortedMap: ['Map'], ConcurrentHashMap: ['ConcurrentMap'], ConcurrentMap: ['Map'], EnumMap: ['Map'], Map: [],
   ReentrantLock: ['Lock'], Lock: [], ReentrantReadWriteLock: ['ReadWriteLock'], ReadWriteLock: [], Semaphore: [],
+  CompletableFuture: ['Future'], Future: [], ExecutorService: ['Executor'], Executor: [], CountDownLatch: [], ThreadLocal: [], Thread: [], TimeUnit: [],
+  ByteArrayInputStream: ['InputStream'], BufferedInputStream: ['InputStream'], InputStream: [], ByteArrayOutputStream: ['OutputStream'], BufferedOutputStream: ['OutputStream'], OutputStream: [],
 }
 /** What the library's own methods throw, if Java wants somebody to deal with it. */
-export const LIBRARY_THROWS = Object.fromEntries(Object.entries({
+const LIBRARY_THROWS = Object.fromEntries(Object.entries({
   'Thread.sleep': 'InterruptedException', 'Semaphore.acquire': 'InterruptedException', 'Lock.lockInterruptibly': 'InterruptedException', 'ReentrantLock.lockInterruptibly': 'InterruptedException', 'Callable.call': 'Exception',
   'Constructor.newInstance': 'InstantiationException IllegalAccessException InvocationTargetException', 'Method.invoke': 'IllegalAccessException InvocationTargetException', 'Class.getDeclaredMethod': 'NoSuchMethodException', 'Class.getDeclaredConstructor': 'NoSuchMethodException', 'Field.get': 'IllegalAccessException', 'Field.set': 'IllegalAccessException',
   'FilterChain.doFilter': 'IOException ServletException', 'HttpServletResponse.sendError': 'IOException', 'HttpServletResponse.getWriter': 'IOException',
+  'Thread.join': 'InterruptedException', 'Future.get': 'InterruptedException ExecutionException', 'CompletableFuture.get': 'InterruptedException ExecutionException', 'CountDownLatch.await': 'InterruptedException', 'TimeUnit.sleep': 'InterruptedException',
+  'ExecutorService.awaitTermination': 'InterruptedException', 'ExecutorService.invokeAll': 'InterruptedException',
+  ...Object.fromEntries(['InputStream', 'BufferedInputStream'].flatMap(c => ['read', 'readNBytes', 'readAllBytes', 'available', 'skip', 'reset', 'close'].map(m => [`${c}.${m}`, 'IOException']))),
+  ...Object.fromEntries(['OutputStream', 'BufferedOutputStream'].flatMap(c => ['write', 'flush', 'close'].map(m => [`${c}.${m}`, 'IOException']))),
+  'ByteArrayInputStream.readNBytes': 'IOException', 'ByteArrayInputStream.close': 'IOException', 'ByteArrayOutputStream.writeTo': 'IOException', 'ByteArrayOutputStream.close': 'IOException', 'ByteArrayOutputStream.write': 'IOException',
   'Mac.getInstance': 'NoSuchAlgorithmException', 'Mac.init': 'InvalidKeyException', 'MessageDigest.getInstance': 'NoSuchAlgorithmException',
 }).map(([what, names]) => [what, names.split(' ').map(name => ({ name, args: [], dims: 0 }))]))
+
+/** Of the three write() of a ByteArrayOutputStream, only the one for a whole array says that it may fail. And get(n, unit) may be too late. */
+export function libraryThrows(owner, method, given) {
+  const what = LIBRARY_THROWS[`${owner}.${method}`]
+  if (owner === 'ByteArrayOutputStream' && method === 'write' && !(given.length === 1 && (!given[0] || given[0].dims))) return undefined
+  if (/Future$/.test(owner) && method === 'get' && given.length === 2) return [...what, type('TimeoutException')]
+  return what
+}
 
 /** Is ArrayList a List? */
 export const under = (a, b) => a === b || (ABOVE[a] ?? []).some(x => under(x, b))
@@ -78,14 +93,19 @@ const GIVES = Object.fromEntries(Object.entries({
   Constructor: 'String getName; Class getDeclaringClass; int getParameterCount; Class[] getParameterTypes; Parameter[] getParameters; boolean isAnnotationPresent; void setAccessible',
   Method: 'String getName; Class getDeclaringClass getReturnType; int getParameterCount; Class[] getParameterTypes; Parameter[] getParameters; boolean isAnnotationPresent; void setAccessible',
   Parameter: 'String getName; Class getType; boolean isAnnotationPresent', Field: 'String getName; Class getType; boolean isAnnotationPresent; void setAccessible set', RecordComponent: 'String getName; Class getType; Method getAccessor; boolean isAnnotationPresent', ParameterizedType: 'Type[] getActualTypeArguments; Type getRawType; String getTypeName',
+  Thread: 'String getName; boolean isVirtual isDaemon isAlive isInterrupted; long threadId; void start run join interrupt setName setDaemon', ThreadBuilder: 'ThreadBuilder name daemon; Thread start unstarted', ThreadLocal: '0 get; void set remove',
+  Future: '0 get resultNow; boolean isDone isCancelled cancel', CompletableFuture: '0 join getNow; boolean isCompletedExceptionally complete completeExceptionally; CompletableFuture<0> exceptionally whenComplete orTimeout completeOnTimeout; CompletableFuture<Void> thenAccept thenRun',
+  ExecutorService: 'boolean isShutdown isTerminated awaitTermination; void execute shutdown close', CountDownLatch: 'long getCount; void countDown', TimeUnit: 'long toMillis toSeconds toMinutes toNanos',
+  InputStream: 'int read available; byte[] readNBytes readAllBytes; long skip; void close', OutputStream: 'void write flush close', ByteArrayOutputStream: 'byte[] toByteArray; int size; String toString; void write writeBytes writeTo reset flush close',
   Mac: 'byte[] doFinal', MessageDigest: 'byte[] digest', Encoder: 'String encodeToString; Encoder withoutPadding', Decoder: 'byte[] decode', HexFormat: 'String formatHex',
   Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter', Clock: 'Instant instant; long millis',
 }).map(([name, text]) => [name, read(text)]))
 const STATIC = Object.fromEntries(Object.entries({
-  Integer: 'int parseInt compare signum sum max min; Integer valueOf; String toString toBinaryString toOctalString toHexString', Long: 'long parseLong sum max min; int compare signum; Long valueOf; String toString toBinaryString toOctalString toHexString', Double: 'double parseDouble sum max min; int compare; Double valueOf; String toString',
-  Boolean: 'boolean parseBoolean; Boolean valueOf; String toString', Character: 'boolean isDigit isLetter isLetterOrDigit isWhitespace isUpperCase isLowerCase; char toUpperCase toLowerCase; int getNumericValue compare; Character valueOf; String toString',
+  Integer: 'int hashCode parseInt compare signum sum max min; Integer valueOf; String toString toBinaryString toOctalString toHexString', Long: 'long parseLong sum max min; int hashCode compare signum; Long valueOf; String toString toBinaryString toOctalString toHexString', Double: 'double parseDouble sum max min; int hashCode compare; Double valueOf; String toString',
+  Boolean: 'boolean parseBoolean; int hashCode; Boolean valueOf; String toString', Character: 'boolean isDigit isLetter isLetterOrDigit isWhitespace isUpperCase isLowerCase; char toUpperCase toLowerCase; int getNumericValue compare hashCode; Character valueOf; String toString',
   String: 'String valueOf format join', System: 'long currentTimeMillis nanoTime; String lineSeparator', Objects: 'boolean equals isNull nonNull; int hash hashCode compare; String toString',
   Math: 'double sqrt pow floor ceil random log log10 exp hypot sin cos tan asin acos atan atan2 cbrt toRadians toDegrees; int toIntExact', IntStream: 'IntStream range rangeClosed of iterate generate', Arrays: 'String toString; boolean equals', Collections: 'int frequency',
+  Thread: 'Thread currentThread startVirtualThread; ThreadBuilder ofVirtual ofPlatform; void sleep', Executors: 'ExecutorService newFixedThreadPool newSingleThreadExecutor newCachedThreadPool newVirtualThreadPerTaskExecutor', CompletableFuture: 'CompletableFuture<Void> runAsync allOf',
   Mac: 'Mac getInstance', MessageDigest: 'MessageDigest getInstance; boolean isEqual', Base64: 'Encoder getEncoder getUrlEncoder; Decoder getDecoder getUrlDecoder', HexFormat: 'HexFormat of',
   LocalTime: 'LocalTime now of parse', LocalDate: 'LocalDate now of parse', LocalDateTime: 'LocalDateTime now of parse', Instant: 'Instant now ofEpochSecond parse', Duration: 'Duration ofSeconds ofMinutes ofHours ofDays ofMillis between', Clock: 'Clock systemUTC systemDefaultZone fixed',
 }).map(([name, text]) => [name, read(text)]))
@@ -170,7 +190,7 @@ export function createTypes(classes) {
       if (!p) return isText(from) || classes.has(from.name) || library(from) ? 'no' : null
       if (p === q) return 'yes'
       if (p === 'boolean' || q === 'boolean') return 'no'
-      if (from.fixed && p === 'int' && small(q)) return 'yes' // char c = 65
+      if (from.fixed && (p === 'int' || p === 'char') && small(q)) return 'yes' // char c = 65, byte b = '\n'
       return q === 'char' || (q === 'short' && p === 'char') || SIZE[p] > SIZE[q] ? 'lossy' : 'yes'
     }
     if (q) {

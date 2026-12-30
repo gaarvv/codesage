@@ -104,6 +104,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, 'ObjectProvider'])
   rt.now = () => world.now
   rt.pass = ms => { world.now += ms }
+  rt.setTime = at => { world.now = at }
   rt.functional = new Set(['UserDetailsService'])
   Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], Authentication: ['Principal'], GrantedAuthority: ['SimpleGrantedAuthority'], TypedTuple: ['DefaultTypedTuple'], HttpStatus: ['HttpStatusCode'], StringJacksonJsonMessageConverter: ['RecordMessageConverter'] })
   const security = installSecurity(rt)

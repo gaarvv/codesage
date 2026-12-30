@@ -72,7 +72,7 @@ export const EXCEPTIONS = {
   IndexOutOfBoundsException: 'RuntimeException', NoSuchElementException: 'RuntimeException', NumberFormatException: 'IllegalArgumentException',
   ConcurrentModificationException: 'RuntimeException', IllegalMonitorStateException: 'RuntimeException', EmptyStackException: 'RuntimeException',
   NegativeArraySizeException: 'RuntimeException', ArrayIndexOutOfBoundsException: 'IndexOutOfBoundsException', StringIndexOutOfBoundsException: 'IndexOutOfBoundsException',
-  CloneNotSupportedException: 'Exception', TimeoutException: 'Exception',
+  CloneNotSupportedException: 'Exception', TimeoutException: 'Exception', ExecutionException: 'Exception', CompletionException: 'RuntimeException', CancellationException: 'IllegalStateException', RejectedExecutionException: 'RuntimeException', IllegalThreadStateException: 'IllegalArgumentException',
   ReflectiveOperationException: 'Exception', InstantiationException: 'ReflectiveOperationException', IllegalAccessException: 'ReflectiveOperationException', InvocationTargetException: 'ReflectiveOperationException', NoSuchMethodException: 'ReflectiveOperationException', ClassNotFoundException: 'ReflectiveOperationException',
   IOException: 'Exception', InterruptedException: 'Exception', ConnectException: 'IOException', HttpTimeoutException: 'IOException',
   GeneralSecurityException: 'Exception', NoSuchAlgorithmException: 'GeneralSecurityException', InvalidKeyException: 'GeneralSecurityException',

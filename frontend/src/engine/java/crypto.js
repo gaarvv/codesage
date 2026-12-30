@@ -14,9 +14,17 @@ export function installCrypto(rt) {
   const join = parts => { const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { all.set(p, at); at += p.length } return all }
 
   rt.extraConstants.StandardCharsets = { UTF_8: new Native('Charset', { text: 'UTF-8' }) }
+  rt.bytesFrom = bytes
   rt.bytesOf = s => bytes(new TextEncoder().encode(s))
+  rt.textOf = list => new TextDecoder('utf-8', { ignoreBOM: true }).decode(Uint8Array.from(list))
   const text = library.construct.String
-  rt.extraConstruct.String = (v, ...more) => (v instanceof JArray && v.of?.name === 'byte' ? new TextDecoder().decode(raw(v)) : text(v, ...more))
+  rt.extraConstruct.String = (v, ...more) => {
+    if (!(v instanceof JArray)) return text(v, ...more)
+    const [from, length] = typeof more[0] === 'number' ? more : [0, v.items.length]
+    if (from < 0 || length < 0 || from + length > v.items.length) raise('StringIndexOutOfBoundsException', `Range [${from}, ${from} + ${length}) out of bounds for length ${v.items.length}`)
+    const part = v.items.slice(from, from + length)
+    return v.of?.name === 'byte' ? rt.textOf(part) : part.map(rt.str).join('')
+  }
 
   // ---- Base64 ----
   const encoder = (url, pad = true) => new Native('Encoder', { url, pad })

@@ -7,7 +7,7 @@ class Probe {
   private final List<String> out = new ArrayList<>();
   private void say(Object... values) { out.add(Arrays.stream(values).map(String::valueOf).collect(Collectors.joining(" "))); }
   private void fails(Runnable action) { try { action.run(); out.add("fine"); } catch (RuntimeException e) { out.add(e.getClass().getSimpleName() + ": " + e.getMessage()); } }
-  @GetMapping("/") List<String> go() {
+  @GetMapping("/") List<String> go() throws Exception {
 ${body}
     return out;
   }
@@ -345,9 +345,63 @@ class Outer { private final String name = "outer"; Inner make() { return new Inn
   private final int most; private final Map<K, Node<K, V>> nodes = new HashMap<>(); private final Node<K, V> first = new Node<>(null, null), last = new Node<>(null, null); Lru(int most) { this.most = most; first.after = last; last.before = first; }
   V get(K key) { Node<K, V> n = nodes.get(key); if (n == null) return null; cut(n); add(n); return n.value; } void put(K key, V value) { Node<K, V> n = nodes.get(key); if (n != null) { n.value = value; cut(n); add(n); return; } if (nodes.size() == most) { Node<K, V> old = last.before; cut(old); nodes.remove(old.key); } n = new Node<>(key, value); nodes.put(key, n); add(n); }
   private void cut(Node<K, V> n) { n.before.after = n.after; n.after.before = n.before; } private void add(Node<K, V> n) { n.after = first.after; n.before = first; first.after.before = n; first.after = n; } int size() { return nodes.size(); } List<K> keys() { List<K> out = new ArrayList<>(); for (Node<K, V> n = first.after; n != last; n = n.after) out.add(n.key); return out; } }`),
+  java('letters that go into a byte', `
+    byte[] b = new byte[4]; b[0] = 65; b[1] = (byte) 200; b[2] = '\\r'; say(b[0], b[1], b[2] == '\\r', Arrays.toString(b), (byte) 'a');
+    byte[] text = "héllo".getBytes(StandardCharsets.UTF_8); say(text.length, new String(text, 0, 3, StandardCharsets.UTF_8), new String(text, StandardCharsets.UTF_8).length());
+    fails(() -> new String(text, 4, 5, StandardCharsets.UTF_8));
+    say(new String(new char[]{'a', 'b', 'c'}, 1, 2), String.valueOf(new char[]{'x', 'y'}));`),
+  java('streams of bytes', `
+    ByteArrayOutputStream out1 = new ByteArrayOutputStream(); out1.write(65); out1.write("bc".getBytes(StandardCharsets.UTF_8)); out1.write(new byte[]{'d', 'e', 'f'}, 1, 2); say(out1.size(), out1.toString(StandardCharsets.UTF_8), out1.toByteArray().length);
+    InputStream in = new ByteArrayInputStream("*1\\r\\n$4\\r\\nPING\\r\\n".getBytes(StandardCharsets.UTF_8)); say((char) in.read(), new String(in.readNBytes(3), StandardCharsets.UTF_8).trim(), in.available());
+    byte[] some = new byte[4]; say(in.read(some), new String(some, StandardCharsets.UTF_8).trim(), new String(in.readAllBytes(), StandardCharsets.UTF_8).trim(), in.read(), in.read(some), in.readNBytes(3).length);
+    say(new ByteArrayInputStream(new byte[]{-1, -128, 127}).read());`),
+  java('the hash of a plain value', 'say(Boolean.hashCode(true), Integer.hashCode(-7), Long.hashCode(-5L), Long.hashCode(4294967297L), Double.hashCode(1.5), Character.hashCode(\'a\'));'),
+  java('threads take as long as the slowest', `
+    long t = System.currentTimeMillis(); List<Thread> all = new ArrayList<>();
+    for (int i = 1; i <= 3; i++) { int n = i; all.add(Thread.ofVirtual().start(() -> { try { Thread.sleep(100 * n); } catch (InterruptedException e) { } })); }
+    say(all.get(2).isAlive(), all.get(0).isVirtual(), all.get(0).getName().isEmpty()); for (Thread x : all) { x.join(); } say((System.currentTimeMillis() - t) / 100, all.get(2).isAlive());
+    Thread named = new Thread(() -> { }, "Bo"); say(named.getName(), named.isAlive(), named.isVirtual()); named.start(); named.join(); fails(named::start);`),
+  java('futures of a virtual pool', `
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) { Future<Integer> f = pool.submit(() -> { Thread.sleep(300); return 7; }); say(f.isDone(), f.get(), f.isDone(), f.resultNow()); }`),
+  java('two threads for four tasks', `
+    long t = System.currentTimeMillis(); List<Future<String>> all = new ArrayList<>();
+    try (ExecutorService pool = Executors.newFixedThreadPool(2)) { for (int i = 0; i < 4; i++) { int n = i; all.add(pool.submit(() -> { Thread.sleep(200); return Thread.currentThread().getName().replaceAll("-thread-\\\\d+|\\\\d+", "") + n; })); } say(all.get(3).isDone()); }
+    for (Future<String> f : all) { say(f.get()); } say((System.currentTimeMillis() - t) / 100);`),
+  java('what a task throws comes out at get', `
+    ExecutorService pool = Executors.newFixedThreadPool(1); int zero = 0; Future<Integer> f = pool.submit(() -> 1 / zero);
+    try { f.get(); } catch (ExecutionException e) { say(e.getMessage(), "|", e.getCause().getMessage(), "|", e); }
+    try { pool.submit(() -> { Thread.sleep(400); return 1; }).get(100, TimeUnit.MILLISECONDS); } catch (TimeoutException e) { say("late", e.getMessage()); }
+    pool.shutdown(); say(pool.isShutdown(), pool.awaitTermination(2, TimeUnit.SECONDS), pool.isTerminated());
+    try { pool.submit(() -> 1); } catch (RejectedExecutionException e) { say("refused"); }`),
+  java('futures that go on', `
+    CompletableFuture<Integer> a = CompletableFuture.supplyAsync(() -> 3); CompletableFuture<Integer> b = CompletableFuture.supplyAsync(() -> 4);
+    say(a.thenCombine(b, (x, y) -> x * y).thenApply(x -> x + 1).join(), CompletableFuture.allOf(a, b).join(), a.thenCompose(x -> CompletableFuture.supplyAsync(() -> x * 10)).join(), a.get());
+    CompletableFuture<Integer> bad = CompletableFuture.supplyAsync(() -> { throw new IllegalStateException("no"); });
+    fails(bad::join); say(bad.exceptionally(x -> 9).join(), bad.thenApply(x -> x + 1).handle((v, x) -> v + " " + x.getClass().getSimpleName() + " " + x.getCause().getMessage()).join(), bad.isCompletedExceptionally());
+    try { bad.get(); } catch (ExecutionException e) { say(e.getMessage()); }
+    try { bad.thenApply(x -> x + 1).get(); } catch (ExecutionException e) { say(e.getMessage(), e.getCause().getClass().getSimpleName()); }
+    fails(() -> CompletableFuture.allOf(a, bad).join()); say(a.whenComplete((v, x) -> say("saw", v, x)).join());
+    CompletableFuture<Integer> slow = CompletableFuture.supplyAsync(() -> { try { Thread.sleep(500); } catch (InterruptedException e) { } return 1; });
+    say(slow.isDone(), slow.getNow(5), slow.copy().completeOnTimeout(-1, 100, TimeUnit.MILLISECONDS).join()); fails(() -> slow.copy().orTimeout(50, TimeUnit.MILLISECONDS).join()); say(slow.join());
+    CompletableFuture<String> own = new CompletableFuture<>(); say(own.isDone(), own.complete("yes"), own.complete("again"), own.join());`),
+  java('a try that closes what it opened', `
+    try (Door a = new Door("a"); Door b = new Door("b")) { say("in", a.name, b.name); throw new IllegalStateException("x"); } catch (IllegalStateException e) { say("caught"); } finally { say("last"); } say(Door.said);
+    try (Stuck c = new Stuck()) { throw new IllegalStateException("x"); } catch (Exception e) { say(e.getMessage(), e.getSuppressed().length, e.getSuppressed()[0].getMessage()); }
+    try (Stuck c = new Stuck()) { say("fine so far"); } catch (Exception e) { say(e.getMessage(), e.getSuppressed().length); }
+    try (Door none = null) { say(none == null); } say(Door.count());`, `
+class Door implements AutoCloseable { static final List<String> said = new ArrayList<>(); final String name; Door(String name) { this.name = name; said.add("open " + name); } @Override public void close() { said.add("close " + name); } static int count() { try (Door d = new Door("c")) { return said.size(); } } }
+class Stuck implements AutoCloseable { @Override public void close() throws Exception { throw new Exception("stuck"); } }`),
+  java('a map that throws out the eldest', `
+    Lru<String, Integer> l = new Lru<>(2); l.put("a", 1); l.put("b", 2); l.get("a"); l.put("c", 3); say(l.keySet(), l.size());`, `
+class Lru<K, V> extends LinkedHashMap<K, V> { private final int max; Lru(int max) { super(16, 0.75f, true); this.max = max; } @Override protected boolean removeEldestEntry(Map.Entry<K, V> eldest) { return size() > max; } }`),
+  java('a latch, and a value for each thread', `
+    CountDownLatch l = new CountDownLatch(2); say(l.getCount(), l.await(50, TimeUnit.MILLISECONDS)); for (int i = 0; i < 2; i++) { new Thread(l::countDown).start(); } l.await(); say(l.getCount());
+    ThreadLocal<String> t = ThreadLocal.withInitial(() -> "nobody"); t.set("Ada"); Thread x = new Thread(() -> say(t.get())); x.start(); x.join(); say(t.get()); t.remove(); say(t.get()); say(TimeUnit.MINUTES.toSeconds(2), TimeUnit.SECONDS, TimeUnit.SECONDS.toMillis(3));`),
 ]
 
+
 /** Mistakes that Java's compiler catches. Both must refuse them; ours has to say why in these words. */
+
 export const REFUSED = [
   ['an annotation without the value it needs', '@interface Named { String value(); } @Named class A { }', /@Named needs a value for value/],
   ['an annotation with a value it doesn’t know', '@interface Named { String value() default "x"; } @Named(size = 3) class A { }', /@Named has nothing called size/],
@@ -395,6 +449,10 @@ export const REFUSED = [
   ['Entry without Map', 'class A { void go(Map<String, Integer> m) { for (Entry<String, Integer> e : m.entrySet()) e.getKey(); } }', /There is no class called Entry/],
   ['an own Lock takes the place of the library’s', 'class Lock { } class A { Lock lock = new ReentrantLock(); }', /ReentrantLock can’t be used where Lock is needed/],
   ['nobody deals with an interruption', 'class A { void nap() { Thread.sleep(5); } }', /Thread.sleep\(\) can throw InterruptedException, and nobody deals with it here/],
+  ['nobody deals with what get can throw', 'class A { int n(Future<Integer> f) { return f.get(); } }', /get\(\) can throw InterruptedException/],
+  ['nobody deals with a stream that breaks', 'class A { int n(java.io.InputStream in) { return in.read(); } }', /read\(\) can throw IOException/],
+  ['nobody deals with what close can throw', 'class D implements AutoCloseable { public void close() throws Exception { } } class A { void n() { try (D d = new D()) { } } }', /close\(\).* can throw Exception/],
+  ['something that can’t be closed in a try', 'class D { } class A { void n() { try (D d = new D()) { } } }', /D can’t be opened in the brackets of try/],
   ['nobody deals with an interrupted wait', 'class A { private final Semaphore s = new Semaphore(1); void go() { s.acquire(); } }', /acquire\(\) can throw InterruptedException/],
   ['a catch for what never happens', 'class A { int go() { try { return 1; } catch (InterruptedException e) { return 2; } } }', /Nothing in this try can throw InterruptedException/],
   ['a catch for what is caught inside already', 'class A { void go() { try { try { Thread.sleep(1); } catch (InterruptedException e) { } } catch (InterruptedException e) { } } }', /Nothing in this try can throw InterruptedException/],

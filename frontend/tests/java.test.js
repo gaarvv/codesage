@@ -36,7 +36,7 @@ describe('Java explains itself', () => {
 
 it('The take-home project knows where every class of the library comes from', () => {
   // These need no import: java.lang, and types that are always written behind another one, like Map.Entry.
-  const free = `Object String Integer Long Double Float Boolean Character Short Byte Number Void Iterable CharSequence Comparable StringBuilder Runnable Math System Thread Class Override Record Enum Entry SimpleEntry
+  const free = `Object String Integer Long Double Float Boolean Character Short Byte Number Void Iterable CharSequence Comparable StringBuilder Runnable Math System Thread Class Override Record Enum Entry SimpleEntry ThreadLocal AutoCloseable IllegalThreadStateException
     Throwable Error Exception RuntimeException StackOverflowError IllegalArgumentException IllegalStateException NullPointerException UnsupportedOperationException ArithmeticException ClassCastException IndexOutOfBoundsException
     NumberFormatException IllegalMonitorStateException NegativeArraySizeException ArrayIndexOutOfBoundsException StringIndexOutOfBoundsException CloneNotSupportedException InterruptedException AssertionError
     ClassLoader ReflectiveOperationException InstantiationException IllegalAccessException NoSuchMethodException ClassNotFoundException`.split(/\s+/)

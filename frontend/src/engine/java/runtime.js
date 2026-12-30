@@ -3,6 +3,8 @@ import { JavaError } from './parser.js'
 import { createLibrary } from './library.js'
 import { CRYPTO_TYPES, installCrypto } from './crypto.js'
 import { installReflect, REFLECT_TYPES } from './reflect.js'
+import { installStreams, STREAM_TYPES } from './streams.js'
+import { installThreads, THREAD_TYPES } from './threads.js'
 import { installTime, TIME_TYPES } from './time.js'
 import { ABOVE, FACES, under } from './types.js'
 import { called, Chr, ClassRef, Dbl, didYouMean, exact, EXCEPTIONS, isNumber, JArray, JEntry, JList, JMap, JObj, JOptional, JSet, JStream, JView, LONG_MAX, Native, num, showType, Thrown, typeName } from './values.js'
@@ -10,13 +12,13 @@ import { called, Chr, ClassRef, Dbl, didYouMean, exact, EXCEPTIONS, isNumber, JA
 const SMALL = { int: 32, Integer: 32, short: 16, Short: 16, byte: 8, Byte: 8 }
 const WHOLE = new Set([...Object.keys(SMALL), 'long', 'Long'])
 const PRIMITIVE = new Set(['int', 'long', 'short', 'byte', 'double', 'float', 'boolean', 'char'])
-const LIBRARY_OBJECTS = new Set([...TIME_TYPES, ...CRYPTO_TYPES, ...REFLECT_TYPES.filter(n => n !== 'InvocationHandler' && n !== 'Type'), 'ResponseEntity', 'ObjectError', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'AtomicBoolean', 'AtomicReference', 'LongAdder', 'Random', 'StringBuilder', 'Logger', 'Lock', 'ReadWriteLock', 'ReentrantLock', 'ReentrantReadWriteLock', 'Semaphore'])
+const LIBRARY_OBJECTS = new Set([...TIME_TYPES, ...CRYPTO_TYPES, ...THREAD_TYPES, ...STREAM_TYPES, ...REFLECT_TYPES.filter(n => n !== 'InvocationHandler' && n !== 'Type'), 'ResponseEntity', 'ObjectError', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'AtomicBoolean', 'AtomicReference', 'LongAdder', 'Random', 'StringBuilder', 'Logger', 'Lock', 'ReadWriteLock', 'ReentrantLock', 'ReentrantReadWriteLock', 'Semaphore'])
 const HELD = { Optional: JOptional, Stream: JStream, IntStream: JStream, LongStream: JStream, DoubleStream: JStream, OptionalInt: JOptional, OptionalLong: JOptional, OptionalDouble: JOptional, Entry: JEntry, Class: ClassRef }
 const FUNCTIONS = new Set(Object.keys(FACES).filter(n => !['Comparable', 'Iterable', 'Iterator', 'CommandLineRunner'].includes(n)))
 const DOUBLES = new Set(['DoubleSupplier', 'ToDoubleFunction', 'ToDoubleBiFunction', 'DoubleUnaryOperator', 'DoubleBinaryOperator'])
 const PACKAGE = {
-  'java.lang.': ['Throwable', 'Error', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NullPointerException', 'UnsupportedOperationException', 'ArithmeticException', 'ClassCastException', 'IndexOutOfBoundsException', 'ArrayIndexOutOfBoundsException', 'StringIndexOutOfBoundsException', 'NegativeArraySizeException', 'NumberFormatException', 'IllegalMonitorStateException', 'StackOverflowError', 'InterruptedException', 'CloneNotSupportedException'],
-  'java.util.': ['NoSuchElementException', 'ConcurrentModificationException', 'EmptyStackException'], 'java.util.concurrent.': ['TimeoutException'], 'java.time.': ['DateTimeException'], 'java.time.format.': ['DateTimeParseException'], 'java.io.': ['IOException'], 'java.net.': ['ConnectException'], 'java.security.': ['GeneralSecurityException', 'NoSuchAlgorithmException', 'InvalidKeyException'], 'java.net.http.': ['HttpTimeoutException'],
+  'java.lang.': ['Throwable', 'Error', 'IllegalThreadStateException', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NullPointerException', 'UnsupportedOperationException', 'ArithmeticException', 'ClassCastException', 'IndexOutOfBoundsException', 'ArrayIndexOutOfBoundsException', 'StringIndexOutOfBoundsException', 'NegativeArraySizeException', 'NumberFormatException', 'IllegalMonitorStateException', 'StackOverflowError', 'InterruptedException', 'CloneNotSupportedException'],
+  'java.util.': ['NoSuchElementException', 'ConcurrentModificationException', 'EmptyStackException'], 'java.util.concurrent.': ['TimeoutException', 'ExecutionException', 'CompletionException', 'CancellationException', 'RejectedExecutionException'], 'java.time.': ['DateTimeException'], 'java.time.format.': ['DateTimeParseException'], 'java.io.': ['IOException'], 'java.net.': ['ConnectException'], 'java.security.': ['GeneralSecurityException', 'NoSuchAlgorithmException', 'InvalidKeyException'], 'java.net.http.': ['HttpTimeoutException'],
   'jakarta.servlet.': ['ServletException'], 'jakarta.validation.': ['ValidationException', 'ConstraintDefinitionException'],
   'org.springframework.web.client.': Object.keys(EXCEPTIONS).filter(n => /^(RestClient|ResourceAccess|UnknownContentType|HttpStatusCode|HttpClientError|HttpServerError)/.test(n)),
 }
@@ -26,7 +28,7 @@ const NO = Symbol('no such method')
 export function createRuntime(program) {
   const logs = []
   const classes = new Map()
-  const rt = { logs, classes, intercept: null, turns: null, extraMethods: {}, extraStatics: {}, extraConstants: {}, extraConstruct: {}, extraCalls: {}, also: {}, now: () => Date.now(), pass: () => {} }
+  const rt = { logs, classes, intercept: null, turns: null, extraMethods: {}, extraStatics: {}, extraConstants: {}, extraConstruct: {}, extraCalls: {}, also: {}, now: () => Date.now(), pass: () => {}, setTime: () => {} }
   let made = 0
 
   // ---- Classes ----
@@ -191,6 +193,8 @@ export function createRuntime(program) {
   const library = (rt.library = createLibrary(rt))
   rt.time = installTime(rt)
   installCrypto(rt)
+  installThreads(rt)
+  installStreams(rt)
   installReflect(rt, { NO, refOf, prepare, coerce, evaluate: (node, cls) => evaluate(node, inside(null, cls)) })
   const tableOf = kind => rt.extraMethods[kind] ?? library.methods[kind] ?? {}
 
@@ -205,7 +209,7 @@ export function createRuntime(program) {
     const t = type.name
     if (v === null) return !PRIMITIVE.has(t)
     if (t === 'Object') return true
-    if (WHOLE.has(t)) return typeof v === 'number' || (v instanceof Chr && (t === 'int' || t === 'long'))
+    if (WHOLE.has(t)) return typeof v === 'number' || (v instanceof Chr && t !== 'Integer' && t !== 'Long')
     if (t === 'double' || t === 'float') return isNumber(v)
     if (t === 'Double' || t === 'Float') return v instanceof Dbl
     if (t === 'Number') return typeof v === 'number' || v instanceof Dbl
@@ -1027,6 +1031,21 @@ export function createRuntime(program) {
       return throwObject(v, node.line)
     },
     try: runTry,
+    /** try (…): what was opened is closed at the end, whatever happens. */
+    using(node, env) {
+      const inner = scope(env)
+      exec(node.decl, inner)
+      const thing = find(node.name, inner).value
+      const close = () => { if (thing !== null) thing instanceof JObj ? invoke(thing, 'close', []) : callLibrary(thing, 'close', []) }
+      let done
+      try { done = exec(node.body, inner) } catch (e) {
+        if (!(e instanceof Thrown)) throw e
+        try { close() } catch (x) { if (!(x instanceof Thrown)) throw x; (e.obj.suppressed ??= []).push(x.obj) }
+        throw e
+      }
+      close()
+      return done
+    },
     synchronized(node, env) {
       const lock = evaluate(node.on, env)
       if (lock === null) raise('NullPointerException', 'There is nothing to lock, because this is null')

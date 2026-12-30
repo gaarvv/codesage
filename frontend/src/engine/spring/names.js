@@ -83,6 +83,8 @@ export const MORE_IMPORTS = [
   [/\bHandlerMethodValidationException\b/, ['org.springframework.web.method.annotation.HandlerMethodValidationException']],
   [/\bObjectError\b/, ['org.springframework.validation.ObjectError']],
   [/\bHttpMessageNotReadableException\b/, ['org.springframework.http.converter.HttpMessageNotReadableException']],
+  [/\b(Executor\w*|\w*(Execution|Completion|Timeout)Exception|TimeUnit|CountDownLatch|CompletableFuture|Future<)/, ['java.util.concurrent.*', 'java.util.concurrent.Future']],
+  [/\b\w*(Input|Output)Stream\b/, ['java.io.*', 'java.nio.charset.StandardCharsets']],
   [/\bDateTimeParseException\b/, ['java.time.format.DateTimeParseException']],
   [/@(PostConstruct|PreDestroy)\b/, ['jakarta.annotation.*']],
   [/\bObjectProvider\b/, ['org.springframework.beans.factory.ObjectProvider']],

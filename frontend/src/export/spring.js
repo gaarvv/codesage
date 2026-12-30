@@ -7,7 +7,7 @@ const SPRING_BOOT = '4.2.1'
 
 /** Where every name comes from that a learner may use without an import on CodeSage. */
 export const PACKAGES = {
-  'java.io': 'IOException',
+  'java.io': 'IOException InputStream OutputStream ByteArrayInputStream ByteArrayOutputStream BufferedInputStream BufferedOutputStream Closeable',
   'java.lang.annotation': 'Annotation Retention RetentionPolicy Target ElementType',
   'java.lang.reflect': 'Constructor Method Parameter Field Proxy InvocationHandler InvocationTargetException RecordComponent ParameterizedType Type',
   'java.net': 'ConnectException URI',
@@ -17,7 +17,7 @@ export const PACKAGES = {
   'java.time': 'LocalDate LocalTime LocalDateTime Instant Duration Clock ZoneId ZoneOffset DayOfWeek DateTimeException',
   'java.time.format': 'DateTimeParseException',
   'java.util': 'UUID Base64 HexFormat Collection List Set Map Optional ArrayList LinkedList HashSet LinkedHashSet TreeSet HashMap LinkedHashMap TreeMap Arrays Collections Comparator Objects NoSuchElementException Iterator Queue Deque ArrayDeque PriorityQueue Stack SortedMap NavigableMap SortedSet NavigableSet EnumMap EnumSet AbstractMap Random OptionalInt OptionalLong OptionalDouble ConcurrentModificationException EmptyStackException',
-  'java.util.concurrent': 'CompletableFuture ConcurrentHashMap ConcurrentMap CountDownLatch CopyOnWriteArrayList Callable Semaphore ThreadLocalRandom TimeoutException',
+  'java.util.concurrent': 'CancellationException CompletableFuture CompletionException ConcurrentHashMap ConcurrentMap CountDownLatch CopyOnWriteArrayList Callable ExecutionException Executor ExecutorService Executors Future RejectedExecutionException Semaphore ThreadLocalRandom TimeUnit TimeoutException',
   'java.util.concurrent.atomic': 'AtomicLong AtomicInteger AtomicBoolean AtomicReference LongAdder',
   'java.util.concurrent.locks': 'Lock ReadWriteLock ReentrantLock ReentrantReadWriteLock',
   'java.util.function': 'Function BiFunction Supplier Consumer BiConsumer Predicate BiPredicate UnaryOperator BinaryOperator BooleanSupplier IntSupplier LongSupplier DoubleSupplier IntPredicate IntFunction IntUnaryOperator IntBinaryOperator IntConsumer LongFunction LongUnaryOperator LongBinaryOperator DoubleUnaryOperator DoubleBinaryOperator DoubleFunction ToIntFunction ToLongFunction ToDoubleFunction ToIntBiFunction ToLongBiFunction ToDoubleBiFunction IntToLongFunction ObjIntConsumer',
@@ -110,6 +110,8 @@ export function javaFile(name, text, own, home) {
   const used = new Set([...plain.matchAll(/(?<![.\w])[A-Z]\w*/g)].map(m => m[0]).filter(n => HOME_OF[n] && !own.has(n)).map(n => HOME_OF[n]))
   // Two kinds of Payload: one belongs to rules of your own, the other to messages.
   if (/\? extends Payload\b/.test(plain) && used.delete(HOME_OF.Payload)) used.add('jakarta.validation.Payload')
+  // And two kinds of Future: a rule for dates, and what a thread will bring back.
+  if (/\bFuture</.test(plain) && used.delete(HOME_OF.Future)) used.add('java.util.concurrent.Future')
   // Their own imports stay, unless they name a file of this project.
   for (const [, fixed = '', path] of text.matchAll(/^\s*import (static )?([\w.*]+);/gm)) if (/^(java|jakarta|org|com)\./.test(path) && !Object.values(HOME_OF).includes(path) && !path.endsWith('*')) used.add(fixed + path)
   const checks = [...new Set([...plain.matchAll(ASSERT)].map(m => m[1]))].sort()
