@@ -375,6 +375,15 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
 
   /** The answer when something went wrong that nobody took care of. */
   const lost = (e, status, path) => ({ status, body: errorBody(status, path), headers: {}, errorPage: true, thrown: status === 500 ? { text: rt.str(e.obj), hint: e.obj.hint, line: e.line } : null })
+  /** Which exceptions a method with @ExceptionHandler answers. */
+  const answersTo = m => { const listed = mark(m, 'ExceptionHandler').args.value; return listed ? (listed.items ?? [listed]).map(l => l.name) : m.params.map(p => p.type.name).filter(n => !['HttpServletRequest', 'HttpServletResponse', 'Principal'].includes(n)) }
+  for (const cls of own.filter(c => mark(c, 'RestControllerAdvice', 'ControllerAdvice'))) {
+    const taken = new Map()
+    for (const m of cls.methods.filter(m => mark(m, 'ExceptionHandler'))) for (const n of answersTo(m)) {
+      if (taken.has(n)) throw new JavaError(`Ambiguous @ExceptionHandler: both ${taken.get(n)}() and ${m.name}() in ${cls.name} answer to ${n}`, m.line, 'One exception, one method. Spring won’t choose between the two, so the app doesn’t start.')
+      taken.set(n, m.name)
+    }
+  }
   /** What spring.mvc.problemdetails.enabled=true makes of Spring's own exceptions. */
   const PROBLEMS = {
     MethodArgumentNotValidException: () => 'Invalid request content.', HttpMessageNotReadableException: () => 'Failed to read request', HandlerMethodValidationException: () => 'Validation failure',
@@ -395,12 +404,13 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
         if (known) return asProblem(obj.status ?? HTTP_ERRORS[known.name], PROBLEMS[known.name](obj))
         continue
       }
-      const options = cls.methods.filter(m => mark(m, 'ExceptionHandler')).map(m => {
-        const listed = mark(m, 'ExceptionHandler').args.value
-        const names = listed ? (listed.items ?? [listed]).map(l => l.name) : m.params.map(p => p.type.name)
-        return { m, distance: Math.min(...names.map(n => { const at = rt.chain(obj.cls).findIndex(c => c.name === n); return at < 0 ? Infinity : at })) }
-      }).filter(o => o.distance < Infinity).sort((a, b) => a.distance - b.distance)
-      if (options[0]) return respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(p => ({ Principal: req.me, HttpServletRequest: requestOf(req), HttpServletResponse: responseOf(req) }[p.type.name] ?? (p.type.name === 'Principal' ? null : obj)))), options[0].m)
+      // A class may also answer for what stands behind the exception, its cause.
+      for (let x = obj; x?.cls; x = x.cause) {
+        const options = cls.methods.filter(m => mark(m, 'ExceptionHandler')).map(m => {
+          return { m, distance: Math.min(...answersTo(m).map(n => { const at = rt.chain(x.cls).findIndex(c => c.name === n); return at < 0 ? Infinity : at })) }
+        }).filter(o => o.distance < Infinity).sort((a, b) => a.distance - b.distance)
+        if (options[0]) return respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(p => ({ Principal: req.me, HttpServletRequest: requestOf(req), HttpServletResponse: responseOf(req) }[p.type.name] ?? (p.type.name === 'Principal' ? null : x)))), options[0].m)
+      }
     }
     const marked = rt.chain(obj.cls).map(c => mark(c, 'ResponseStatus')).find(Boolean)
     const known = obj.status ?? HTTP_ERRORS[obj.cls.name] ?? (marked ? STATUS[plain(constant(marked.args.value ?? marked.args.code))] : null)

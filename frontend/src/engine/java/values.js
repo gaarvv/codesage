@@ -80,7 +80,7 @@ export const EXCEPTIONS = {
   ResponseStatusException: 'RuntimeException', DataAccessException: 'RuntimeException', DataIntegrityViolationException: 'DataAccessException',
   MethodArgumentNotValidException: 'Exception', HttpMessageNotReadableException: 'RuntimeException',
   MethodArgumentTypeMismatchException: 'RuntimeException', MissingServletRequestParameterException: 'Exception', HandlerMethodValidationException: 'ResponseStatusException',
-  ServletException: 'Exception', ValidationException: 'RuntimeException', ConstraintDefinitionException: 'ValidationException',
+  ServletException: 'Exception', ValidationException: 'RuntimeException', ConstraintDefinitionException: 'ValidationException', UnexpectedTypeException: 'ConstraintDeclarationException', ConstraintDeclarationException: 'ValidationException',
   InvalidDataAccessApiUsageException: 'DataAccessException', EmptyResultDataAccessException: 'DataAccessException', IncorrectResultSizeDataAccessException: 'DataAccessException',
   UnexpectedRollbackException: 'RuntimeException', OptimisticLockingFailureException: 'DataAccessException', ObjectOptimisticLockingFailureException: 'OptimisticLockingFailureException',
   QueryTimeoutException: 'DataAccessException', RedisConnectionFailureException: 'DataAccessException', RedisSystemException: 'DataAccessException',

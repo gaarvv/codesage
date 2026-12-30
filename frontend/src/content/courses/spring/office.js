@@ -145,3 +145,65 @@ class LongTripDiscount implements Discount {
 fares.booking=2
 `,
 }
+
+/** The same office, once it had learned to say no. The build of the module about data goes on from here. */
+export const STRICT_OFFICE = {
+  ...OFFICE,
+  'NewTrip.java': `record NewTrip(
+    @NotBlank String from,
+    @NotBlank String to,
+    @Min(1) @Max(9) int zones,
+    @Min(1) @Max(500) int seats) {}
+`,
+  'Traveller.java': 'record Traveller(@NotBlank String name, @Min(0) @Max(120) int age) {}\n',
+  'QuoteRequest.java': 'record QuoteRequest(@NotEmpty @Size(max = 10) List<@Valid Traveller> travellers) {}\n',
+  'TripNotFoundException.java': `class TripNotFoundException extends RuntimeException {
+  TripNotFoundException(int id) {
+    super("No trip with number " + id);
+  }
+}
+`,
+  'Problem.java': '/** Every error of this API looks like this. */\nrecord Problem(String error, Map<String, String> fields) {}\n',
+  'ApiErrors.java': `@RestControllerAdvice
+class ApiErrors {
+
+  @ExceptionHandler
+  @ResponseStatus(HttpStatus.NOT_FOUND)
+  Problem missing(TripNotFoundException e) {
+    return new Problem(e.getMessage(), Map.of());
+  }
+
+  @ExceptionHandler
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  Problem wrong(IllegalArgumentException e) {
+    return new Problem(e.getMessage(), Map.of());
+  }
+
+  @ExceptionHandler
+  @ResponseStatus(HttpStatus.BAD_REQUEST)
+  Problem invalid(MethodArgumentNotValidException e) {
+    Map<String, String> fields = new TreeMap<>();
+    for (FieldError error : e.getBindingResult().getFieldErrors()) {
+      fields.put(error.getField(), error.getDefaultMessage());
+    }
+    return new Problem("Please check what you sent.", fields);
+  }
+}
+`,
+  'TripService.java': OFFICE['TripService.java']
+    .replace('  Optional<Trip> find(int id) {\n    return Optional.ofNullable(trips.get(id));\n  }', '  Trip find(int id) {\n    return Optional.ofNullable(trips.get(id)).orElseThrow(() -> new TripNotFoundException(id));\n  }')
+    .replace('  Trip add(NewTrip sent) {\n', '  Trip add(NewTrip sent) {\n    if (sent.from().equalsIgnoreCase(sent.to())) {\n      throw new IllegalArgumentException("A trip has to go somewhere else.");\n    }\n'),
+  'TripController.java': OFFICE['TripController.java']
+    .replace('return find(id);', 'return trips.find(id);')
+    .replace('add(@RequestBody', 'add(@Valid @RequestBody')
+    .replace('trips.cancel(find(id))', 'trips.cancel(trips.find(id))')
+    .replace('fares.quote(find(id).zones(), ages);\n  }', `fares.quote(trips.find(id).zones(), ages);
+  }
+
+  @PostMapping("/{id}/quote")
+  Quote quote(@PathVariable int id, @Valid @RequestBody QuoteRequest request) {
+    List<Integer> ages = request.travellers().stream().map(Traveller::age).toList();
+    return fares.quote(trips.find(id).zones(), ages);
+  }`)
+    .replace(/\n {2}private Trip find[\s\S]*?\n {2}\}\n/, ''),
+}

@@ -19,7 +19,7 @@ export function contains(whole, part) {
  *   status   the status that must come back (200 if left out)
  *   body     the exact answer
  *   has      something the answer must contain
- *   that     a function that looks at the reply and returns a complaint, or nothing
+ *   that     a function that looks at the reply (and at what was kept) and returns a complaint, or nothing
  *   keep     a function that remembers something from the reply for later requests
  * An address can be a function of what was kept.
  */
@@ -36,7 +36,7 @@ export const asks = (name, ...calls) => ({
       assert.compared(fine.includes(reply.status), `the status of ${method} ${url}`, reply.status, fine.length > 1 && fine.includes(reply.status) ? reply.status : fine[0], `${method} ${url} should answer ${fine.join(' or ')}, but answered ${reply.status}`)
       if ('body' in want) assert.equal(reply.body, want.body, `the answer to ${method} ${url}`)
       if ('has' in want) assert.compared(contains(reply.body, want.has), `the answer to ${method} ${url}`, reply.body, want.has, `The answer to ${method} ${url} should contain ${show(want.has)}, but it was ${reply.body === undefined ? 'empty' : show(reply.body)}`, true)
-      const complaint = that?.(reply)
+      const complaint = that?.(reply, kept)
       if (complaint) throw new Error(complaint)
       keep?.(kept, reply)
     }

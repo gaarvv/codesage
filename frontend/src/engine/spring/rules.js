@@ -38,13 +38,32 @@ export function installRules(rt, { constant, make }) {
     Future: 'must be a future date', FutureOrPresent: 'must be a date in the present or in the future', Past: 'must be a past date', PastOrPresent: 'must be a date in the past or in the present',
     AssertTrue: 'must be true', AssertFalse: 'must be false', Pattern: 'must match "{regexp}"',
   }
+  // Each rule of Java's can only judge some types. On any other, the real one complains as soon as it's asked.
+  const NUMBERS = ['int', 'long', 'double', 'float', 'short', 'byte', 'Integer', 'Long', 'Double', 'Float', 'Short', 'Byte', 'BigDecimal', 'BigInteger', 'AtomicInteger', 'AtomicLong']
+  const TIMES = ['LocalDate', 'LocalTime', 'LocalDateTime', 'Instant']
+  const BOX = { int: 'Integer', long: 'Long', double: 'Double', float: 'Float', short: 'Short', byte: 'Byte', boolean: 'Boolean', char: 'Character' }
+  const TEXTS = ['String', 'CharSequence']
+  const amounts = t => NUMBERS.includes(t) || TEXTS.includes(t)
+  const several = t => !NUMBERS.includes(t) && !TIMES.includes(t) && !['boolean', 'Boolean', 'char', 'Character'].includes(t)
+  const SUITS = {
+    NotBlank: t => TEXTS.includes(t), Email: t => TEXTS.includes(t), Pattern: t => TEXTS.includes(t), NotEmpty: several, Size: several,
+    Min: amounts, Max: amounts, Positive: amounts, PositiveOrZero: amounts, Negative: amounts, NegativeOrZero: amounts, DecimalMin: amounts, DecimalMax: amounts,
+    Future: t => TIMES.includes(t), FutureOrPresent: t => TIMES.includes(t), Past: t => TIMES.includes(t), PastOrPresent: t => TIMES.includes(t),
+    AssertTrue: t => /^boolean$/i.test(t), AssertFalse: t => /^boolean$/i.test(t),
+  }
+  const fullName = type => { const n = BOX[type.name] ?? type.name; return `${TIMES.includes(n) ? 'java.time.' : ['List', 'Set', 'Map', 'Collection', 'Optional'].includes(n) ? 'java.util.' : /^(BigDecimal|BigInteger)$/.test(n) ? 'java.math.' : rt.classes.has(n) ? '' : 'java.lang.'}${n}${type.args?.length ? `<${type.args.map(fullName).join(', ')}>` : ''}` }
+  /** Is this rule in the right place? */
+  function suited(a, type, field) {
+    if (!type || !(a.name in SUITS) || type.dims || SUITS[a.name](type.name)) return
+    rt.raise('UnexpectedTypeException', `HV000030: No validator could be found for constraint 'jakarta.validation.constraints.${a.name}' validating type '${fullName(type)}'. Check configuration for '${field}${field.endsWith(']') ? '.<list element>' : ''}'`, `@${a.name} can’t judge a value of type ${type.name}.`)
+  }
   const USUAL = { Size: { min: 0, max: 2147483647 } }
 
   /** A rule of the learner's own: an annotation with @Constraint above it, which the running program can see. */
   const ownRule = a => { const label = rt.classes.get(a.name); return isLabel(label) && stays(label) && mark(label, 'Constraint') ? label : null }
   const isRule = a => a.name in RULES || Boolean(ownRule(a))
-  /** "at least {value}" with the value filled in. */
-  const filled = (text, values, v) => text.replace(/\$\{validatedValue\}/g, () => rt.str(v)).replace(/\{(\w+)\}/g, (all, name) => (name in values ? String(values[name]) : all))
+  /** "at least {value}" with the value filled in. A backslash keeps a brace as it is. */
+  const filled = (text, values, v) => text.replace(/\\([\\{}$])|\$\{validatedValue\}|\{(\w+)\}/g, (all, kept, name) => kept ?? (name === undefined ? rt.str(v) : name in values ? String(values[name]) : all))
 
   const judges = new Map() // one for each place where a rule stands, as with Hibernate Validator
   function judgesOf(a, label) {
@@ -65,8 +84,9 @@ export function installRules(rt, { constant, make }) {
   }
 
   /** What one rule has to say about a value: nothing, or a list of complaints. */
-  function broken(a, v, field) {
+  function broken(a, v, field, type) {
     if (a.name in RULES) {
+      suited(a, type, field)
       if (RULES[a.name](v, a)) return []
       const values = { ...USUAL[a.name], ...Object.fromEntries(Object.entries(a.args).map(([k, x]) => [k, constant(x)])) }
       return [{ field, message: filled(constant(a.args.message) ?? RULE_TEXT[a.name], values, v), code: a.name, value: v }]
@@ -102,12 +122,12 @@ export function installRules(rt, { constant, make }) {
   }
   /** The same for one place with rules: a part of a record, or a parameter. */
   function violationsAt(p, v, field) {
-    const own = p.annotations.filter(isRule).flatMap(a => broken(a, v, field))
+    const own = p.annotations.filter(isRule).flatMap(a => broken(a, v, field, p.type))
     if (v === null) return own
     const each = p.type.args?.[0]?.annotations ?? [] // the marks inside List<@Valid Seat>
     const deep = mark(p, 'Valid') || each.some(a => a.name === 'Valid')
     if (v instanceof JObj) return deep ? [...own, ...violations(v, `${field}.`)] : own
-    return [...own, ...(v.items ?? []).flatMap((x, i) => [...each.filter(isRule).flatMap(a => broken(a, x, `${field}[${i}]`)), ...(deep ? violations(x, `${field}[${i}].`) : [])])]
+    return [...own, ...(v.items ?? []).flatMap((x, i) => [...each.filter(isRule).flatMap(a => broken(a, x, `${field}[${i}]`, p.type.args[0])), ...(deep ? violations(x, `${field}[${i}].`) : [])])]
   }
 
   // ---- What the exceptions can tell ----

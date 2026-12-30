@@ -1,13 +1,15 @@
-// Module 4: refusing bad requests, and one shape for every error.
+// Module 5: refusing bad requests, one shape for every error, and the door in front of it all.
 import { ask, asks, careful, gives, status, tidy, works } from '../../checks.js'
 import { travel } from '../../film.js'
 import { file } from './parts.js'
-import { OFFICE } from './office.js'
+import build from './judge/build.js'
+import { lessons as more } from './errors.js'
 
 const GROUP = { leader: 'Ines', travellers: [{ name: 'Ada', age: 34 }, { name: 'Bo', age: 9 }] }
 const group = change => ({ send: { ...GROUP, ...change }, status: 400 })
 
 const lessons = {
+  ...more,
   'spring-nested': {
     mode: 'write',
     story: 'A school wants to book for thirty children at once. Your rules check the teacher’s name, and wave through a list of nameless children aged minus four.',
@@ -17,6 +19,7 @@ const lessons = {
       'The list itself can have rules as well: `@NotEmpty` for at least one item, `@Size(min = 2, max = 9)` for how many.',
       'One bad item is enough to refuse the whole request.',
     ],
+    used: 'Every order with several items, every import with many rows. The question to ask is always the same: who looks at the things **inside**?',
     example: `record Dish(@NotBlank String name, @Min(1) int count) {}
 
 record Meal(@NotBlank String table,
@@ -88,6 +91,7 @@ class GroupController {
       '`@ResponseStatus(HttpStatus.CONFLICT)` above the class says which status Spring should answer with if nobody catches it.',
       '**409 Conflict** means: your request is fine, but it doesn’t fit how things are right now.',
     ],
+    used: 'In a log with thousands of lines, `GateClosedException` can be counted, searched and answered. `IllegalStateException` can’t. Good names for errors are what makes a big system repairable.',
     example: `@ResponseStatus(HttpStatus.CONFLICT)
 class GateClosedException extends RuntimeException {
   GateClosedException(String gate, int minutesAgo) {
@@ -190,6 +194,7 @@ class SeatController {
       'Collect them in a `Map` from field to message, and the app can show each message next to its field.',
       'Write your own words with `message`: `@Min(value = 1, message = "choose at least 1 seat")`.',
     ],
+    used: 'Try it with any sign-up form of a big site: all fields turn red at once. Behind it is an answer like the one you write here.',
     example: `record Review(@NotBlank(message = "please write something") String text,
               @Min(1) @Max(5) int stars) {}
 
@@ -278,116 +283,6 @@ class ApiErrors {
   },
 }
 
-const solution = {
-  ...OFFICE,
-  'NewTrip.java': `record NewTrip(
-    @NotBlank String from,
-    @NotBlank String to,
-    @Min(1) @Max(9) int zones,
-    @Min(1) @Max(500) int seats) {}
-`,
-  'Traveller.java': 'record Traveller(@NotBlank String name, @Min(0) @Max(120) int age) {}\n',
-  'QuoteRequest.java': 'record QuoteRequest(@NotEmpty @Size(max = 10) List<@Valid Traveller> travellers) {}\n',
-  'TripNotFoundException.java': `class TripNotFoundException extends RuntimeException {
-  TripNotFoundException(int id) {
-    super("No trip with number " + id);
-  }
-}
-`,
-  'Problem.java': '/** Every error of this API looks like this. */\nrecord Problem(String error, Map<String, String> fields) {}\n',
-  'ApiErrors.java': `@RestControllerAdvice
-class ApiErrors {
-
-  @ExceptionHandler
-  @ResponseStatus(HttpStatus.NOT_FOUND)
-  Problem missing(TripNotFoundException e) {
-    return new Problem(e.getMessage(), Map.of());
-  }
-
-  @ExceptionHandler
-  @ResponseStatus(HttpStatus.BAD_REQUEST)
-  Problem wrong(IllegalArgumentException e) {
-    return new Problem(e.getMessage(), Map.of());
-  }
-
-  @ExceptionHandler
-  @ResponseStatus(HttpStatus.BAD_REQUEST)
-  Problem invalid(MethodArgumentNotValidException e) {
-    Map<String, String> fields = new TreeMap<>();
-    for (FieldError error : e.getBindingResult().getFieldErrors()) {
-      fields.put(error.getField(), error.getDefaultMessage());
-    }
-    return new Problem("Please check what you sent.", fields);
-  }
-}
-`,
-  'TripService.java': OFFICE['TripService.java']
-    .replace('  Optional<Trip> find(int id) {\n    return Optional.ofNullable(trips.get(id));\n  }', '  Trip find(int id) {\n    return Optional.ofNullable(trips.get(id)).orElseThrow(() -> new TripNotFoundException(id));\n  }')
-    .replace('  Trip add(NewTrip sent) {\n', '  Trip add(NewTrip sent) {\n    if (sent.from().equalsIgnoreCase(sent.to())) {\n      throw new IllegalArgumentException("A trip has to go somewhere else.");\n    }\n'),
-  'TripController.java': OFFICE['TripController.java']
-    .replace('return find(id);', 'return trips.find(id);')
-    .replace('add(@RequestBody', 'add(@Valid @RequestBody')
-    .replace('trips.cancel(find(id))', 'trips.cancel(trips.find(id))')
-    .replace('fares.quote(find(id).zones(), ages);\n  }', `fares.quote(trips.find(id).zones(), ages);
-  }
-
-  @PostMapping("/{id}/quote")
-  Quote quote(@PathVariable int id, @Valid @RequestBody QuoteRequest request) {
-    List<Integer> ages = request.travellers().stream().map(Traveller::age).toList();
-    return fares.quote(trips.find(id).zones(), ages);
-  }`)
-    .replace(/\n {2}private Trip find[\s\S]*?\n {2}\}\n/, ''),
-}
-
-const TRIP = { from: 'Calder', to: 'Lakeside', zones: 1, seats: 60 }
-const trip = (change, field) => ['POST /trips', { send: { ...TRIP, ...change }, status: 400, that: r => (field && typeof r.body?.fields?.[field] !== 'string' ? `"fields" should say what’s wrong with ${field}` : null) }]
-const people = (...ages) => ({ travellers: ages.map((age, i) => ({ name: `Traveller ${i + 1}`, age })) })
-
-const build = {
-  before: OFFICE,
-  intro: 'Your API believes anything: trips from nowhere to nowhere, with minus twenty seats. Today it learns to say no, and to say why.',
-  steps: [
-    'Put rules on `NewTrip`: `from` and `to` must not be blank, zones go from 1 to 9, and seats from 1 to 500. Then let the controller check them.',
-    'Every error looks like a `Problem`: `{ "error": "…", "fields": { … } }`. Write the handlers in `ApiErrors`. When a request breaks the rules, `fields` says what’s wrong with each field. For all other errors it’s empty.',
-    'Write a `TripNotFoundException` and let `TripService.find` throw it. The answer is a 404 with the error `No trip with number 99`.',
-    'A trip from Calder to Calder is a 400, whatever the capitals. So is a quote for nobody, or for an age below 0: your `IllegalArgumentException`s are waiting to be handled.',
-    'Handle `POST /trips/{id}/quote` with `{ "travellers": [{ "name": "Ada", "age": 40 }] }`. It takes 1 to 10 travellers, each with a name and an age from 0 to 120. The answer is a quote, as before.',
-  ],
-  adds: {
-    'Problem.java': solution['Problem.java'],
-    'Traveller.java': 'record Traveller(String name, int age) {}\n',
-    'QuoteRequest.java': 'record QuoteRequest(List<Traveller> travellers) {}\n',
-    'TripNotFoundException.java': '',
-    'ApiErrors.java': '@RestControllerAdvice\nclass ApiErrors {\n\n}\n',
-  },
-  solution,
-  checks: [
-    ...works(
-      asks('A good trip is still accepted', ['POST /trips', { send: TRIP, status: 201, has: { id: 4, to: 'Lakeside' } }]),
-      asks('A trip without a start is refused', trip({ from: '' }, 'from')),
-      asks('Two mistakes come back together', trip({ to: ' ', seats: 0 }, 'to'), trip({ to: ' ', seats: 0 }, 'seats')),
-      asks('An unknown trip explains itself', ['GET /trips/99', { status: 404, body: { error: 'No trip with number 99', fields: {} } }]),
-      asks('A quote for named travellers', ['POST /trips/1/quote', { send: people(40, 10), body: { zones: 2, people: 2, total: 15 } }]),
-      asks('A traveller without a name is refused', ['POST /trips/1/quote', { send: { travellers: [{ name: '', age: 30 }] }, status: 400 }]),
-    ),
-    ...careful(
-      asks('Zones and seats have limits', trip({ zones: 0 }, 'zones'), trip({ zones: 10 }, 'zones'), trip({ seats: 501 }, 'seats')),
-      asks('A trip to where you already are is refused', ['POST /trips', { send: { ...TRIP, to: 'CALDER' }, status: 400, that: r => (r.body?.error && r.body.fields ? null : 'The answer should be a Problem, with "error" and "fields"') }]),
-      asks('A refused trip isn’t kept', trip({ zones: 0 }), ['GET /trips', { that: r => (r.body.length === 3 ? null : `There should still be 3 trips, but there are ${r.body.length}`) }]),
-      asks('Nobody, or eleven people, is refused', ['POST /trips/1/quote', { send: people(), status: 400 }], ['POST /trips/1/quote', { send: people(...Array(11).fill(30)), status: 400 }]),
-      asks('Ages must make sense', ['POST /trips/1/quote', { send: people(-1), status: 400 }], ['POST /trips/1/quote', { send: people(121), status: 400 }], ['GET /trips/1/quote?ages=-1', { status: 400 }]),
-      asks('A quote for an unknown trip is a 404', ['POST /trips/99/quote', { send: people(30), status: 404, has: { error: 'No trip with number 99' } }], ['GET /trips/99/quote?ages=30', { status: 404 }]),
-      asks('The old quote still works', ['GET /trips/1/quote?ages=40,10', { body: { zones: 2, people: 2, total: 15 } }], ['GET /trips/1/quote?ages=', { status: 400, that: r => (r.body?.fields ? null : 'The answer should be a Problem, with "error" and "fields"') }]),
-    ),
-    ...tidy(
-      ['All errors are handled in one class', code => (code.match(/@RestControllerAdvice/g) ?? []).length === 1 && !/\btry\s*\{/.test(code), 'Let exceptions fly, and catch them only in `ApiErrors`.'],
-      ['The controller doesn’t decide what an error looks like', (code, files) => !/ResponseStatusException|new Problem|HttpStatus\.(BAD|NOT)/.test(files['TripController.java'] ?? ''), 'Throw your own exceptions from the services instead.'],
-    ),
-  ],
-  hints: ['Start with `ApiErrors`. It needs three methods with `@ExceptionHandler`: for `TripNotFoundException`, for `IllegalArgumentException` and for `MethodArgumentNotValidException`.', 'For errors without fields, return `new Problem(e.getMessage(), Map.of())`. For the rules, fill a `TreeMap` as in the lesson “Say it once”.', 'The ages of the travellers: `request.travellers().stream().map(Traveller::age).toList()`. Then your `FareService` does the rest.'],
-  takeaway: 'Anyone can now build on your API without asking you what went wrong. That’s worth more than another feature.',
-}
-
 const test = {
   questions: [
     ask('This record has rules, but a blank name still gets through. What’s missing?', ['`@Valid` in front of `@RequestBody`', '`@NotNull` next to `@NotBlank`', '`@Service` above the class', 'A `try` and `catch`'], 'Rules are only checked where `@Valid` asks for it.', 'record Guest(@NotBlank String name) {}\n\n@PostMapping("/guests")\nGuest add(@RequestBody Guest guest) { … }'),
@@ -401,6 +296,12 @@ const test = {
     ask('Why write `TripNotFoundException` when `RuntimeException` works too?', ['You can handle it separately, and its name says what happened', 'It runs faster', 'Spring only accepts your own exceptions', 'It can’t be caught by accident'], 'With one class for all errors, you can’t answer 404 for one and 400 for another.'),
     ask('What does this print?', ['`checked`, then `refused`', '`checked`, then `booked`', 'Only `refused`', '`checked`, `refused`, then `booked`'], '`throw` leaves the block at once, so `booked` is never printed. `catch` goes on from there.', 'try {\n  System.out.println("checked");\n  throw new IllegalStateException("refused");\n  System.out.println("booked");\n} catch (IllegalStateException e) {\n  System.out.println(e.getMessage());\n}'),
     ask('A form has three mistakes. What should the API answer?', ['400, with all three', '400, with the first one', 'Three answers, one for each', '409, with the number of mistakes'], 'Then people can fix them in one go.'),
+    ask('Your rule `@TicketNumber` gets `null`. What should its validator say?', ['`true`: whether it must be there is a question for `@NotNull`', '`false`: `null` isn’t a ticket number', 'It should throw a `NullPointerException`', 'Nothing, validators never get `null`'], 'One rule, one job. Then the same label also fits a field that may be empty.'),
+    ask('Where does a filter stand?', ['In front of all controllers, for every request', 'Between the controller and the service', 'Behind the controller, for errors only', 'In the browser'], 'Every request comes through it on the way in, and every answer on the way out.'),
+    ask('In production, this header is sometimes missing. Why?', ['A long answer has already left before the header is set', 'Headers can’t be set in a filter', '`doFilter` deletes all headers', 'The header has the wrong name'], 'Once the first bytes are on their way, headers are fixed. Set them before you call the chain.', 'chain.doFilter(request, response);\nresponse.setHeader("X-Request-Id", id);'),
+    ask('A filter throws an exception. Your `@RestControllerAdvice` has a handler for it. What happens?', ['The handler never sees it, because the filter stands outside', 'The handler answers, as always', 'The app stops', 'The filter is tried again'], 'An advice watches over controllers. At the door, you have to write the answer yourself.'),
+    ask('In a `ProblemDetail`, what belongs into `title`, and what into `detail`?', ['The kind of problem, and what happened this time', 'The status, and the exception’s class', 'What happened this time, and the kind of problem', 'The same text, short and long'], 'The title is always the same for one kind. The detail has the numbers and names of this case.'),
+    ask('Where in this log do you look first?', ['At the last line that begins with `Caused by`', 'At the first line, it’s the most important', 'At the lines of Spring', 'At the time'], 'On top is who touched it last. At the bottom is where it began.', 'java.lang.IllegalStateException: Import failed\n    at com.example.Import.read(Import.java:14)\nCaused by: com.example.LineException: Line 3\n    at com.example.Import.line(Import.java:22)\nCaused by: java.lang.NumberFormatException: For input string: "12,5"\n    … 9 more'),
   ],
   tasks: [
     { name: 'New members', task: 'Handle `POST /members` with `{ name, email, age }`. The name must not be blank, the email must be there and look like one, and members are at least 16. Answer 201 with the name.', starter: `record NewMember(String name, String email, int age) {}
@@ -500,6 +401,125 @@ class PlatformController {
   }
 }
 `)], tests: [gives('Platform 3 is fine', 'GET /platforms/3', 'Platform 3'), gives('Platform 9 is a 404', 'GET /platforms/9', { error: 'There is no platform 9' }, { status: 404 }), gives('Platform 0 is a 400', 'GET /platforms/0', { error: 'Platforms start at 1' }, { status: 400 }), status('Platform -5 too', 'GET /platforms/-5', 400)] },
+    { name: 'Seat 12C', task: 'Write the rule behind `@Seat`: a row from 1 to 30, without a zero in front, and then a letter from A to F. So `7A` and `30F` are seats, and `31A`, `07A`, `7G` and `A7` aren’t. `null` is fine.', starter: `@Retention(RetentionPolicy.RUNTIME)
+@Constraint(validatedBy = SeatValidator.class)
+@interface Seat {
+  String message() default "there's no such seat";
+  Class<?>[] groups() default {};
+  Class<? extends Payload>[] payload() default {};
+}
+
+class SeatValidator implements ConstraintValidator<Seat, String> {
+
+}
+`, solution: `@Retention(RetentionPolicy.RUNTIME)
+@Constraint(validatedBy = SeatValidator.class)
+@interface Seat {
+  String message() default "there's no such seat";
+  Class<?>[] groups() default {};
+  Class<? extends Payload>[] payload() default {};
+}
+
+class SeatValidator implements ConstraintValidator<Seat, String> {
+
+  @Override
+  public boolean isValid(String seat, ConstraintValidatorContext context) {
+    if (seat == null) {
+      return true;
+    }
+    if (!seat.matches("[1-9][0-9]?[A-F]")) {
+      return false;
+    }
+    int row = Integer.parseInt(seat.substring(0, seat.length() - 1));
+    return row <= 30;
+  }
+}
+`, given: [file('Flight.java', `record Passenger(@NotBlank String name, @Seat String seat) {}
+
+@RestController
+class Flight {
+
+  @PostMapping("/passengers")
+  String add(@Valid @RequestBody Passenger passenger) {
+    return passenger.name() + " sits in " + (passenger.seat() == null ? "any seat" : passenger.seat());
+  }
+}
+`)], tests: [asks('7A and 30F are seats', ...['7A', '30F', '10C'].map(seat => ['POST /passengers', { send: { name: 'Ada', seat }, body: `Ada sits in ${seat}` }])), asks('31A and 7G aren’t', ...['31A', '99F', '7G'].map(seat => ['POST /passengers', { send: { name: 'Ada', seat }, status: 400 }])), asks('Neither are 07A, A7, 7 and 7AA', ...['07A', 'A7', '7', '7AA', ''].map(seat => ['POST /passengers', { send: { name: 'Ada', seat }, status: 400 }])), asks('No seat is fine', ['POST /passengers', { send: { name: 'Ada', seat: null }, body: 'Ada sits in any seat' }])] },
+    { name: 'Closed for the night', task: 'Write the filter `NightWatch`. While `office.open()` is false, people may still look at everything with GET. Everything else is turned away with status 503 and the header `Retry-After` with the value `3600`.', starter: `@Component
+class NightWatch extends OncePerRequestFilter {
+  private final Office office;
+
+  NightWatch(Office office) {
+    this.office = office;
+  }
+
+  @Override
+  protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+      throws ServletException, IOException {
+
+  }
+}
+`, solution: `@Component
+class NightWatch extends OncePerRequestFilter {
+  private final Office office;
+
+  NightWatch(Office office) {
+    this.office = office;
+  }
+
+  @Override
+  protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+      throws ServletException, IOException {
+    if (!office.open() && !request.getMethod().equals("GET")) {
+      response.setStatus(503);
+      response.setHeader("Retry-After", "3600");
+      return;
+    }
+    chain.doFilter(request, response);
+  }
+}
+`, given: [file('Office.java', `/** Open from 8 to 20. Here, the hour is whatever you say it is. */
+@Component
+class Office {
+  private int hour = 12;
+
+  void hour(int hour) {
+    this.hour = hour;
+  }
+
+  boolean open() {
+    return hour >= 8 && hour < 20;
+  }
+}
+
+@RestController
+class Counter {
+  private final Office office;
+  private int sold = 0;
+
+  Counter(Office office) {
+    this.office = office;
+  }
+
+  /** Only here so that you can let the time pass. */
+  @GetMapping("/clock/{hour}")
+  int clock(@PathVariable int hour) {
+    office.hour(hour);
+    return hour;
+  }
+
+  @GetMapping("/tickets")
+  int sold() {
+    return sold;
+  }
+
+  @PostMapping("/tickets")
+  int sell() {
+    sold++;
+    return sold;
+  }
+}
+`)], tests: [asks('By day, tickets are sold', ['POST /tickets', { body: 1 }], ['GET /tickets', { body: 1 }]), asks('At night, nobody buys anything', ['GET /clock/23', {}], ['POST /tickets', { status: 503 }], ['GET /tickets', { body: 0 }]), asks('It says when to come back', ['GET /clock/3', {}], ['POST /tickets', { status: 503, that: ({ headers }) => (headers['retry-after'] === '3600' ? null : `The header Retry-After should be 3600, but it was ${headers['retry-after']}`) }]), asks('In the morning it goes on', ['GET /clock/23', {}], ['POST /tickets', { status: 503 }], ['GET /clock/8', {}], ['POST /tickets', { body: 1 }])] },
   ],
 }
 

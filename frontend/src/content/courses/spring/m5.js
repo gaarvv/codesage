@@ -2,7 +2,7 @@
 import { ask, asks, careful, gives, status, tidy, works } from '../../checks.js'
 import { film, travel } from '../../film.js'
 import { file } from './parts.js'
-import m4 from './m4.js'
+import { STRICT_OFFICE } from './office.js'
 
 const seed = (name, repo, field, lines) => file('Seed.java', `@Component
 class Seed implements CommandLineRunner {
@@ -561,7 +561,7 @@ interface CustomerRepository extends JpaRepository<Customer, Long> {}
   },
 }
 
-const before = m4.build.solution
+const before = STRICT_OFFICE
 const solution = {
   'Quote.java': before['Quote.java'],
   'Trip.java': `@Entity
@@ -840,6 +840,7 @@ const TRIP = { from: 'Calder', to: 'Lakeside', zones: 1, seats: 60 }
 const book = (ages, status = 201) => ['POST /trips/1/bookings', { send: booking(...ages), status }]
 
 const build = {
+  before,
   intro: 'Every restart wipes the timetable. This build moves the trips into a real database, and adds what the whole thing is for: bookings.',
   steps: [
     'Turn `Trip` into an entity with a `Long id`. `from` and `to` are words SQL keeps for itself, so call the fields `origin` and `destination`. `SeedTrips.java` shows the constructor it needs.',

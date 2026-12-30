@@ -17,21 +17,49 @@ export function installTime(rt) {
     const [h, m, s] = [Math.trunc(seconds / 3600), Math.trunc(seconds / 60) % 60, seconds % 60]
     return make('Duration', seconds, seconds === 0 ? 'PT0S' : `PT${h ? `${h}H` : ''}${m ? `${m}M` : ''}${s ? `${s}S` : ''}`)
   }
-  const bad = text => rt.raise('DateTimeParseException', `Text '${text}' could not be parsed at index 0`)
-  const secondsOf = text => { const m = /^(\d\d):(\d\d)(?::(\d\d)(?:\.\d+)?)?$/.exec(text); return !m || m[1] > 23 || m[2] > 59 || m[3] > 59 ? bad(text) : m[1] * 3600 + m[2] * 60 + Number(m[3] ?? 0) }
-  const daysOf = text => { const ms = /^\d{4}-\d\d-\d\d$/.test(text) ? Date.parse(`${text}T00:00:00Z`) : NaN; return Number.isNaN(ms) || dateText(ms / 1000 / DAY) !== text ? bad(text) : ms / 1000 / DAY }
+  /** Two kinds of unreadable: letters where none belong, or numbers that no clock and no calendar has. */
+  const bad = (text, at = 0) => rt.raise('DateTimeParseException', `Text '${text}' could not be parsed at index ${at}`)
+  const wrong = (text, why) => (text === null ? rt.raise('DateTimeException', why) : rt.throwObject(rt.makeException('DateTimeParseException', `Text '${text}' could not be parsed: ${why}`, { cause: rt.makeException('DateTimeException', why), raised: true })))
+  const within = (text, name, value, from, to, shown = to) => (value < from || value > to ? wrong(text, `Invalid value for ${name} (valid values ${from} - ${shown}): ${value}`) : value)
+  /** Reads numbers of a fixed length with signs between them, as [length, sign, length, …], and says where that stops. */
+  const fields = (text, at, ...parts) => parts.map(p => {
+    const from = at
+    if (typeof p === 'string') { if (text[at] !== p) bad(text, at); at++; return null }
+    at += p
+    return new RegExp(`^\\d{${p}}$`).test(text.slice(from, at)) ? Number(text.slice(from, at)) : bad(text, from)
+  }).filter(v => v !== null)
+  const secondsOf = (text, h, m, s = 0) => within(text, 'HourOfDay', h, 0, 23) * 3600 + within(text, 'MinuteOfHour', m, 0, 59) * 60 + within(text, 'SecondOfMinute', s, 0, 59)
+  const clockOf = (text, start) => {
+    const [h, m] = fields(text, start, 2, ':', 2)
+    let [at, s] = [start + 5, 0]
+    if (text[at] === ':') { [s] = fields(text, at + 1, 2); at += 3; at += /^\.\d{1,9}/.exec(text.slice(at))?.[0].length ?? 0 }
+    if (at < text.length) rt.raise('DateTimeParseException', `Text '${text}' could not be parsed, unparsed text found at index ${at}`)
+    return secondsOf(text, h, m, s)
+  }
+  const MONTHS = 'JANUARY FEBRUARY MARCH APRIL MAY JUNE JULY AUGUST SEPTEMBER OCTOBER NOVEMBER DECEMBER'.split(' ')
+  const dayFrom = (text, y, m, d) => {
+    within(text, 'MonthOfYear', m, 1, 12)
+    within(text, 'DayOfMonth', d, 1, 31, '28/31')
+    const day = Date.UTC(y, m - 1, d) / 1000 / DAY
+    return new Date(day * DAY * 1000).getUTCMonth() === m - 1 ? day : wrong(text, d === 29 ? `Invalid date 'February 29' as '${y}' is not a leap year` : `Invalid date '${MONTHS[m - 1]} ${d}'`)
+  }
+  const dayOf = (text, end) => {
+    const [y, m, d] = fields(text, 0, 4, '-', 2, '-', 2)
+    if (end && text.length > 10) rt.raise('DateTimeParseException', `Text '${text}' could not be parsed, unparsed text found at index 10`)
+    return dayFrom(text, y, m, d)
+  }
   const read = {
-    LocalDate: text => date(daysOf(text)), LocalTime: text => time(secondsOf(text)),
-    LocalDateTime: text => { const [d, t] = text.split('T'); return t === undefined ? bad(text) : dateTime(daysOf(d) * DAY + secondsOf(t)) },
+    LocalDate: text => date(dayOf(text, true)), LocalTime: text => time(clockOf(text, 0)),
+    LocalDateTime: text => { fields(text, 0, 4, '-', 2, '-', 2, 'T'); const time = clockOf(text, 11); return dateTime(dayOf(text) * DAY + time) },
     Instant: text => { const ms = Date.parse(text); return Number.isNaN(ms) || !/Z$/.test(text) ? bad(text) : instant(ms / 1000) },
   }
   const now = clock => (clock ? clock.read() : Math.floor(rt.now() / 1000))
   const clock = (type, get) => new Native('Clock', { read: get, show: () => type })
 
   const stamps = {
-    LocalDate: { now: c => date(Math.floor(now(c) / DAY)), of: (y, m, d) => read.LocalDate(`${y}-${two(m)}-${two(d)}`) },
-    LocalTime: { now: c => time(now(c) % DAY), of: (h, m, s = 0) => time(h * 3600 + m * 60 + s) },
-    LocalDateTime: { now: c => dateTime(now(c)), of: (...a) => (typeof a[0] === 'number' ? read.LocalDateTime(`${a[0]}-${two(a[1])}-${two(a[2])}T${two(a[3])}:${two(a[4])}:${two(a[5] ?? 0)}`) : dateTime(a[0].rank * DAY + a[1].rank)) },
+    LocalDate: { now: c => date(Math.floor(now(c) / DAY)), of: (y, m, d) => date(dayFrom(null, y, m, d)) },
+    LocalTime: { now: c => time(now(c) % DAY), of: (h, m, s) => time(secondsOf(null, h, m, s)) },
+    LocalDateTime: { now: c => dateTime(now(c)), of: (...a) => (typeof a[0] === 'number' ? dateTime(dayFrom(null, ...a.slice(0, 3)) * DAY + secondsOf(null, ...a.slice(3))) : dateTime(a[0].rank * DAY + a[1].rank)) },
     Instant: { now: c => instant(now(c)), ofEpochSecond: s => instant(s) },
   }
   for (const [name, table] of Object.entries(stamps)) rt.extraStatics[name] = { ...table, parse: read[name] }
