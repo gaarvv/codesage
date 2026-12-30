@@ -6,7 +6,7 @@ import { REASON, STATUS } from './names.js'
 
 export const REST_TYPES = ['RestClient', 'JdkClientHttpRequestFactory', 'SimpleClientHttpRequestFactory', 'HttpMethod', 'HttpStatusCode', 'MediaType', 'ParameterizedTypeReference', 'HttpServletRequest']
 const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
-const MEDIA = { APPLICATION_JSON: 'application/json', TEXT_PLAIN: 'text/plain', TEXT_HTML: 'text/html' }
+const MEDIA = { APPLICATION_PROBLEM_JSON: 'application/problem+json', APPLICATION_JSON: 'application/json', TEXT_PLAIN: 'text/plain', TEXT_HTML: 'text/html' }
 const SAFE = /[A-Za-z0-9\-._~]/
 
 export function installRest(rt, { world, name }) {
@@ -18,7 +18,7 @@ export function installRest(rt, { world, name }) {
   rt.extraConstants.HttpMethod = methods
   rt.extraStatics.HttpMethod = { valueOf: m => methods[m] ?? new Native('HttpMethod', { name: m, text: m, same: `method:${m}` }) }
   rt.extraMethods.HttpMethod = { name: m => m.text, matches: (m, t) => m.text === t }
-  rt.extraConstants.MediaType = Object.fromEntries(Object.entries(MEDIA).map(([k, v]) => [k, media(v)]))
+  rt.extraConstants.MediaType = Object.fromEntries(Object.entries(MEDIA).flatMap(([k, v]) => [[k, media(v)], [`${k}_VALUE`, v]]))
   rt.extraStatics.MediaType = { parseMediaType: media, valueOf: media }
   for (const factory of ['JdkClientHttpRequestFactory', 'SimpleClientHttpRequestFactory']) {
     rt.extraConstruct[factory] = () => new Native(factory, { limit: Infinity })

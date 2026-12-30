@@ -125,7 +125,6 @@ export const OUTLINE = [
   },
   {
     id: 'spring', letter: 'B', name: 'Spring Boot', about: 'Build servers in Java the way big companies do: from your first class to a secure, tested API.', own: true,
-    project: { name: 'Ticket office', repo: 'ticket-office-spring', about: 'A complete booking API in Java and Spring Boot, with a database, logins and tests.' },
     diary: { name: 'My Spring Boot diary', repo: 'spring-boot-diary', about: 'What I learned about Java and Spring Boot, module by module, with the code I wrote in the tests at the end of each.' },
     former: { name: 'Ticket office', repo: 'ticket-office-spring', about: 'A booking API in Java and Spring Boot, with a database, logins and tests.' },
     modules: [
@@ -191,7 +190,8 @@ export const OUTLINE = [
           ['spring-fault-401', 'The 401 that’s a lie', 'Every night at about eleven', 60, 'incident']],
       },
       {
-        id: 'spring-m8', was: 8, name: 'Tests and production', about: 'Change code without fear, and run it where strangers can use it.', build: ['Ready to open', 'Write tests that catch the bugs we planted, then publish it.'],
+        id: 'spring-m8', was: 8, name: 'Tests you can trust', about: 'Change code without fear, because something tells you at once what broke.', build: ['Your own rate limiter', 'First the test, then the code: three gates in front of an app, and 37 mistakes that your tests have to find.'], buildId: 'spring-sluice',
+        project: { name: 'Sluice', repo: 'sluice-rate-limiter', about: 'A rate limiter in Java and Spring Boot, written tests first: a fixed window, a sliding window and a token bucket, polite 429 answers with the right headers, and an alarm that rings once. Tested with JUnit, Mockito and MockMvc.' },
         stops: [['spring-test-first', 'A first test', 'Prove it works', 45], ['spring-test-edges', 'Test the edges', 'Catch the planted bugs', 50],
           ['spring-test-many', 'One test, many cases', 'The same four lines, 95 times', 50],
           ['spring-test-fake', 'Stand-ins', 'A clock you control', 50],

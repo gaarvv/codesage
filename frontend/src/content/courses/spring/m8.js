@@ -2,7 +2,7 @@
 import { ask, asks, careful, gives, tidy, works } from '../../checks.js'
 import { travel } from '../../film.js'
 import { file } from './parts.js'
-import { ADA_LOGIN, BO_LOGIN, book, GUARDED_OFFICE, join, STAFF, travellers } from './office.js'
+import build from './sluice/build.js'
 import { catches, lessons as more, passes } from './trust.js'
 
 /** Checks that look at the log. Only the browser version hands it over. */
@@ -576,195 +576,6 @@ class Board {
   },
 }
 
-const before = GUARDED_OFFICE
-const evict = text => text.replace(/^( {2})(@Transactional\n {2}Booking (?:book|cancel)\()/gm, '$1@CacheEvict(value = "stats", allEntries = true)\n$1$2')
-const solution = {
-  ...before,
-  'DiscountTest.java': `class DiscountTest {
-  private final Discount group = new GroupDiscount();
-  private final Discount longTrip = new LongTripDiscount();
-
-  @Test
-  void fivePeopleGetATenthOff() {
-    assertEquals(10, group.off(2, 5, 100));
-  }
-
-  @Test
-  void fourPeopleGetNothingOff() {
-    assertEquals(0, group.off(2, 4, 100));
-  }
-
-  @Test
-  void sixZonesAreALongTrip() {
-    assertEquals(5, longTrip.off(6, 1, 100));
-  }
-
-  @Test
-  void fiveZonesAreNot() {
-    assertEquals(0, longTrip.off(5, 1, 100));
-  }
-}
-`,
-  'TripTest.java': `class TripTest {
-  private final Trip trip = new Trip("Calder", "Westry", 3, 5);
-
-  @Test
-  void takingSeatsLeavesTheRest() {
-    trip.take(2);
-    assertEquals(3, trip.getSeatsLeft());
-  }
-
-  @Test
-  void theLastSeatsCanBeSold() {
-    trip.take(5);
-    assertEquals(0, trip.getSeatsLeft());
-  }
-
-  @Test
-  void oneTooManyIsRefused() {
-    assertThrows(IllegalStateException.class, () -> trip.take(6));
-    assertEquals(5, trip.getSeatsLeft());
-  }
-
-  @Test
-  void seatsCanComeBack() {
-    trip.take(4);
-    trip.giveBack(3);
-    assertEquals(4, trip.getSeatsLeft());
-  }
-}
-`,
-  'Stats.java': 'record Stats(long trips, int bookings, int seatsSold, int income) {}\n',
-  'StatsService.java': `/** Reads every booking, so the answer is remembered until something changes. */
-@Service
-class StatsService {
-  private final TripRepository trips;
-  private final BookingRepository bookings;
-
-  StatsService(TripRepository trips, BookingRepository bookings) {
-    this.trips = trips;
-    this.bookings = bookings;
-  }
-
-  @Cacheable("stats")
-  public Stats now() {
-    List<Booking> sold = bookings.findAll().stream()
-        .filter(booking -> booking.getStatus() == BookingStatus.BOOKED)
-        .toList();
-    int seats = sold.stream().mapToInt(Booking::getSeats).sum();
-    int income = sold.stream().mapToInt(Booking::getTotal).sum();
-    return new Stats(trips.count(), sold.size(), seats, income);
-  }
-}
-`,
-  'StatusController.java': `@RestController
-class StatusController {
-  private final StatsService stats;
-
-  StatusController(StatsService stats) {
-    this.stats = stats;
-  }
-
-  @GetMapping("/health")
-  Map<String, String> health() {
-    return Map.of("status", "UP");
-  }
-
-  @GetMapping("/stats")
-  Stats stats() {
-    return stats.now();
-  }
-}
-`,
-  'CacheConfig.java': '@Configuration\n@EnableCaching\nclass CacheConfig {}\n',
-  'SecurityConfig.java': before['SecurityConfig.java']
-    .replace('requestMatchers("/error").permitAll()', 'requestMatchers("/error", "/health").permitAll()\n            .requestMatchers("/stats").hasRole("STAFF")'),
-  'TripService.java': before['TripService.java']
-    .replace('  Trip add(', '  @CacheEvict(value = "stats", allEntries = true)\n  Trip add(')
-    .replace('  void cancel(', '  @CacheEvict(value = "stats", allEntries = true)\n  void cancel('),
-  'BookingService.java': evict(before['BookingService.java'])
-    .replace('class BookingService {\n', 'class BookingService {\n  private static final Logger log = LoggerFactory.getLogger(BookingService.class);\n\n')
-    .replace('    return bookings.save(new Booking(trip, accounts.find(email), ages.size(), total));', '    Booking booking = bookings.save(new Booking(trip, accounts.find(email), ages.size(), total));\n    log.info("Booking {}: {} seats on trip {} for {}", booking.getId(), ages.size(), tripId, total);\n    return booking;')
-    .replace('    booking.cancel();\n', '    booking.cancel();\n    log.info("Booking {} cancelled", id);\n'),
-}
-
-/** Puts a mistake into the learner's own Trip: their method gets a new name, and a wrong one takes its place. */
-const wrongTrip = (method, body) => files => {
-  const own = files['Trip.java'] ?? ''
-  const at = new RegExp(`\\bvoid\\s+${method}\\s*\\(`)
-  if (!at.test(own)) throw new Error(`There’s no method void ${method}(int seats) in Trip.java`)
-  return { 'Trip.java': own.replace(at, 'void rightWay(').replace(/\}\s*$/, `\n  void ${method}(int seats) { ${body} }\n}\n`) }
-}
-const discount = (name, rule, off) => ({ [`${name}.java`]: `@Component\nclass ${name} implements Discount {\n  public int off(int zones, int people, int total) { return ${rule} ? ${off} : 0; }\n}\n` })
-const [ada, bo] = [ADA_LOGIN, BO_LOGIN]
-const stats = has => ['GET /stats', { as: STAFF, has }]
-
-const build = {
-  before,
-  intro: 'Everything works, and tomorrow you’ll change something. This last build makes sure that you notice when it breaks, and that somebody can find out why at three in the morning.',
-  steps: [
-    'Write tests for `GroupDiscount` and `LongTripDiscount` in `DiscountTest.java`. We’ll plant mistakes at the edges: is it really 5 people, and really 6 zones?',
-    'Write tests for `take` and `giveBack` in `TripTest.java`. A trip that sells too many seats, that can’t sell the last ones, or that keeps the seats of a cancelled booking must be noticed.',
-    'Answer `GET /health` with `{ "status": "UP" }`, open to everyone. The server your app runs on asks this to find out if the app is alive.',
-    'Answer `GET /stats` for staff only: `{ "trips": 3, "bookings": 1, "seatsSold": 2, "income": 15 }`. Cancelled bookings don’t count.',
-    'The stats read every booking, so remember the answer with `@Cacheable`. Throw it away whenever a trip or a booking is added or cancelled.',
-    'Log a line at `info` for every new booking and every cancelled one, with its number. No emails, no names.',
-  ],
-  adds: {
-    'DiscountTest.java': 'class DiscountTest {\n\n}\n',
-    'TripTest.java': 'class TripTest {\n\n}\n',
-    'Stats.java': solution['Stats.java'],
-    'StatsService.java': '@Service\nclass StatsService {\n\n}\n',
-    'StatusController.java': '@RestController\nclass StatusController {\n\n}\n',
-    'CacheConfig.java': '',
-  },
-  given: [{ ...file('Inspector.java', `// Only for the checks: adds a trip behind your back, to see if the stats are remembered.
-@RestController
-class Inspector {
-  private final TripRepository trips;
-
-  Inspector(TripRepository trips) {
-    this.trips = trips;
-  }
-
-  @PostMapping("/inspect/secret-trip")
-  void addSecretly() {
-    trips.save(new Trip("Nowhere", "Elsewhere", 1, 1));
-  }
-}
-`), forChecks: true }],
-  solution,
-  checks: [
-    ...works(
-      passes('Your tests pass on your own code'),
-      catches('They notice a group discount for 4 people', discount('GroupDiscount', 'people >= 4', 'total / 10')),
-      catches('They notice when 6 zones get nothing off', discount('LongTripDiscount', 'zones > 6', '5')),
-      catches('They notice a trip that sells too many seats', wrongTrip('take', 'try { rightWay(seats); } catch (RuntimeException e) { }')),
-      asks('The app says that it’s alive', ['GET /health', { body: { status: 'UP' } }]),
-      asks('The stats add up', join(ada), ['POST /trips/1/bookings', { as: ada, send: travellers(40, 10), status: 201 }], book(ada, 2, 1), ['GET /stats', { as: STAFF, body: { trips: 3, bookings: 2, seatsSold: 3, income: 29 } }]),
-      logged('Bookings leave a line in the log', [join(ada), book(ada, 1, 2), ['POST /bookings/1/cancel', { as: ada }]], logs => (logs.filter(l => l.level === 'log' && /\b1\b/.test(l.text)).length >= 2 ? null : 'There should be a line at info for booking 1, and another one when it’s cancelled')),
-    ),
-    ...careful(
-      catches('Your tests notice when 5 people get no discount', discount('GroupDiscount', 'people > 5', 'total / 10')),
-      catches('They notice when 5 zones count as a long trip', discount('LongTripDiscount', 'zones >= 5', '5')),
-      catches('They notice when the last seats can’t be sold', wrongTrip('take', 'rightWay(seats + 1); giveBack(1);')),
-      catches('They notice when seats don’t come back', wrongTrip('giveBack', '')),
-      asks('Cancelled bookings don’t count', join(ada), book(ada, 1, 2), ['POST /bookings/1/cancel', { as: ada }], stats({ bookings: 0, seatsSold: 0, income: 0 })),
-      asks('The stats are remembered', stats({ trips: 3 }), ['POST /inspect/secret-trip', { as: STAFF }], ['GET /stats', { as: STAFF, that: r => (r.body?.trips === 3 ? null : 'Nothing was booked or changed through your services, so the answer should still come from the cache') }]),
-      asks('And forgotten when something changes', join(ada), stats({ bookings: 0 }), book(ada, 1, 1), stats({ bookings: 1 }), ['POST /bookings/1/cancel', { as: ada }], stats({ bookings: 0 }), ['POST /trips', { as: STAFF, send: { from: 'A', to: 'B', zones: 1, seats: 9 }, status: 201 }], stats({ trips: 4 }), ['DELETE /trips/4', { as: STAFF, status: 204 }], stats({ trips: 3 })),
-      asks('Only staff see the stats', join(bo), ['GET /stats', { status: 401 }], ['GET /stats', { as: bo, status: 403 }]),
-      logged('No emails or names in the log', [join(ada), book(ada, 1, 2), ['POST /bookings/1/cancel', { as: ada }]], logs => (logs.some(l => /@|Traveller \d|ada/i.test(l.text)) ? 'The log gives away who booked. The number of the booking is enough.' : null)),
-    ),
-    ...tidy(
-      ['The log goes through a logger', code => /LoggerFactory/.test(code) && !/System\.(out|err)/.test(code), 'Use `log.info` in place of `System.out.println`.'],
-      ['Every test checks something', (code, files) => ['DiscountTest.java', 'TripTest.java'].every(f => (files[f]?.match(/@Test/g) ?? []).length > 0 && (files[f].match(/@Test[\s\S]*?(?=@Test|$)/g) ?? []).every(t => /assert|fail\(/.test(t))), 'A test without an `assert…` can’t fail, so it can’t help either.'],
-      ['The controller doesn’t count', (code, files) => !/Repository|stream\(\)/.test(files['StatusController.java'] ?? ''), 'Let `StatsService` do the work.'],
-    ),
-  ],
-  hints: ['A test class needs no Spring: `private final Discount group = new GroupDiscount();`, then `assertEquals(10, group.off(2, 5, 100));` and `assertEquals(0, group.off(2, 4, 100));`.', 'For trips: `new Trip("Calder", "Westry", 3, 5)` has 5 seats. Take 2, take all 5, take 6 with `assertThrows`, and give some back.', '`@EnableCaching` goes into `CacheConfig`. `@CacheEvict(value = "stats", allEntries = true)` goes above `add` and `cancel` in `TripService`, and `book` and `cancel` in `BookingService`.'],
-  takeaway: 'That’s a real backend: an API with a database, rules, accounts, tests and logs. You wrote every line of it. Now put it on GitHub.',
-}
-
 const LUGGAGE = `class LuggageRules {
 
   /** Free up to 20 kilos. After that, 3 for each kilo. More than 50 is refused. */
@@ -779,40 +590,95 @@ const LUGGAGE = `class LuggageRules {
   }
 }
 `
-const MACHINE = `class TicketMachine {
-  private int coins = 0;
+const LATE = `interface Phones {
+  /** Reads the text aloud. The answer is false if nobody picks up. */
+  boolean call(String number, String text);
+}
 
-  void insert(int amount) {
-    coins = coins + amount;
+interface TextMessages {
+  void send(String number, String text);
+}
+
+class LateTrain {
+  private final Phones phones;
+  private final TextMessages messages;
+
+  LateTrain(Phones phones, TextMessages messages) {
+    this.phones = phones;
+    this.messages = messages;
   }
 
-  /** Gives back the change, and is empty again afterwards. */
-  int buy(int price) {
-    if (coins < price) {
-      throw new IllegalStateException("Not enough money");
+  /** Up to 4 minutes aren't worth a word. From 5 on, there's a text message, and from 30 on, the phone rings. */
+  void tell(String number, int minutes) {
+    if (minutes < 5) {
+      return;
     }
-    int change = coins - price;
-    coins = 0;
-    return change;
+    String text = "Your train is " + minutes + " minutes late";
+    boolean heard = minutes >= 30 && phones.call(number, text);
+    if (!heard) {
+      messages.send(number, text);
+    }
+  }
+}
+`
+const UMBRELLAS = `record Rental(int umbrella, int days, int cents) {}
+
+class UmbrellaTakenException extends RuntimeException {
+  UmbrellaTakenException(int umbrella) {
+    super("Somebody has umbrella " + umbrella);
+  }
+}
+
+@Service
+class Umbrellas {
+  private final Set<Integer> taken = ConcurrentHashMap.newKeySet();
+
+  Rental rent(int umbrella, int days) {
+    if (!taken.add(umbrella)) {
+      throw new UmbrellaTakenException(umbrella);
+    }
+    return new Rental(umbrella, days, days * 200);
+  }
+}
+
+@RestController
+class UmbrellaController {
+  private final Umbrellas umbrellas;
+
+  UmbrellaController(Umbrellas umbrellas) {
+    this.umbrellas = umbrellas;
+  }
+
+  @PostMapping("/umbrellas/{id}/rent")
+  Rental rent(@PathVariable int id, @RequestParam(defaultValue = "1") @Positive int days) {
+    return umbrellas.rent(id, days);
+  }
+
+  @ExceptionHandler
+  ProblemDetail taken(UmbrellaTakenException e) {
+    return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
   }
 }
 `
 const test = {
   questions: [
-    ask('What does `assertEquals(12, fares.price(2, 40))` do?', ['It fails the test if the price isn’t 12', 'It sets the price to 12', 'It prints 12 if all is well', 'It returns `true` or `false`'], 'The expected value comes first. If they’re equal, nothing happens, and that’s good news.'),
     ask('A rule says: free for children under 6. Which ages are most worth testing?', ['5 and 6', '1 and 60', '3 and 4', '6 and 60'], 'Mistakes like `<=` in place of `<` only show right at the edge.'),
     ask('When does this test pass?', ['When `take(6)` throws an `IllegalStateException`', 'When `take(6)` returns `false`', 'When `take(6)` throws anything at all', 'When `take(6)` works'], '`assertThrows` expects this kind of exception. No exception, or another one, is a failure.', '@Test\nvoid oneTooMany() {\n  assertThrows(IllegalStateException.class, () -> trip.take(6));\n}'),
     ask('All tests are green. What does that prove?', ['That the things you tested work', 'That the program has no mistakes', 'That it’s fast enough', 'That nobody changed the code'], 'Tests only answer the questions you ask. That’s why it’s worth thinking about the edges.'),
-    ask('How do you test code that sends mails, without sending any?', ['Pass it a fake mailer that only remembers', 'Send them to yourself', 'Leave that part untested', 'Turn off the network'], 'If the class asks for a `Mailer` in its constructor, a test can hand it a stand-in.'),
+    ask('Why put ten rows into a `@CsvSource`, rather than ten `assertEquals` into one test?', ['Each row runs by itself, so you see all that are wrong', 'It’s faster', 'JUnit allows only one `assertEquals` in a test', 'Rows can’t be wrong'], 'In a single test, the first wrong line ends it, and nobody hears about the other nine.'),
+    ask('This test fails, because `receipt` is `null`. Why?', ['The mock was only told what to say about `ada`', 'A mock can’t give back texts', '`charge` has to be called twice', 'The bank has refused the card'], 'A mock knows only what you’ve told it. To everything else, it says `null`, `0`, `false`, or an empty list.', 'when(bank.charge("ada", 500)).thenReturn("r-17");\nString receipt = bank.charge("bo", 500);'),
+    ask('What does `verify(mailer, never()).send(any(), any())` check?', ['That no mail went out, whoever it was for', 'That `send` can’t be called from now on', 'That `send` hasn’t thrown an exception', 'That one mail went out, and no more'], 'It asks the mock what has happened so far. That’s why it stands at the end of the test.'),
+    ask('A `@WebMvcTest(TripController.class)` doesn’t start: “No qualifying bean of type TripService”. What’s missing?', ['A `@MockitoBean` for `TripService`', 'A `main` method', 'A database', 'An `@Autowired` in front of the test class'], 'This kind of test starts only what belongs to the web. Everything that the controller asks for is up to you.'),
+    ask('Why test a `@Query` against a database, and not with a mock of the repository?', ['With a mock, nobody ever runs the query', 'A mock is slower', 'Mockito can’t mock interfaces', 'A mock forgets its rows'], 'If you mock the repository, you test your own `thenReturn`. A mistake in the query stays where it is.'),
+    ask('One test of 900 is red about every tenth time, and nobody has changed anything. What do you do?', ['Find out what’s different when it’s red', 'Run it again until it’s green', 'Delete it', 'Put `Thread.sleep(5000)` in front'], 'Mostly, it’s the clock, the order, chance, or two threads. If people get used to running it again, one day they’ll do that with a real mistake as well.'),
     ask('A test passes in the morning and fails at night. What’s the likely cause?', ['The code reads the real time', 'JUnit is tired', 'The database is slower at night', 'The test has no name'], 'Pass in a `Clock`, and use `Clock.fixed` in the test.'),
     ask('Which line helps most at three in the morning?', ['`Booking 4711: payment refused, 42.00`', '`error!!!`', '`here 2`', '`Booking failed for ada@example.com, card 5100-1111`'], 'It says what happened, and to which booking. The last one does too, but it gives away private things.'),
     ask('Which level fits “a customer typed a wrong password”?', ['`info` or `warn`: it’s normal, and handled', '`error`: somebody must get up', '`debug`: nobody may know', 'It should stop the app'], 'If every wrong password were an `error`, nobody would notice the real ones.'),
     ask('What happens on the second call with the same city?', ['The method doesn’t run, and the remembered answer comes back', 'The method runs again', 'It throws, as the answer exists already', 'It waits until the first is done'], 'That’s the point of a cache: do the slow work once.', '@Cacheable("weather")\npublic String forecast(String city) { … }'),
     ask('A price is changed, but the app keeps showing the old one. What’s the likely cause?', ['A cache wasn’t emptied when the price changed', 'The database forgot it', 'The browser needs a new password', 'Prices can only change once a day'], 'Whoever changes the data has to evict the cached answer.'),
-    ask('What’s an address like `/health` good for?', ['The server asks it, and restarts the app if there’s no answer', 'It shows how many users are ill', 'It makes the app faster', 'It repairs the database'], 'It has to be open and quick, and shouldn’t give anything away.'),
   ],
   tasks: [
-    { name: 'Heavy luggage', file: 'LuggageRulesTest.java', task: 'Write tests for `LuggageRules.fee`. Up to 20 kilos are free, then it’s 3 for each kilo more, and over 50 is refused. We’ll plant four mistakes for your tests to find.', starter: `class LuggageRulesTest {
+    { name: 'Heavy luggage', file: 'LuggageRulesTest.java', task: 'Write tests for `LuggageRules.fee`. A table with one row for each case is enough. Up to 20 kilos are free, then it’s 3 for each kilo more, and over 50 is refused. We’ll plant four mistakes for your tests to find.', starter: `class LuggageRulesTest {
   private final LuggageRules rules = new LuggageRules();
 
 }
@@ -837,40 +703,91 @@ const test = {
   }
 }
 `, given: [file('LuggageRules.java', LUGGAGE)], tests: [passes('Your tests pass on the right code'), catches('They notice when all kilos cost something', { 'LuggageRules.java': LUGGAGE.replace('(kilos - 20) * 3', 'kilos * 3') }), catches('They notice when only 19 kilos are free', { 'LuggageRules.java': LUGGAGE.replace('kilos <= 20', 'kilos < 20').replace('return (kilos - 20) * 3', 'return (kilos - 19) * 3') }), catches('They notice when 50 kilos are refused', { 'LuggageRules.java': LUGGAGE.replace('kilos > 50', 'kilos >= 50') }), catches('They notice when nothing is too heavy', { 'LuggageRules.java': LUGGAGE.replace('kilos > 50', 'kilos > 5000') })] },
-    { name: 'The ticket machine', file: 'TicketMachineTest.java', task: 'Write tests for `TicketMachine`. It gives change, refuses when there’s too little money, and is empty after a sale. We’ll plant four mistakes for your tests to find.', starter: `class TicketMachineTest {
-  private final TicketMachine machine = new TicketMachine();
+    { name: 'Your train is late', file: 'LateTrainTest.java', task: 'Write tests for `LateTrain.tell`, with mocks. Up to 4 minutes, nobody hears about it. From 5 on, people get a text message. From 30 on, the phone rings, and only if nobody picks up, there’s a text message as well. We’ll plant five mistakes for your tests to find.', starter: `@ExtendWith(MockitoExtension.class)
+class LateTrainTest {
+  @Mock private Phones phones;
+  @Mock private TextMessages messages;
+  @InjectMocks private LateTrain train;
 
 }
-`, solution: `class TicketMachineTest {
-  private final TicketMachine machine = new TicketMachine();
+`, solution: `@ExtendWith(MockitoExtension.class)
+class LateTrainTest {
+  @Mock private Phones phones;
+  @Mock private TextMessages messages;
+  @InjectMocks private LateTrain train;
 
   @Test
-  void givesChange() {
-    machine.insert(10);
-    machine.insert(10);
-    assertEquals(6, machine.buy(14));
+  void fourMinutesAreNotWorthAWord() {
+    train.tell("555-01", 4);
+    verifyNoInteractions(phones, messages);
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {5, 29})
+  void sendsATextMessage(int minutes) {
+    train.tell("555-01", minutes);
+    verify(messages).send(eq("555-01"), contains(minutes + " minutes"));
+    verifyNoInteractions(phones);
   }
 
   @Test
-  void theExactPriceIsEnough() {
-    machine.insert(14);
-    assertEquals(0, machine.buy(14));
+  void ringsWhenItIsReallyLate() {
+    when(phones.call(eq("555-01"), contains("30 minutes"))).thenReturn(true);
+    train.tell("555-01", 30);
+    verifyNoInteractions(messages);
   }
 
   @Test
-  void tooLittleIsRefused() {
-    machine.insert(13);
-    assertThrows(IllegalStateException.class, () -> machine.buy(14));
-  }
-
-  @Test
-  void isEmptyAfterASale() {
-    machine.insert(20);
-    machine.buy(14);
-    assertThrows(IllegalStateException.class, () -> machine.buy(1));
+  void sendsAMessageWhenNobodyPicksUp() {
+    when(phones.call(any(), any())).thenReturn(false);
+    train.tell("555-01", 45);
+    verify(messages).send(eq("555-01"), contains("45 minutes"));
   }
 }
-`, given: [file('TicketMachine.java', MACHINE)], tests: [passes('Your tests pass on the right code'), catches('They notice when there’s no change', { 'TicketMachine.java': MACHINE.replace('coins - price;', '0;') }), catches('They notice when the exact price isn’t enough', { 'TicketMachine.java': MACHINE.replace('coins < price', 'coins <= price') }), catches('They notice when it sells for too little', { 'TicketMachine.java': MACHINE.replace('coins < price', 'coins < price - 1') }), catches('They notice when old coins stay in', { 'TicketMachine.java': MACHINE.replace('    coins = 0;\n', '') })] },
+`, given: [file('LateTrain.java', LATE)], tests: [passes('Your tests pass on the right code'), catches('They notice a message about 4 minutes', { 'LateTrain.java': LATE.replace('minutes < 5', 'minutes < 4') }), catches('They notice when the phone stays quiet at 30 minutes', { 'LateTrain.java': LATE.replace('minutes >= 30', 'minutes > 30') }), catches('They notice a message to somebody who has picked up', { 'LateTrain.java': LATE.replace('if (!heard)', 'if (true)') }), catches('They notice when nobody writes to people who don’t pick up', { 'LateTrain.java': LATE.replace('if (!heard)', 'if (minutes < 30)') }), catches('They notice a text that doesn’t say how late it is', { 'LateTrain.java': LATE.replace('" + minutes + " minutes late', 'late') })] },
+    { name: 'Umbrellas for rent', file: 'UmbrellaControllerTest.java', task: 'Write tests for `UmbrellaController`, without starting the rest of the app. Somebody rents umbrella 4 for 3 days, and sees what it costs. If it’s taken, that’s a 409, and 0 days are a 400. Without `days`, it’s one day. We’ll plant five mistakes, and all of them are in what the web gets to see.', starter: `@WebMvcTest(UmbrellaController.class)
+class UmbrellaControllerTest {
+  @Autowired private MockMvc mvc;
+  @MockitoBean private Umbrellas umbrellas;
+
+}
+`, solution: `@WebMvcTest(UmbrellaController.class)
+class UmbrellaControllerTest {
+  @Autowired private MockMvc mvc;
+  @MockitoBean private Umbrellas umbrellas;
+
+  @Test
+  void rentsAnUmbrella() throws Exception {
+    when(umbrellas.rent(4, 3)).thenReturn(new Rental(4, 3, 600));
+    mvc.perform(post("/umbrellas/4/rent").param("days", "3"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.umbrella").value(4))
+        .andExpect(jsonPath("$.cents").value(600));
+  }
+
+  @Test
+  void isForOneDayIfNobodySaysMore() throws Exception {
+    when(umbrellas.rent(4, 1)).thenReturn(new Rental(4, 1, 200));
+    mvc.perform(post("/umbrellas/4/rent"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.days").value(1));
+  }
+
+  @Test
+  void saysWhenItIsTaken() throws Exception {
+    when(umbrellas.rent(4, 1)).thenThrow(new UmbrellaTakenException(4));
+    mvc.perform(post("/umbrellas/4/rent"))
+        .andExpect(status().isConflict());
+  }
+
+  @Test
+  void refusesZeroDays() throws Exception {
+    mvc.perform(post("/umbrellas/4/rent").param("days", "0"))
+        .andExpect(status().isBadRequest());
+    verify(umbrellas, never()).rent(anyInt(), anyInt());
+  }
+}
+`, given: [file('Umbrellas.java', UMBRELLAS)], tests: [passes('Your tests pass on the right code'), catches('They notice another address', { 'Umbrellas.java': UMBRELLAS.replace('/{id}/rent"', '/{id}"') }), catches('They notice when a taken umbrella is a 404', { 'Umbrellas.java': UMBRELLAS.replace('HttpStatus.CONFLICT', 'HttpStatus.NOT_FOUND') }), catches('They notice when 0 days are fine', { 'Umbrellas.java': UMBRELLAS.replace('@Positive ', '') }), catches('They notice when the price has another name', { 'Umbrellas.java': UMBRELLAS.replaceAll('int cents', 'int price') }), catches('They notice when it’s a week if nobody says more', { 'Umbrellas.java': UMBRELLAS.replace('defaultValue = "1"', 'defaultValue = "7"') })] },
     { name: 'Remember the rates', task: '`RateService.rate` asks a slow bank every time. Remember its answers for each currency. `update` must throw them away, so that nobody sees an old rate.', starter: `@Service
 class RateService {
   private final SlowBank bank;

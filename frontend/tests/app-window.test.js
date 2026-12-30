@@ -52,6 +52,16 @@ describe.each([['Java', spring, 'java'], ['JavaScript', node, 'js']])('an open a
   })
 })
 
+it('leaves out what is only there for the checks, like a clock that stands still', async () => {
+  const time = { name: 'Time.java', code: 'interface Time { long now(); }\n\n@Component\nclass RealTime implements Time {\n  public long now() { return 7; }\n}\n' }
+  const judge = { name: 'Judge.java', code: '@Component\n@Primary\nclass Still implements Time {\n  public long now() { return 0; }\n}\n', forChecks: true }
+  const files = { 'App.java': '@RestController\nclass App {\n  private final Time time;\n  App(Time time) { this.time = time; }\n  @GetMapping("/time")\n  long time() { return time.now(); }\n}\n' }
+  const tests = [{ name: 'The judge is there', run: async t => { if ((await t.http('GET', '/time')).body !== 0) throw new Error('It isn’t') } }]
+  expect(await spring.grade({ level: { given: [time, judge], tests }, files })).toMatchObject({ ok: true })
+  await spring.open({ level: { given: [time, judge] }, files })
+  expect(await send(spring, 'GET', '/time')).toMatchObject({ status: 200, text: '7' })
+})
+
 it('gives up on a request that gets no answer, and answers the next one', async () => {
   const level = { kind: 'node', given: [{ name: 'app.js', code: 'const app = require("express")()\napp.get("/slow", () => {})\napp.get("/quick", (req, res) => res.json(1))\nmodule.exports = app' }] }
   await node.open({ level, files: {} })

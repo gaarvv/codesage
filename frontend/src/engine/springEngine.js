@@ -78,7 +78,7 @@ let running = null // { app, sources } or { world }
 
 export async function open({ level, files }) {
   running = null
-  const sources = sourcesOf(level, undefined, files)
+  const sources = sourcesOf({ ...level, given: level?.given?.filter(g => !g.forChecks) }, undefined, files) // The judge stays at home, and so does its clock.
   try {
     if (level?.services) {
       running = { world: playIn(await openWorld(level, sources), e => uncaught(sources, e), e => spotOf(e, sources)) }
