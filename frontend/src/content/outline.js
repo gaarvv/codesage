@@ -146,7 +146,7 @@ export const OUTLINE = [
       },
       {
         id: 'spring-m3', was: 3, name: 'Services and beans', about: 'Split your code into parts, and let Spring connect them.', build: ['Split it up', 'Move the rules out of the controller and into services.'],
-        stops: [['spring-4', 'Services', 'Let Spring connect the parts', 40], ['spring-5', 'Optional and 404', 'No such train', 40], ['spring-interfaces', 'Interfaces', 'Two ways to pay', 45], ['spring-beans', 'Your own beans', 'What time is it?', 45], ['spring-settings', 'Settings', 'Change the price without changing code', 45]],
+        stops: [['spring-4', 'Services', 'Let Spring connect the parts', 40], ['spring-5', 'Optional and 404', 'No such train', 40], ['spring-interfaces', 'Interfaces', 'Two ways to pay', 45], ['spring-beans', 'Your own beans', 'What time is it?', 45], ['spring-settings', 'Settings', 'Change the price without changing code', 45], ['spring-lifecycle', 'Born and gone', 'The first call and the last', 50], ['spring-scope', 'One for all, or one each', 'Who moved my tour?', 50], ['spring-labels', 'How does Spring know?', 'Labels that a program can read', 55], ['spring-aspect', 'Around every call', 'Try again, forty times at once', 55], ['spring-fault-start', 'It won’t even start', 'Two of a kind at the till', 55, 'incident']],
       },
       {
         id: 'spring-m4', was: 4, name: 'Validation and errors', about: 'Refuse bad requests politely, and give every error the same shape.', build: ['Refuse bad requests', 'Check every request, and explain what’s wrong with it.'],

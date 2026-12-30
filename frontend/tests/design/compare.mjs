@@ -50,7 +50,7 @@ const jobs = [] // { title, item, language, code, checks, race }
 const examples = []
 for (const plain of joinCourse('design', design).values()) {
   if (plain.services) continue // Several programs. check:services runs those.
-  if (plain.questions || !(plain.checks ?? plain.tests) || ['sql', 'traffic'].includes(plain.kind) || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
+  if (plain.questions || !(plain.checks ?? plain.tests) || ['sql', 'traffic', 'interview'].includes(plain.kind) || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
   for (const language of ['java', 'js']) {
     const item = inLanguage(plain, language)
     const checks = (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly)

@@ -1,12 +1,14 @@
-// Module 3: services, and letting Spring connect them.
+// Module 4: services, and letting Spring connect them. The second half of its lessons is in beans.js.
 import { ask, asks, careful, gives, status, tidy, works } from '../../checks.js'
 import { travel, watch } from '../../film.js'
+import { lessons as life } from './beans.js'
 import { file } from './parts.js'
 import { OFFICE } from './office.js'
 
 const lessons = {
   'spring-interfaces': {
     mode: 'write',
+    used: 'Every shop has a list like this: ways to pay, ways to send a parcel, ways to log in. “Sign in with Google” was one new class behind an old interface.',
     story: 'The ticket office takes cash. Soon it takes cards, and next year who knows what. The till shouldn’t have to change every time.',
     learn: [
       'An **interface** is a promise: “I can do this”, without saying how. `interface Animal { String sound(); }`.',
@@ -36,6 +38,7 @@ const lessons = {
 
   'spring-beans': {
     mode: 'write',
+    used: 'That’s how an app gets its connection to a database, its JSON writer and its mail server: a `@Bean` method makes each of them once, and the whole app shares them.',
     story: 'It’s the dress rehearsal for opening day. Everything runs as if it were half past two on 10 June, so the clock has to stand still.',
     learn: [
       'Classes you wrote get `@Service` or `@Component`. But `Clock` comes with Java, so you can’t put a label on it.',
@@ -64,6 +67,7 @@ const lessons = {
 
   'spring-settings': {
     mode: 'write',
+    used: 'On your laptop, the database has the password “secret”. On the real server it has a good one, and only that server knows it. The code is the same in both places, letter for letter.',
     story: 'Prices go up in January, and in the valley they stay lower than in town. Nobody should need to change your code for that.',
     learn: [
       'Values that differ between places belong in `application.properties`, one on each line: `fares.per-zone=4`.',
@@ -90,6 +94,8 @@ const lessons = {
     hints: ['Take the values away from the fields, and give the class a constructor that sets them.', 'The first parameter is `@Value("${fares.per-zone}") int perZone`.', 'The second has a value after a colon: `@Value("${fares.booking:2}") int booking`.'],
     takeaway: 'Code says how, settings say how much. The same app can then run on your laptop, in a test and in ten countries.',
   },
+
+  ...life,
 }
 
 const fare = `@Service

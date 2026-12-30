@@ -55,11 +55,11 @@ await new Promise(r => setTimeout(r, 400))
 java.kill()
 
 const own = new RegExp(`^\\s+at ${home.replaceAll('.', '\\.')}`)
-const lines = said.slice(began).split('\n').map(l => l.replace(/\((\w+\.java):(\d+)\)/, (whole, file, n) => (file in moved ? `(${file}:${n - moved[file]})` : whole)).replace(/ ~?\[.*?\.jar:.*?\]$| ~?\[classes\/:na\]$| ~?\[na:na\]$/, '').replace(/\t/g, '    ')).filter(l => !own.test(l) || !/\$\$|Application\.main/.test(l))
+const lines = said.slice(began).replaceAll(`${root}/classes`, `/srv/${home.split('.').pop()}/classes`).split('\n').map(l => l.replace(/\((\w+\.java):(\d+)\)/, (whole, file, n) => (file in moved ? `(${file}:${n - moved[file]})` : whole)).replace(/ ~?\[.*?\.jar:.*?\]$| ~?\[classes\/:na\]$| ~?\[na:na\]$/, '').replace(/\t/g, '    ')).filter(l => !own.test(l) || !/\$\$|Application\.main/.test(l))
 if (check) {
   // What a line says, without the time and the thread in front.
-  const said = l => /(?:Resolved \[|\*\*\*|Caused by: ).*/.exec(l)?.[0] ?? l.trim()
-  const wanted = level.log.split('\n').filter(l => own.test(l) || /^(Caused by: )?[\w.]+(Exception|Error)\b|Resolved \[/.test(l))
+  const said = l => /(?:Exception encountered |Resolved \[|\*\*\*|Caused by: ).*/.exec(l)?.[0] ?? l.trim()
+  const wanted = level.log.split('\n').filter(l => own.test(l) || /^(Caused by: )?[\w.]+(Exception|Error)\b|Resolved \[|Exception encountered |^Parameter \d|^Consider |^ {4}- \w+: defined in/.test(l))
   const missing = wanted.filter(l => !lines.some(x => said(x) === said(l)))
   console.log(missing.length ? `✗ ${id}: a real Spring Boot doesn’t say\n${missing.join('\n')}` : `✓ ${id}: ${wanted.length} lines as in a real log`)
   process.exit(missing.length ? 1 : 0)
