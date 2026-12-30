@@ -41,6 +41,7 @@ export const ABOVE = {
 export const LIBRARY_THROWS = Object.fromEntries(Object.entries({
   'Thread.sleep': 'InterruptedException', 'Semaphore.acquire': 'InterruptedException', 'Lock.lockInterruptibly': 'InterruptedException', 'ReentrantLock.lockInterruptibly': 'InterruptedException', 'Callable.call': 'Exception',
   'Constructor.newInstance': 'InstantiationException IllegalAccessException InvocationTargetException', 'Method.invoke': 'IllegalAccessException InvocationTargetException', 'Class.getDeclaredMethod': 'NoSuchMethodException', 'Class.getDeclaredConstructor': 'NoSuchMethodException', 'Field.get': 'IllegalAccessException', 'Field.set': 'IllegalAccessException',
+  'FilterChain.doFilter': 'IOException ServletException', 'HttpServletResponse.sendError': 'IOException', 'HttpServletResponse.getWriter': 'IOException',
   'Mac.getInstance': 'NoSuchAlgorithmException', 'Mac.init': 'InvalidKeyException', 'MessageDigest.getInstance': 'NoSuchAlgorithmException',
 }).map(([what, names]) => [what, names.split(' ').map(name => ({ name, args: [], dims: 0 }))]))
 

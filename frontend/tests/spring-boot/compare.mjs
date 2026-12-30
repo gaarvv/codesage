@@ -4,6 +4,7 @@
 //   npm run check:spring -- spring-m3       only one module
 //   npm run check:spring -- probes          only the programs in probes.mjs
 //   npm run check:spring -- java            only the ones in java-probes.mjs
+//   npm run check:spring -- "~filter"      only the ones with this in their name
 //   npm run check:spring -- redis           only the ones in redis-probes.mjs (needs redis-server)
 //
 // 1. The checks of every lesson, build and test task must pass on a real Spring Boot app.
@@ -40,7 +41,8 @@ for (const item of joinCourse('spring', spring).values()) {
   programs.push({ name: inPackage(item.id), title: item.id, checks: (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly), files: all })
   if (item.example && !item.exampleOnly) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
 }
-const addProbes = (word, list) => { if (!only.length || only.includes(word)) list.forEach((p, i) => programs.push({ name: `${word}${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, away: p.away })) }
+const named = only.filter(o => o.startsWith('~')).map(o => o.slice(1))
+const addProbes = (word, list) => { if (!only.length || only.includes(word) || named.length) list.forEach((p, i) => (only.includes(word) || !named.length || named.some(n => p.name.includes(n))) && programs.push({ watch: p.watch, name: `${word}${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, away: p.away })) }
 addProbes('probes', PROBES)
 addProbes('java', JAVA)
 addProbes('redis', REDIS)
@@ -98,8 +100,9 @@ async function checkProgram(p, jvm) {
     let b
     try { b = mine.request(method, url, options) } catch (e) { b = { status: 'refused', body: e.message, headers: {} } }
     if (JAVA.some(j => j.name === p.title)) answers[p.title] = a.body
-    const same = a.status === b.status && whole(calm(a.body)) === whole(calm(b.body)) && (a.headers.location ?? null) === (b.headers.location ?? null)
-    report(`${method} ${url} ${options ? show(options) : ''}`, same, differing(a, b) || `real: ${a.status} ${show(a.body)}\n    ours: ${b.status} ${show(b.body)}`)
+    const same = a.status === b.status && whole(calm(a.body)) === whole(calm(b.body)) && ['location', ...(p.watch ?? [])].every(h => (a.headers[h] ?? null) === (b.headers[h] ?? null))
+    const seen = r => (p.watch ? ` ${JSON.stringify(Object.fromEntries(p.watch.map(h => [h, r.headers[h]])))}` : '')
+    report(`${method} ${url} ${options ? show(options) : ''}`, same, differing(a, b) || `real: ${a.status} ${show(a.body)}${seen(a)}\n    ours: ${b.status} ${show(b.body)}${seen(b)}`)
     if (p.away === 'after') await leave()
   }
   await redis[0]?.end()

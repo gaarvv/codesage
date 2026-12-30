@@ -10,7 +10,7 @@ const listed = params => `(${params.map(p => `${showType(p.type)}${p.many ? '...
 const nameOf = v => (v instanceof ClassRef ? called(v.cls) : v instanceof JObj ? called(v.cls) : v.type ?? 'something')
 
 export function javaObjects(rt, tell) {
-  const own = () => [...rt.classes.values()].filter(c => !c.native && !c.spot && !c.local)
+  const own = () => [...rt.classes.values()].filter(c => !c.native && !c.library && !c.spot && !c.local)
   function classCalled(name) {
     const cls = rt.classes.get(name)
     if (!cls || cls.native) throw new Problem([`There is no class called ${name} yet.`, didYouMean(name, own().map(called))].filter(Boolean).join(' '))

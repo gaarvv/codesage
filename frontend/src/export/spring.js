@@ -26,10 +26,11 @@ export const PACKAGES = {
   'javax.crypto.spec': 'SecretKeySpec',
   'jakarta.annotation': 'PostConstruct PreDestroy',
   'jakarta.persistence': 'Entity Table Id GeneratedValue GenerationType Column Enumerated EnumType ManyToOne OneToOne JoinColumn FetchType Version Transient',
-  'jakarta.validation': 'Valid',
+  'jakarta.validation': 'Valid Constraint ConstraintValidator ConstraintValidatorContext ConstraintDefinitionException ValidationException',
   'jakarta.validation.constraints': 'NotNull NotBlank NotEmpty Min Max Positive PositiveOrZero Negative NegativeOrZero DecimalMin DecimalMax Size Email Pattern Future FutureOrPresent Past PastOrPresent AssertTrue AssertFalse',
   'com.fasterxml.jackson.annotation': 'JsonIgnore JsonProperty',
-  'jakarta.servlet.http': 'HttpServletRequest',
+  'jakarta.servlet': 'Filter FilterChain ServletException ServletRequest ServletResponse',
+  'jakarta.servlet.http': 'HttpServletRequest HttpServletResponse',
   'org.apache.kafka.clients.consumer': 'ConsumerRecord',
   'org.junit.jupiter.api': 'Test BeforeEach DisplayName',
   'org.aspectj.lang': 'JoinPoint ProceedingJoinPoint',
@@ -66,7 +67,7 @@ export const PACKAGES = {
   'org.springframework.kafka.support': 'KafkaHeaders',
   'org.springframework.kafka.support.converter': 'RecordMessageConverter StringJacksonJsonMessageConverter',
   'org.springframework.messaging.handler.annotation': 'Header Payload',
-  'org.springframework.core': 'ParameterizedTypeReference',
+  'org.springframework.core': 'ParameterizedTypeReference Ordered',
   'org.springframework.orm': 'ObjectOptimisticLockingFailureException',
   'org.springframework.scheduling.annotation': 'EnableScheduling Scheduled',
   'org.springframework.security.access': 'AccessDeniedException',
@@ -86,12 +87,13 @@ export const PACKAGES = {
   'org.springframework.stereotype': 'Component Service Repository Controller',
   'org.springframework.transaction': 'UnexpectedRollbackException',
   'org.springframework.transaction.annotation': 'Transactional Propagation',
-  'org.springframework.validation': 'FieldError BindingResult',
+  'org.springframework.validation': 'FieldError ObjectError BindingResult',
   'org.springframework.validation.annotation': 'Validated',
   'org.springframework.web.bind': 'MethodArgumentNotValidException MissingServletRequestParameterException',
   'org.springframework.web.bind.annotation': 'RestController RestControllerAdvice ControllerAdvice RequestMapping GetMapping PostMapping PutMapping PatchMapping DeleteMapping PathVariable RequestParam RequestBody RequestHeader ResponseStatus ResponseBody ExceptionHandler',
   'org.springframework.web.client': 'RestClient RestClientException ResourceAccessException UnknownContentTypeException RestClientResponseException HttpStatusCodeException HttpClientErrorException HttpServerErrorException',
-  'org.springframework.web.method.annotation': 'MethodArgumentTypeMismatchException',
+  'org.springframework.web.filter': 'OncePerRequestFilter',
+  'org.springframework.web.method.annotation': 'MethodArgumentTypeMismatchException HandlerMethodValidationException',
   'org.springframework.web.server': 'ResponseStatusException',
 }
 const HOME_OF = Object.fromEntries(Object.entries(PACKAGES).flatMap(([home, names]) => names.split(' ').map(n => [n, `${home}.${n}`])))
@@ -106,6 +108,8 @@ export function javaFile(name, text, own, home) {
   const body = text.replace(/^\s*package .*;\s*$/m, '').replace(/^\s*import .*;[ \t]*\n?/gm, '').trim()
   const plain = words(body)
   const used = new Set([...plain.matchAll(/(?<![.\w])[A-Z]\w*/g)].map(m => m[0]).filter(n => HOME_OF[n] && !own.has(n)).map(n => HOME_OF[n]))
+  // Two kinds of Payload: one belongs to rules of your own, the other to messages.
+  if (/\? extends Payload\b/.test(plain) && used.delete(HOME_OF.Payload)) used.add('jakarta.validation.Payload')
   // Their own imports stay, unless they name a file of this project.
   for (const [, fixed = '', path] of text.matchAll(/^\s*import (static )?([\w.*]+);/gm)) if (/^(java|jakarta|org|com)\./.test(path) && !Object.values(HOME_OF).includes(path) && !path.endsWith('*')) used.add(fixed + path)
   const checks = [...new Set([...plain.matchAll(ASSERT)].map(m => m[1]))].sort()

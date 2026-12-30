@@ -25,6 +25,100 @@ const ONLY_BOOK = BOOK.slice(0, BOOK.indexOf('\n}\n') + 3)
 
 const TIMED = '@Retention(RetentionPolicy.RUNTIME) @interface Timed { String value() default "x"; }\n'
 export const PROBES = [
+  { name: 'filters around a request', code: `@Component class Diary { final List<String> lines = new ArrayList<>(); }
+@Component @Order(2) class Second extends OncePerRequestFilter {
+  private final Diary diary; Second(Diary diary) { this.diary = diary; }
+  @Override protected boolean shouldNotFilter(HttpServletRequest request) { return request.getRequestURI().startsWith("/diary"); }
+  @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
+    diary.lines.add("2 in " + request.getAttribute("id")); response.setHeader("X-Early", "yes");
+    if (request.getRequestURI().equals("/text")) { chain.doFilter(request, response); response.setHeader("X-Late", "yes"); response.setStatus(299); return; }
+    try { chain.doFilter(request, response); } finally { diary.lines.add("2 out " + response.getStatus() + " " + response.isCommitted()); response.setHeader("X-Late", "yes"); response.setStatus(299); }
+  }
+}
+@Component @Order(1) class First extends OncePerRequestFilter {
+  private final Diary diary; First(Diary diary) { this.diary = diary; }
+  @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {
+    diary.lines.add("1 in " + request.getMethod() + " " + request.getRequestURI() + " " + request.getQueryString() + " " + request.getHeader("X-Who"));
+    request.setAttribute("id", "r" + diary.lines.size());
+    if ("no".equals(request.getHeader("X-Who"))) { response.sendError(403, "not you"); return; }
+    if ("text".equals(request.getHeader("X-Who"))) { response.setStatus(429); response.setContentType("application/json"); response.getWriter().write("{\\"slow\\":true}"); return; }
+    if ("empty".equals(request.getHeader("X-Who"))) { return; }
+    try { chain.doFilter(request, response); } catch (ServletException e) { diary.lines.add("1 caught " + e.getMessage() + " / " + e.getCause().getMessage()); throw e; }
+    diary.lines.add("1 out");
+  }
+}
+class LostException extends RuntimeException { LostException() { super("lost"); } }
+@RestControllerAdvice class Advice { @ExceptionHandler LostException.class @ResponseStatus(HttpStatus.NOT_FOUND) Map<String, Object> lost(LostException e, HttpServletRequest request) { return Map.of("lost", request.getRequestURI(), "id", request.getAttribute("id")); } }
+@RestController class Probe {
+  private final Diary diary; Probe(Diary diary) { this.diary = diary; }
+  @GetMapping("/diary") List<String> diary() { return diary.lines; }
+  @GetMapping("/fine") List<Object> fine(HttpServletRequest request) { return List.of("fine", request.getAttribute("id")); } @GetMapping("/text") String text() { return "text"; }
+  @GetMapping("/header") Map<String, Integer> header(HttpServletResponse response) { response.setHeader("X-Mine", "1"); return Map.of("a", 1); }
+  @PostMapping("/quiet") void quiet() { }
+  @PostMapping("/entity") ResponseEntity<Void> entity() { return ResponseEntity.accepted().header("X-E", "e").build(); }
+  @GetMapping("/lost") String lost() { throw new LostException(); }
+  @GetMapping("/crash") String crash() { throw new IllegalStateException("crash"); }
+  @GetMapping("/gone") String gone() { throw new ResponseStatusException(HttpStatus.GONE); }
+  @GetMapping("/number") int number(@RequestParam int n) { return n; }
+}`.replace('@ExceptionHandler LostException.class ', '@ExceptionHandler '), requests: [['GET', '/fine?a=1', { headers: { 'X-Who': 'me' } }], ['GET', '/header'], ['POST', '/quiet'], ['POST', '/entity'], ['GET', '/lost'], ['GET', '/crash'], ['GET', '/gone'], ['GET', '/number?n=x'], ['GET', '/nowhere'], ['PUT', '/fine'], ['GET', '/fine', { headers: { 'X-Who': 'no' } }], ['GET', '/fine', { headers: { 'X-Who': 'text' } }], ['GET', '/fine', { headers: { 'X-Who': 'empty' } }], ['GET', '/diary'], ['GET', '/text']], watch: ['x-early', 'x-late', 'x-mine', 'x-e'] },
+  { name: 'a plain Filter, and one that fails', code: `@Component class Door implements Filter {
+  @Override public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain) throws IOException, ServletException {
+    HttpServletRequest sent = (HttpServletRequest) request; HttpServletResponse back = (HttpServletResponse) response;
+    if (sent.getContentLengthLong() > 10) { back.sendError(HttpStatus.CONTENT_TOO_LARGE.value()); return; }
+    if (sent.getParameter("bad") != null) throw new IllegalArgumentException("a filter fails");
+    if (sent.getParameter("swallow") != null) { try { chain.doFilter(request, response); } catch (ServletException e) { back.setStatus(503); back.getWriter().print("sorry"); } return; }
+    chain.doFilter(request, response);
+  }
+}
+@RestControllerAdvice class Advice { @ExceptionHandler IllegalArgumentException.class @ResponseStatus(HttpStatus.BAD_REQUEST) Map<String, String> bad(IllegalArgumentException e) { return Map.of("caught", e.getMessage()); } }
+@RestController class Probe { @PostMapping("/") String post(@RequestBody String body) { return body; } @GetMapping("/") String get() { return "ok"; } @GetMapping("/bad") String bad() { throw new IllegalArgumentException("mine"); } @GetMapping("/crash") String crash() { throw new IllegalStateException("mine"); } }`.replace('@ExceptionHandler IllegalArgumentException.class ', '@ExceptionHandler '), requests: [['POST', '/', { rawBody: '"short"' }], ['POST', '/', { rawBody: '"much too long"' }], ['GET', '/'], ['GET', '/?bad=1'], ['GET', '/bad'], ['GET', '/crash?swallow=1'], ['GET', '/crash'], ['GET', '/nowhere?swallow=1']] },
+  { name: 'filters before and after Spring Security', code: `@Component class Diary { final List<String> lines = new ArrayList<>(); }
+@Component @Order(Ordered.HIGHEST_PRECEDENCE + 10) class Early extends OncePerRequestFilter { private final Diary diary; Early(Diary diary) { this.diary = diary; }
+  @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException { diary.lines.add("early " + request.getRequestURI()); response.setHeader("X-Early", "1"); chain.doFilter(request, response); diary.lines.add("status " + response.getStatus()); } }
+@Component class Late extends OncePerRequestFilter { private final Diary diary; Late(Diary diary) { this.diary = diary; }
+  @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException { diary.lines.add("late " + request.getRemoteUser()); chain.doFilter(request, response); } }
+@Configuration @EnableWebSecurity class Doors { @Bean SecurityFilterChain chain(HttpSecurity http) throws Exception { return http.csrf(c -> c.disable()).httpBasic(Customizer.withDefaults()).authorizeHttpRequests(r -> r.requestMatchers("/diary").permitAll().anyRequest().authenticated()).build(); }
+  @Bean UserDetailsService people() { return new InMemoryUserDetailsManager(User.withUsername("ada").password("{noop}pw").roles("USER").build()); } }
+@RestController class Probe { private final Diary diary; Probe(Diary diary) { this.diary = diary; } @GetMapping("/diary") List<String> all() { return diary.lines; } @GetMapping("/in") List<String> in() { return List.of("in"); } }`, requests: [['GET', '/in'], ['GET', '/in', { headers: { authorization: `Basic ${btoa('ada:pw')}` } }], ['GET', '/in', { headers: { authorization: `Basic ${btoa('ada:no')}` } }], ['GET', '/diary']], watch: ['x-early'] },
+  { name: 'rules of your own', code: `@Constraint(validatedBy = EvenCheck.class) @Retention(RetentionPolicy.RUNTIME) @Target({ElementType.FIELD, ElementType.PARAMETER, ElementType.RECORD_COMPONENT, ElementType.TYPE_USE}) @interface Even { String message() default "must be even, like {like}"; int like() default 2; Class<?>[] groups() default {}; Class<? extends Payload>[] payload() default {}; }
+class EvenCheck implements ConstraintValidator<Even, Integer> { private int like; @Override public void initialize(Even rule) { like = rule.like(); } @Override public boolean isValid(Integer value, ConstraintValidatorContext context) { return value == null || value % 2 == like % 2; } }
+@Service class Codes { boolean knows(String code) { return Set.of("A1", "B2").contains(code); } }
+@Constraint(validatedBy = CodeCheck.class) @Retention(RetentionPolicy.RUNTIME) @interface KnownCode { String message() default "unknown"; Class<?>[] groups() default {}; Class<? extends Payload>[] payload() default {}; }
+class CodeCheck implements ConstraintValidator<KnownCode, String> { private final Codes codes; CodeCheck(Codes codes) { this.codes = codes; }
+  @Override public boolean isValid(String code, ConstraintValidatorContext context) { if (code == null || codes.knows(code)) return true; context.disableDefaultConstraintViolation(); context.buildConstraintViolationWithTemplate("nobody knows " + code).addConstraintViolation(); return false; } }
+@Constraint(validatedBy = OrderCheck.class) @Retention(RetentionPolicy.RUNTIME) @interface InOrder { String message() default "from must come before to"; Class<?>[] groups() default {}; Class<? extends Payload>[] payload() default {}; }
+class OrderCheck implements ConstraintValidator<InOrder, Trip> { @Override public boolean isValid(Trip trip, ConstraintValidatorContext context) { return trip.from() <= trip.to(); } }
+@Constraint(validatedBy = EvenCheck.class) @interface Forgotten { String message() default "x"; Class<?>[] groups() default {}; Class<? extends Payload>[] payload() default {}; }
+@InOrder record Trip(@Even Integer from, @Even(like = 3, message = "odd please, not \${validatedValue}") Integer to, @KnownCode String code, @Forgotten Integer lost, List<@Even Integer> stops, @Min(value = 3, message = "at least {value}") int seats, @Size(max = 3, message = "{min} to {max}") String name) {}
+@RestControllerAdvice class Advice { @ExceptionHandler @ResponseStatus(HttpStatus.BAD_REQUEST) Map<String, Object> bad(MethodArgumentNotValidException e) {
+  Map<String, String> fields = new TreeMap<>(); for (FieldError f : e.getBindingResult().getFieldErrors()) fields.merge(f.getField(), f.getDefaultMessage(), (a, b) -> a + "+" + b);
+  return Map.of("fields", fields, "all", e.getBindingResult().getGlobalErrors().stream().map(x -> x.getObjectName() + ": " + x.getDefaultMessage()).toList(), "count", e.getBindingResult().getErrorCount(), "codes", e.getBindingResult().getAllErrors().stream().map(ObjectError::getCode).sorted().toList()); } }
+@RestController class Probe { @PostMapping("/") int post(@Valid @RequestBody Trip trip) { return trip.seats(); } }`, requests: [{ from: 2, to: 5, code: 'A1', lost: 3, stops: [4], seats: 3, name: 'abc' }, { from: 3, to: 2, code: 'C3', lost: 3, stops: [4, 5, 6], seats: 2, name: 'abcd' }, { from: 8, to: 5, code: 'B2', stops: [], seats: 3 }].map(body => ['POST', '/', { body }]) },
+  { name: 'a rule that misses a part', code: `@Constraint(validatedBy = NoCheck.class) @Retention(RetentionPolicy.RUNTIME) @interface No { String message() default "no"; }
+class NoCheck implements ConstraintValidator<No, String> { @Override public boolean isValid(String value, ConstraintValidatorContext context) { return false; } }
+record In(@No String a) {} @RestController class Probe { @PostMapping("/") String post(@Valid @RequestBody In in) { return "ok"; } }`, requests: [['POST', '/', { body: { a: 'x' } }]] },
+  { name: 'a validator that throws', code: `@Constraint(validatedBy = NoCheck.class) @Retention(RetentionPolicy.RUNTIME) @interface No { String message() default "no"; Class<?>[] groups() default {}; Class<? extends Payload>[] payload() default {}; }
+class NoCheck implements ConstraintValidator<No, String> { @Override public boolean isValid(String value, ConstraintValidatorContext context) { return value.length() > 2; } }
+record In(@No String a) {} @RestController class Probe { @PostMapping("/") String post(@Valid @RequestBody In in) { return "ok"; } }`, requests: [['POST', '/', { body: { a: 'abc' } }], ['POST', '/', { body: { a: 'x' } }], ['POST', '/', { body: {} }]] },
+  { name: 'rules on parameters', code: `record In(@NotBlank String name) {}
+@RestControllerAdvice class Advice { @ExceptionHandler @ResponseStatus(HttpStatus.BAD_REQUEST) String body(MethodArgumentNotValidException e) { return "body " + e.getBindingResult().getFieldErrors().size(); } }
+@RestController class Probe { @GetMapping("/page") int page(@RequestParam @Min(1) int page, @RequestParam(defaultValue = "x") @Size(max = 2) String q) { return page; } @GetMapping("/{code}") String code(@PathVariable @Pattern(regexp = "[a-z]+") String code) { return code; }
+  @PostMapping("/a") String a(@Valid @RequestBody In in) { return "a"; } @PostMapping("/b") String b(@Valid @RequestBody In in, @RequestParam @Min(1) int n) { return "b"; } @GetMapping("/ages") int ages(@RequestParam List<@Min(0) Integer> ages) { return ages.size(); } }`, requests: [...get('/page?page=1', '/page?page=0', '/page?page=2&q=abc', '/abc', '/ABC', '/ages?ages=1,2', '/ages?ages=1,-2'), ['POST', '/a', { body: { name: '' } }], ['POST', '/b?n=1', { body: { name: '' } }], ['POST', '/b?n=0', { body: { name: 'x' } }], ['POST', '/b?n=1', { body: { name: 'x' } }]] },
+  { name: 'method validation in an advice', code: `@RestControllerAdvice class Advice { @ExceptionHandler @ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT) List<String> bad(HandlerMethodValidationException e) { return e.getAllErrors().stream().map(x -> x.getDefaultMessage()).sorted().toList(); } }
+@RestController class Probe { @GetMapping("/") int page(@RequestParam @Min(1) int page, @RequestParam @NotBlank String q) { return page; } }`, requests: get('/?page=0&q=', '/?page=1&q=a') },
+  { name: 'who handles it first', code: `class OddException extends RuntimeException { OddException() { super("odd"); } }
+@RestControllerAdvice @Order(2) class A { @ExceptionHandler String a(OddException e) { return "A"; } @ExceptionHandler String i(IllegalStateException e) { return "A state"; } }
+@RestControllerAdvice @Order(1) class B { @ExceptionHandler String b(RuntimeException e) { return "B"; } }
+@RestController class Probe { @GetMapping("/odd") String odd() { throw new OddException(); } @GetMapping("/state") String state() { throw new IllegalStateException(); } }`, requests: get('/odd', '/state') },
+  { name: 'problem details', code: `class NoSuchThing extends RuntimeException { NoSuchThing() { super("no such thing"); } }
+@RestControllerAdvice class Advice { @ExceptionHandler ProblemDetail lost(NoSuchThing e) { ProblemDetail p = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage()); p.setTitle("Lost"); p.setType(URI.create("https://example.com/lost")); p.setProperty("things", List.of(1, 2)); return p; }
+  @ExceptionHandler ProblemDetail bad(IllegalStateException e) { ProblemDetail p = ProblemDetail.forStatus(409); p.setInstance(URI.create("/elsewhere")); return p; } }
+@RestController class Probe { @GetMapping("/a") String a() { throw new NoSuchThing(); } @GetMapping("/b") String b() { throw new IllegalStateException(); } @GetMapping("/c") ResponseEntity<ProblemDetail> c() { return ResponseEntity.of(ProblemDetail.forStatusAndDetail(HttpStatus.GONE, "gone")).build(); } @GetMapping("/d") ProblemDetail d() { return ProblemDetail.forStatus(HttpStatus.I_AM_A_TEAPOT); } }`, requests: get('/a', '/b', '/c', '/d'), watch: ['content-type'] },
+  { name: 'problem details for everything', code: `record In(@NotBlank String name, int size) {} @ResponseStatus(HttpStatus.CONFLICT) class Mine extends RuntimeException { Mine() { super("mine"); } }
+@RestController class Probe { @PostMapping("/") String post(@Valid @RequestBody In in) { return "ok"; } @GetMapping("/n") int n(@RequestParam int n) { return n; } @GetMapping("/p") int p(@RequestParam @Min(1) int p) { return p; } @GetMapping("/gone") int gone() { throw new ResponseStatusException(HttpStatus.GONE, "sold out"); } @GetMapping("/mine") int mine() { throw new Mine(); } @GetMapping("/crash") int crash() { throw new IllegalStateException("x"); } }`, settings: { 'spring.mvc.problemdetails.enabled': 'true' }, requests: [['POST', '/', { body: { name: '' } }], ['POST', '/', { rawBody: '{' }], ['POST', '/'], ['POST', '/', { body: { name: 'a', size: 'b' } }], ...get('/n', '/n?n=x', '/p?p=0', '/gone', '/mine', '/crash', '/nowhere', '/')] },
+  { name: 'beans with a parent class', code: `abstract class Shape { final List<String> log = new ArrayList<>(); @PostConstruct void base() { log.add("base " + name()); } String name() { return "shape"; } String full() { return name() + "/" + name(); } }
+@Component class Circle extends Shape { @PostConstruct void own() { log.add("own"); } @Override String name() { return "circle"; } }
+@RestController class Probe { private final Circle circle; Probe(Circle circle) { this.circle = circle; } @GetMapping("/") List<Object> all() { return List.of(circle.name(), circle.full(), circle.log); } }`, requests: get('/') },
   { name: 'the life of a bean', code: `@Component class Diary { final List<String> lines = new ArrayList<>(); void add(String line) { lines.add(line); } }
 @Component class Oven { private final Diary diary; Oven(Diary diary) { this.diary = diary; diary.add("oven made"); } @PostConstruct void heat() { diary.add("oven hot"); } }
 @Component class Baker { private final Diary diary; private final Oven oven; Baker(Diary diary, Oven oven) { this.diary = diary; this.oven = oven; diary.add("baker made"); } @PostConstruct private void wash() { diary.add("baker washed"); } }

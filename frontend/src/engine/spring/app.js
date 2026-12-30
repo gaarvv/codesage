@@ -5,6 +5,7 @@ import { createRuntime } from '../java/runtime.js'
 import { didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thrown } from '../java/values.js'
 import { ASPECT_TYPES, installAspects } from './aspects.js'
 import { createDatabase, DATA_TYPES } from './data.js'
+import { createFilters, FILTER_TYPES, FILTERS_PRELUDE, installServlets, requestOf, responseOf } from './filters.js'
 import { fromJson, toJson } from './json.js'
 import { installJunit } from './junit.js'
 import { installKafka, KAFKA_TYPES } from './kafka.js'
@@ -12,6 +13,7 @@ import { installSecurity, SECURITY_TYPES } from './security.js'
 import { BEANS, KNOWN, REASON, STATUS, VERBS } from './names.js'
 import { installRedis, REDIS_TYPES } from './redis.js'
 import { installRest, REST_TYPES } from './rest.js'
+import { installRules, RULE_TYPES, RULES_PRELUDE } from './rules.js'
 import { timersOf } from './timers.js'
 import { installAddresses } from './uri.js'
 import { createWorld } from '../world/world.js'
@@ -21,7 +23,18 @@ const mark = (x, ...names) => x?.annotations?.find(a => names.includes(a.name)) 
 const constant = v => (v?.t === 'literal' ? v.value : v?.t === 'field' ? v.name : v?.t === 'unary' && v.op === '-' ? -constant(v.value) : v?.t === 'array' ? v.items.map(constant) : v?.t === 'name' ? v.name : v?.t === 'double' ? v.value : v?.t === 'binary' && v.op === '+' ? `${constant(v.left)}${constant(v.right)}` : undefined)
 const plain = v => (v === undefined ? undefined : Array.isArray(v) ? v[0] : v)
 /** Spring's own exceptions carry the status they should answer with. */
-const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadableException: 400, MethodArgumentTypeMismatchException: 400, MissingServletRequestParameterException: 400 }
+const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadableException: 400, MethodArgumentTypeMismatchException: 400, MissingServletRequestParameterException: 400, HandlerMethodValidationException: 400 }
+/** @Order(5), and @Order(Ordered.HIGHEST_PRECEDENCE + 10). */
+const ENDS = { HIGHEST_PRECEDENCE: -2147483648, LOWEST_PRECEDENCE: 2147483647 }
+const placeIn = v => (v?.t === 'binary' && '+-'.includes(v.op) ? placeIn(v.left) + (v.op === '+' ? 1 : -1) * placeIn(v.right) : ENDS[constant(v)] ?? Number(constant(v) ?? Infinity))
+/** Types of the library that learners extend or implement. They come along, written in Java, when somebody uses them. */
+const PRELUDES = { ...RULES_PRELUDE, ...FILTERS_PRELUDE }
+function addLibrary(program, text) {
+  for (const [name, code] of Object.entries(PRELUDES)) {
+    if (!new RegExp(`\\b${name}\\b`).test(text) || program.types.some(t => t.name === name)) continue
+    program.types.push(...parseAll([{ code, line: 1 }]).types.map(t => Object.assign(t, { library: true })))
+  }
+}
 
 /** A part of a path in braces: its name, and what has to fit, if it says so. */
 const VARIABLE = /\{(\w+)(?::((?:[^{}]|\{[^{}]*\})+))?\}/g
@@ -45,56 +58,23 @@ function installHttp(rt) {
   rt.extraStatics.ResponseEntity = {
     ok: (...a) => (a.length ? entity(200, a[0]) : builder(200)), status: s => builder(codeOf(s)), notFound: () => builder(404), noContent: () => builder(204), badRequest: () => builder(400),
     accepted: () => builder(202), internalServerError: () => builder(500), unprocessableContent: () => builder(422), created: uri => builder(201, { location: rt.str(uri) }),
-    of: o => (o.value === null ? entity(404) : entity(200, o.value)),
+    of: o => (o instanceof Native && o.type === 'ProblemDetail' ? new Native('BodyBuilder', { code: o.code, headers: {}, given: o }) : o.value === null ? entity(404) : entity(200, o.value)),
   }
   rt.extraConstruct.ResponseEntity = (...a) => (a.length === 1 ? entity(codeOf(a[0])) : entity(codeOf(a.at(-1)), a[0]))
-  rt.extraMethods.BodyBuilder = { body: (b, v) => entity(b.code, v, b.headers), build: b => entity(b.code, null, b.headers), header: (b, k, v) => builder(b.code, { ...b.headers, [k.toLowerCase()]: v }), contentType: (b, m) => builder(b.code, { ...b.headers, 'content-type': m.text }), headers: (b, h) => builder(b.code, { ...b.headers, ...h.list }), location: (b, uri) => builder(b.code, { ...b.headers, location: rt.str(uri) }) }
+  rt.extraMethods.BodyBuilder = { body: (b, v) => entity(b.code, v, b.headers), build: b => entity(b.code, b.given ?? null, b.headers), header: (b, k, v) => builder(b.code, { ...b.headers, [k.toLowerCase()]: v }), contentType: (b, m) => builder(b.code, { ...b.headers, 'content-type': m.text }), headers: (b, h) => builder(b.code, { ...b.headers, ...h.list }), location: (b, uri) => builder(b.code, { ...b.headers, location: rt.str(uri) }) }
   rt.extraMethods.ResponseEntity = { getBody: e => e.body, getStatusCode: e => Object.values(status).find(s => s.code === e.code), getHeaders: e => new Native('HttpHeaders', { list: e.headers }) }
   installAddresses(rt)
   const problem = (code, detail = null) => {
     const p = new Native('ProblemDetail', { code, detail, title: REASON[code] ?? null, more: {} })
-    p.json = () => ({ ...(p.detail === null ? {} : { detail: p.detail }), status: p.code, title: p.title, ...p.more })
+    p.json = () => ({ ...(p.at ? { type: rt.str(p.at) } : {}), ...(p.detail === null ? {} : { detail: p.detail }), status: p.code, title: p.title, ...(p.where ? { instance: rt.str(p.where) } : {}), ...p.more })
     return p
   }
+  rt.problem = problem
   rt.extraStatics.ProblemDetail = { forStatus: s => problem(codeOf(s)), forStatusAndDetail: (s, d) => problem(codeOf(s), d) }
-  rt.extraMethods.ProblemDetail = { setTitle: (p, v) => { p.title = v }, setDetail: (p, v) => { p.detail = v }, setProperty: (p, k, v) => { p.more[k] = toJson(rt, v) }, getDetail: p => p.detail, getStatus: p => p.code }
+  rt.extraMethods.ProblemDetail = { setType: (p, v) => { p.at = v }, getType: p => p.at, setInstance: (p, v) => { p.where = v }, getInstance: p => p.where ?? null, getTitle: p => p.title, setTitle: (p, v) => { p.title = v }, setDetail: (p, v) => { p.detail = v }, setProperty: (p, k, v) => { p.more[k] = toJson(rt, v) }, getDetail: p => p.detail, getStatus: p => p.code }
   rt.extraConstruct.ResponseStatusException = (s, reason = null) => rt.makeException('ResponseStatusException', `${codeOf(s)} ${Object.keys(STATUS).find(k => STATUS[k] === codeOf(s))}${reason ? ` "${reason}"` : ''}`, { status: codeOf(s), reason })
   rt.extraMethods.ResponseStatusException = { getReason: e => e.reason, getStatusCode: e => Object.values(status).find(s => s.code === e.status) }
   return { status, entity }
-}
-
-// ---- Validation ----
-const amount = a => constant(a.args.value) ?? 0
-const RULES = {
-  NotNull: v => v !== null, NotBlank: v => typeof v === 'string' && v.trim() !== '',
-  NotEmpty: (v, a, rt) => v !== null && (typeof v === 'string' ? v !== '' : rt.library.itemsOf(v).length > 0),
-  Min: (v, a, rt) => v === null || rt.compare(v, amount(a)) >= 0, Max: (v, a, rt) => v === null || rt.compare(v, amount(a)) <= 0,
-  Positive: (v, a, rt) => v === null || rt.compare(v, 0) > 0, PositiveOrZero: (v, a, rt) => v === null || rt.compare(v, 0) >= 0,
-  Size: (v, a, rt) => { if (v === null) return true; const n = typeof v === 'string' ? v.length : rt.library.itemsOf(v).length; return n >= (constant(a.args.min) ?? 0) && n <= (constant(a.args.max) ?? Infinity) },
-  Negative: (v, a, rt) => v === null || rt.compare(v, 0) < 0, NegativeOrZero: (v, a, rt) => v === null || rt.compare(v, 0) <= 0,
-  DecimalMin: (v, a) => v === null || num(v) >= Number(constant(a.args.value)), DecimalMax: (v, a) => v === null || num(v) <= Number(constant(a.args.value)),
-  Future: (v, a, rt) => v === null || rt.compare(v, rt.extraStatics[v.type].now()) > 0, FutureOrPresent: (v, a, rt) => v === null || rt.compare(v, rt.extraStatics[v.type].now()) >= 0,
-  Past: (v, a, rt) => v === null || rt.compare(v, rt.extraStatics[v.type].now()) < 0, PastOrPresent: (v, a, rt) => v === null || rt.compare(v, rt.extraStatics[v.type].now()) <= 0,
-  AssertTrue: v => v !== false, AssertFalse: v => v !== true,
-  Email: v => v === null || v === '' || /^[^\s@]+@[^\s@]+$/.test(v), Pattern: (v, a) => v === null || new RegExp(`^(?:${constant(a.args.regexp)})$`).test(v),
-}
-const RULE_TEXT = { NotNull: 'must not be null', NotBlank: 'must not be blank', NotEmpty: 'must not be empty', Min: a => `must be greater than or equal to ${amount(a)}`, Max: a => `must be less than or equal to ${amount(a)}`, Positive: 'must be greater than 0', PositiveOrZero: 'must be greater than or equal to 0', Size: a => `size must be between ${constant(a.args.min) ?? 0} and ${constant(a.args.max) ?? 2147483647}`, Email: 'must be a well-formed email address', Negative: 'must be less than 0', NegativeOrZero: 'must be less than or equal to 0', DecimalMin: a => `must be greater than or equal to ${constant(a.args.value)}`, DecimalMax: a => `must be less than or equal to ${constant(a.args.value)}`, Future: 'must be a future date', FutureOrPresent: 'must be a date in the present or in the future', Past: 'must be a past date', PastOrPresent: 'must be a date in the past or in the present', AssertTrue: 'must be true', AssertFalse: 'must be false', Pattern: a => `must match "${constant(a.args.regexp)}"` }
-
-function violations(rt, obj, path = '') {
-  if (!(obj instanceof JObj) || !['record', 'class'].includes(obj.cls.kind)) return []
-  return (obj.cls.components ?? obj.cls.fields).flatMap(p => {
-    const v = obj.f[p.name] ?? null
-    const broken = (list, value, field) => list.filter(a => a.name in RULES && !RULES[a.name](value, a, rt)).map(a => {
-      const text = RULE_TEXT[a.name]
-      return { field, message: constant(a.args.message) ?? (typeof text === 'function' ? text(a) : text) }
-    })
-    const own = broken(p.annotations, v, path + p.name)
-    if (v === null) return own
-    const each = p.type.args?.[0]?.annotations ?? [] // the marks inside List<@Valid Seat>
-    const deep = mark(p, 'Valid') || each.some(a => a.name === 'Valid')
-    if (v instanceof JObj) return deep ? [...own, ...violations(rt, v, `${path}${p.name}.`)] : own
-    return [...own, ...(v.items ?? []).flatMap((x, i) => [...broken(each, x, `${path}${p.name}[${i}]`), ...(deep ? violations(rt, x, `${path}${p.name}[${i}].`) : [])])]
-  })
 }
 
 /** Reads a .properties file: one name=value on each line. */
@@ -118,9 +98,10 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     line += f.code.split('\n').length
   }
   const program = parseAll(java)
+  addLibrary(program, java.map(f => f.code).join('\n'))
   check(program, KNOWN)
   const rt = createRuntime(program)
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, 'ObjectProvider'])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, 'ObjectProvider'])
   rt.now = () => world.now
   rt.pass = ms => { world.now += ms }
   rt.functional = new Set(['UserDetailsService'])
@@ -128,18 +109,15 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   const security = installSecurity(rt)
   const runTests = installJunit(rt)
   const http = installHttp(rt)
+  installServlets(rt)
+  rt.extraConstants.Ordered = ENDS
   const redis = installRedis(rt, server)
   const rest = installRest(rt, { world, name: called })
   const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown })
   const db = createDatabase(rt)
   rt.inTransaction = () => db.inside
-  const own = [...rt.classes.values()].filter(c => !c.native)
-
-  rt.extraMethods.MethodArgumentNotValidException = {
-    getBindingResult: e => new Native('BindingResult', { errors: e.errors }), getFieldErrors: e => new JList(e.errors.map(x => new Native('FieldError', x))),
-  }
-  rt.extraMethods.BindingResult = { getFieldErrors: b => new JList(b.errors.map(x => new Native('FieldError', x))) }
-  rt.extraMethods.FieldError = { getField: e => e.field, getDefaultMessage: e => e.message }
+  const own = [...rt.classes.values()].filter(c => !c.native && !c.library)
+  const rules = installRules(rt, { constant, make: cls => build(cls) })
 
   // A call from one bean to another passes through Spring, which is where @Transactional happens.
   // It's also where @Cacheable looks for an answer it already has.
@@ -175,9 +153,6 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   if (!cacheOn && own.some(c => c.methods.some(m => mark(m, 'Cacheable')))) rt.log('hint', '@Cacheable does nothing until a @Configuration class has @EnableCaching.')
   rt.beanHint = cls => (mark(cls, ...BEANS) || db.isRepository(cls) ? `Ask Spring for a ${cls.name} in your constructor, and call the method on that.` : null)
 
-  const part = f => r => f(r.req)
-  rt.extraMethods.HttpServletRequest = { getMethod: part(q => q.verb), getRequestURI: part(q => q.path), getQueryString: part(q => q.search || null), getHeader: (r, k) => r.req.headers[k.toLowerCase()] ?? null, getParameter: (r, k) => r.req.query.get(k) }
-
   // ---- Beans ----
   const beans = new Map() // class name or @Bean method to its one object
   const making = []
@@ -199,7 +174,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     return bean
   }
   /** The methods that run when a bean is ready, or when it has to go. */
-  const lifeOf = (cls, name) => rt.chain(cls).reverse().flatMap(c => c.methods.filter(m => mark(m, name))).map(m => {
+  const lifeOf = (cls, name) => [...rt.chain(cls)].reverse().flatMap(c => c.methods.filter(m => mark(m, name))).map(m => {
     if (m.params.length) throw new JavaError(`${m.name} takes values, but Spring has none to give when it calls a @${name} method`, m.line, 'Take the parameters away. What the class needs belongs in its constructor.')
     return m
   })
@@ -220,7 +195,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   }
   const matching = type => sources.filter(s => s.type === type.name || rt.also[s.type]?.includes(type.name) || (s.cls && rt.isA(s.cls, type.name) && type.name !== 'Object'))
   /** Several beans of one type come in the order of their @Order. Those without one come last. */
-  const placeOf = s => { const a = mark(s.marks ?? s.cls, 'Order'); return a ? Number(constant(a.args.value) ?? Infinity) : Infinity }
+  const placeOf = s => { const a = mark(s.marks ?? s.cls, 'Order'); return a ? placeIn(a.args.value) : Infinity }
   const inOrder = list => list.map(s => [placeOf(s), s]).sort(([a], [b]) => (a === b ? 0 : a - b)).map(([, s]) => s)
   /** @Value("${fare.per-zone:4}"): a setting, and what to use without it. */
   function setting(a, type, line) {
@@ -294,7 +269,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
         const shape = `${verb} ${full.replace(VARIABLE, (_, name, fits) => `{${fits ?? ''}}`)}`
         const twin = routes.find(r => r.shape === shape)
         if (twin) throw new JavaError(`Two methods both answer ${verb} ${full}: ${twin.method.name} and ${m.name}`, m.line, 'Change the path or the verb of one of them.')
-        routes.push({ verb, full, pattern, names, shape, length, open: Boolean(open), bad: bad?.[2], cls, method: m, body: web || mark(m, 'ResponseBody') })
+        routes.push({ verb, full, pattern, names, shape, length, open: Boolean(open), bad: bad?.[2], cls, method: m, body: web || mark(m, 'ResponseBody'), ruled: m.params.some(rules.hasRule) })
       }
       for (const p of m.params) {
         if (mark(p, 'PathVariable') && !pathsOf(a).concat(pathsOf(mark(cls, 'RequestMapping'))).some(x => [...x.matchAll(VARIABLE), ...x.matchAll(/\{\*(\w+)\}/g)].some(([, name]) => name === (plain(constant(mark(p, 'PathVariable').args.value ?? mark(p, 'PathVariable').args.name)) ?? p.name)))) {
@@ -339,7 +314,8 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   function argument(p, route, req, params) {
     if (p.type.name === 'Principal' || p.type.name === 'Authentication') return req.me ?? null
     if (p.type.name === 'HttpMethod') return rt.extraStatics.HttpMethod.valueOf(req.verb)
-    if (p.type.name === 'HttpServletRequest') return new Native('HttpServletRequest', { req })
+    if (p.type.name === 'HttpServletRequest') return requestOf(req)
+    if (p.type.name === 'HttpServletResponse') return responseOf(req)
     if (p.type.name === 'HttpHeaders') return rest.headersOf(req.headers)
     const named = a => plain(constant(a.args.value ?? a.args.name)) ?? p.name
     const convert = (text, name) => {
@@ -371,9 +347,9 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
       if (p.type.name === 'String') return req.body
       let v
       try { v = fromJson(rt, JSON.parse(req.body), p.type) } catch (e) { if (e instanceof Thrown || e instanceof JavaError) throw e; rt.raise('HttpMessageNotReadableException', `JSON parse error: ${e.message}`) }
-      if (mark(p, 'Valid', 'Validated')) {
-        const errors = violations(rt, v)
-        if (errors.length) rt.throwObject(rt.makeException('MethodArgumentNotValidException', `Validation failed for ${p.name}: ${errors.map(e => `${e.field} ${e.message}`).join(', ')}`, { errors }))
+      if (mark(p, 'Valid', 'Validated') && !route.ruled) {
+        const errors = rules.violations(v).map(e => ({ ...e, of: low(p.type.name) }))
+        if (errors.length) rt.throwObject(rt.makeException('MethodArgumentNotValidException', `Validation failed for ${p.name}: ${errors.map(e => `${e.field} ${e.message}`.trim()).join(', ')}`, { errors }))
       }
       return v
     }
@@ -391,26 +367,45 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (v instanceof Native && v.type === 'ProblemDetail' && !fixed && value === v) status = v.code
     if (v === undefined || v === null) return { status, body: undefined, headers }
     if (typeof v === 'string') return { status, body: v, headers }
+    if (v instanceof Native && v.type === 'ProblemDetail') headers = { 'content-type': 'application/problem+json', ...headers }
     const body = toJson(rt, v)
     // An enum or a date is a text in the end, but unlike a String it travels as JSON: in quotes.
     return { status, body, headers, ...(typeof body === 'string' && { quoted: true }) }
   }
 
+  /** The answer when something went wrong that nobody took care of. */
+  const lost = (e, status, path) => ({ status, body: errorBody(status, path), headers: {}, errorPage: true, thrown: status === 500 ? { text: rt.str(e.obj), hint: e.obj.hint, line: e.line } : null })
+  /** What spring.mvc.problemdetails.enabled=true makes of Spring's own exceptions. */
+  const PROBLEMS = {
+    MethodArgumentNotValidException: () => 'Invalid request content.', HttpMessageNotReadableException: () => 'Failed to read request', HandlerMethodValidationException: () => 'Validation failure',
+    MissingServletRequestParameterException: e => `Required parameter ${/'\w+'/.exec(e.message)[0]} is not present.`, MethodArgumentTypeMismatchException: e => { const [, value, name] = /value '(.*)' of (\w+)/s.exec(e.message); return `Failed to convert '${name}' with value: '${value}'` },
+    ResponseStatusException: e => e.reason,
+  }
+  const inProblems = settings['spring.mvc.problemdetails.enabled'] === 'true'
+  const asProblem = (status, detail) => respond(rt.problem(status, detail), null)
+  const advisers = own.filter(c => mark(c, 'RestControllerAdvice', 'ControllerAdvice')).map(c => [placeOf({ cls: c }), c])
+  if (inProblems) advisers.push([0, null]) // Spring's own, which stands in the row like all others
+  advisers.sort(([a], [b]) => (a === b ? 0 : a - b))
   function handleError(e, route, path, req) {
     const obj = e.obj
-    const handlers = [route?.cls, ...own.filter(c => mark(c, 'RestControllerAdvice', 'ControllerAdvice'))].filter(Boolean)
-    for (const cls of handlers) {
+    for (const cls of [route?.cls, ...advisers.map(([, c]) => c)]) {
+      if (cls === undefined) continue
+      if (cls === null) {
+        const known = rt.chain(obj.cls).find(c => c.name in PROBLEMS)
+        if (known) return asProblem(obj.status ?? HTTP_ERRORS[known.name], PROBLEMS[known.name](obj))
+        continue
+      }
       const options = cls.methods.filter(m => mark(m, 'ExceptionHandler')).map(m => {
         const listed = mark(m, 'ExceptionHandler').args.value
         const names = listed ? (listed.items ?? [listed]).map(l => l.name) : m.params.map(p => p.type.name)
         return { m, distance: Math.min(...names.map(n => { const at = rt.chain(obj.cls).findIndex(c => c.name === n); return at < 0 ? Infinity : at })) }
       }).filter(o => o.distance < Infinity).sort((a, b) => a.distance - b.distance)
-      if (options[0]) return respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(p => (p.type.name === 'Principal' ? req.me : obj))), options[0].m)
+      if (options[0]) return respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(p => ({ Principal: req.me, HttpServletRequest: requestOf(req), HttpServletResponse: responseOf(req) }[p.type.name] ?? (p.type.name === 'Principal' ? null : obj)))), options[0].m)
     }
     const marked = rt.chain(obj.cls).map(c => mark(c, 'ResponseStatus')).find(Boolean)
-    const status = obj.status ?? HTTP_ERRORS[obj.cls.name] ?? (marked ? STATUS[plain(constant(marked.args.value ?? marked.args.code))] : 500)
-    if (status === 500) rt.log('error', `${rt.str(obj)}${e.line ? ` (line ${e.line})` : ''}${obj.hint ? `. ${obj.hint}` : ''}`)
-    return { status, body: errorBody(status, path), headers: {}, errorPage: true, thrown: status === 500 ? { text: rt.str(obj), hint: obj.hint, line: e.line } : null }
+    const known = obj.status ?? HTTP_ERRORS[obj.cls.name] ?? (marked ? STATUS[plain(constant(marked.args.value ?? marked.args.code))] : null)
+    // One that nobody knows flies on, through the filters and out of the house.
+    return { ...(known === null ? {} : { status: known }), ...lost(e, known ?? 500, path), loose: known === null ? obj : null }
   }
 
   /** Sends one pretend HTTP request, and gives back the status, body and headers. */
@@ -418,31 +413,49 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   function answer(verb, url, { body, rawBody, headers = {} } = {}) {
     const [path, search = ''] = url.split('?')
     const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
-    const door = guard?.(verb, path, lower) ?? {}
-    const refused = (status, why) => { if (why) rt.log('hint', why); return { status, body: undefined, headers: {} } }
+    const req = { verb, path, search, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower, notes: new Map() }
+    const reply = through(req, serve)
+    const full = reply.errorPage && !reply.body ? { ...lost(reply, reply.status, path), ...reply, body: errorBody(reply.status, path) } : reply
+    if (full.thrown) rt.log('error', `${full.thrown.text}${full.thrown.line ? ` (line ${full.thrown.line})` : ''}${full.thrown.hint ? `. ${full.thrown.hint}` : ''}`)
     // Spring answers most errors from the page /error, and that page has the same guard as all others.
-    const shown = reply => { if (!guard || !reply.errorPage) return reply; const again = guard.allows('GET', '/error', door.me); return again === true ? reply : refused(again) }
-    if (door.status) return door.status === 401 ? refused(401) : shown({ status: door.status, body: errorBody(door.status, path), headers: {}, errorPage: true, ...(door.why && rt.log('hint', door.why)) })
-    const req = { verb, path, search, me: door.me, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower }
+    const again = guard && full.errorPage ? guard.allows('GET', '/error', req.me) : true
+    return again === true ? full : { status: again, body: undefined, headers: full.headers }
+  }
+  /** Spring Security: a reply for whoever may not come in, or null. */
+  function atTheDoor(req) {
+    const door = guard?.(req.verb, req.path, req.headers) ?? {}
+    req.me = door.me
+    if (!door.status) return null
+    if (door.why) rt.log('hint', door.why)
+    return door.status === 401 ? { status: 401, body: undefined, headers: {} } : { status: door.status, body: errorBody(door.status, req.path), headers: {}, errorPage: true }
+  }
+  /** What's behind all the filters: finds the method for a request, and calls it. */
+  function serve(req) {
+    const { verb, path } = req
     // "/" shows index.html, unless a method answers it. And a method for /{name} catches index.html as well.
-    if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return answer(verb, '/index.html', { body, rawBody, headers })
+    if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return serve({ ...req, path: '/index.html' })
     const here = routes.filter(r => r.pattern.test(path))
     const [route, rival] = here.filter(r => r.verb === verb || r.verb === 'ANY')
     const puzzled = route?.bad ? ['IllegalArgumentException', `No capture groups allowed in the constraint regex: ${route.bad}`, 'Write (?: … ) instead of ( … ).']
       : rival && rival.verb === route.verb && rival.names.length === route.names.length && rival.length === route.length ? ['IllegalStateException', `Ambiguous handler methods mapped for '${path}': {${route.method.name}(), ${rival.method.name}()}`, 'Two paths fit this address equally well. Change one of them.'] : null
-    if (puzzled) try { rt.raise(...puzzled) } catch (e) { return shown(handleError(e, route, path, req)) }
+    if (puzzled) try { rt.raise(...puzzled) } catch (e) { return handleError(e, route, path, req) }
     if (!here.length && page && verb === 'GET' && path === '/index.html') return { status: 200, body: page, headers: { 'content-type': 'text/html' } }
-    if (!route) return shown({ status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true })
+    if (!route && inProblems) return { ...asProblem(here.length ? 405 : 404, here.length ? `Method '${verb}' is not supported.` : `No static resource ${path.slice(1)}.`), noRoute: true }
+    if (!route) return { status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true }
     if (!route.body) throw new JavaError(`${route.cls.name} is a @Controller, so Spring looks for a web page named after what it returns`, route.cls.line, 'Use @RestController to send the value itself.')
     const params = Object.fromEntries(route.pattern.exec(path).slice(1).map((v, i) => [route.names[i], decodeURIComponent(v)]))
     try {
-      const args = route.method.params.map(p => argument(p, route, req, params))
-      return respond(rt.invoke(get(sources.find(s => s.id === route.cls.name)), route.method.name, args, route.method.line), route.method)
+      const { method } = route
+      const args = method.params.map(p => argument(p, route, req, params))
+      const errors = route.ruled ? method.params.flatMap((p, i) => rules.violationsAt(p, args[i], p.name)) : []
+      if (errors.length) rt.throwObject(rt.makeException('HandlerMethodValidationException', '400 BAD_REQUEST "Validation failure"', { status: 400, errors }))
+      return respond(rt.invoke(get(sources.find(s => s.id === route.cls.name)), method.name, args, method.line), method)
     } catch (e) {
       if (!(e instanceof Thrown)) throw e
-      return shown(handleError(e, route, path, req))
+      return handleError(e, route, path, req)
     }
   }
+  const through = createFilters(rt, { sources, get, placeOf, guard: atTheDoor })
 
   /** Runs `public static void main`, for programs without Spring. */
   function main() {

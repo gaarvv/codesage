@@ -10,13 +10,14 @@ import { called, Chr, ClassRef, Dbl, didYouMean, exact, EXCEPTIONS, isNumber, JA
 const SMALL = { int: 32, Integer: 32, short: 16, Short: 16, byte: 8, Byte: 8 }
 const WHOLE = new Set([...Object.keys(SMALL), 'long', 'Long'])
 const PRIMITIVE = new Set(['int', 'long', 'short', 'byte', 'double', 'float', 'boolean', 'char'])
-const LIBRARY_OBJECTS = new Set([...TIME_TYPES, ...CRYPTO_TYPES, ...REFLECT_TYPES.filter(n => n !== 'InvocationHandler' && n !== 'Type'), 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'AtomicBoolean', 'AtomicReference', 'LongAdder', 'Random', 'StringBuilder', 'Logger', 'Lock', 'ReadWriteLock', 'ReentrantLock', 'ReentrantReadWriteLock', 'Semaphore'])
+const LIBRARY_OBJECTS = new Set([...TIME_TYPES, ...CRYPTO_TYPES, ...REFLECT_TYPES.filter(n => n !== 'InvocationHandler' && n !== 'Type'), 'ResponseEntity', 'ObjectError', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'AtomicBoolean', 'AtomicReference', 'LongAdder', 'Random', 'StringBuilder', 'Logger', 'Lock', 'ReadWriteLock', 'ReentrantLock', 'ReentrantReadWriteLock', 'Semaphore'])
 const HELD = { Optional: JOptional, Stream: JStream, IntStream: JStream, LongStream: JStream, DoubleStream: JStream, OptionalInt: JOptional, OptionalLong: JOptional, OptionalDouble: JOptional, Entry: JEntry, Class: ClassRef }
 const FUNCTIONS = new Set(Object.keys(FACES).filter(n => !['Comparable', 'Iterable', 'Iterator', 'CommandLineRunner'].includes(n)))
 const DOUBLES = new Set(['DoubleSupplier', 'ToDoubleFunction', 'ToDoubleBiFunction', 'DoubleUnaryOperator', 'DoubleBinaryOperator'])
 const PACKAGE = {
   'java.lang.': ['Throwable', 'Error', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NullPointerException', 'UnsupportedOperationException', 'ArithmeticException', 'ClassCastException', 'IndexOutOfBoundsException', 'ArrayIndexOutOfBoundsException', 'StringIndexOutOfBoundsException', 'NegativeArraySizeException', 'NumberFormatException', 'IllegalMonitorStateException', 'StackOverflowError', 'InterruptedException', 'CloneNotSupportedException'],
   'java.util.': ['NoSuchElementException', 'ConcurrentModificationException', 'EmptyStackException'], 'java.util.concurrent.': ['TimeoutException'], 'java.io.': ['IOException'], 'java.net.': ['ConnectException'], 'java.security.': ['GeneralSecurityException', 'NoSuchAlgorithmException', 'InvalidKeyException'], 'java.net.http.': ['HttpTimeoutException'],
+  'jakarta.servlet.': ['ServletException'], 'jakarta.validation.': ['ValidationException', 'ConstraintDefinitionException'],
   'org.springframework.web.client.': Object.keys(EXCEPTIONS).filter(n => /^(RestClient|ResourceAccess|UnknownContentType|HttpStatusCode|HttpClientError|HttpServerError)/.test(n)),
 }
 const packageOf = name => Object.keys(PACKAGE).find(p => PACKAGE[p].includes(name)) ?? ''
@@ -679,7 +680,7 @@ export function createRuntime(program) {
   const readStatic = (home, name) => { if (rt.turns) { const decl = home.fields.find(f => f.name === name); if (decl && !decl.mods.has('final')) rt.turns.at(home, name, false, decl) } return home.statics[name] }
   const classRef = name => {
     if (classes.has(name)) return refOf(called(classes.get(name)), classes.get(name).native ? null : classes.get(name))
-    return name in library.statics || name in library.constants || name in rt.extraStatics || name in rt.extraConstants || name in library.construct || WHOLE.has(name) || PRIMITIVE.has(name) || name === 'Object' || name === 'Class' || REFLECT_TYPES.includes(name) || name in ABOVE ? refOf(name) : null
+    return name in library.statics || name in library.constants || name in rt.extraStatics || name in rt.extraConstants || name in library.construct || WHOLE.has(name) || PRIMITIVE.has(name) || name === 'Object' || name === 'Class' || REFLECT_TYPES.includes(name) || name in ABOVE || rt.libraryTypes?.has(name) ? refOf(name) : null
   }
   function lookup(name, env, line) {
     const found = find(name, env)
