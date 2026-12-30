@@ -10,7 +10,7 @@ Learn backend development by building it. You run a railway, and the trains only
 
 ## What's in it
 
-Six courses, 43 modules and 226 lessons:
+Six courses, 44 modules and 237 lessons:
 
 | Course | Modules | What you build |
 |---|---|---|
@@ -18,7 +18,7 @@ Six courses, 43 modules and 226 lessons:
 | Postgres | 5 | The database behind a ticket office: tables, rules, functions, migrations |
 | MongoDB | 6 | The data layer of a passenger app |
 | Node.js | 8 | A ticket shop's API with Express and Postgres: accounts, bookings, tests |
-| Spring Boot | 8 | The same kind of API, in Java |
+| Spring Boot | 9, growing to 15 | Hard and playful things: a search engine, a Battleships server with a robot, and a programming language of your own. Then the ticket shop's API, in Java |
 | System design | 12 | Twelve projects: a car park, a bill splitter, delay alerts, cinema seats, short links, the same for millions of people, a leaderboard, a news feed, a shop whose e-mails always arrive, food orders on a train, split into four services, a kiosk that takes money without ever taking it twice, and a ticket platform that survives the loss of a database |
 
 System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Part 2 is about big systems: APIs and tables, estimates, caches with Redis, data on many machines, queues and failures. Part 3 is about microservices: where to cut, what to do when another service is away, events with Kafka, money and promises, and what a system needs so that somebody can look after it at night. You can switch a service off, or let it lose its data, and see what breaks. It ends with an interview, where you're the one who's asked.
@@ -32,6 +32,10 @@ Every module has three parts:
 The score of a course is half builds, half tests.
 
 **Your project is real.** Download it as a ZIP, or send it to a GitHub repository. It comes with a README, tests, and everything needed to run it on your own computer, with nothing of CodeSage inside.
+
+**Things break here, on purpose.** Every module of the Spring Boot course has an incident: a broken server and its real log. You find the line that matters, repair the cause, and learn what to do when it happens at work. The errors you've solved go into your **error book**, which you can search by pasting a line from your own log.
+
+**A diary for GitHub.** What you write in the module tests of the Spring Boot course becomes a repository that grows with you, with real JUnit tests.
 
 There's also:
 
