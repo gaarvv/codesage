@@ -28,7 +28,7 @@ export function together(a, b) {
 export const FACES = {
   Comparable: ['compareTo/1'], Comparator: ['compare/2'], Runnable: ['run/0'], Callable: ['call/0'], Iterable: ['iterator/0'], Iterator: ['hasNext/0', 'next/0'],
   Supplier: ['get/0'], Function: ['apply/1'], BiFunction: ['apply/2'], UnaryOperator: ['apply/1'], BinaryOperator: ['apply/2'], Predicate: ['test/1'], BiPredicate: ['test/2'],
-  Consumer: ['accept/1'], BiConsumer: ['accept/2'], CommandLineRunner: ['run/1'],
+  Consumer: ['accept/1'], BiConsumer: ['accept/2'], CommandLineRunner: ['run/1'], InvocationHandler: ['invoke/3'],
 }
 
 export const ABOVE = {
@@ -40,8 +40,9 @@ export const ABOVE = {
 /** What the library's own methods throw, if Java wants somebody to deal with it. */
 export const LIBRARY_THROWS = Object.fromEntries(Object.entries({
   'Thread.sleep': 'InterruptedException', 'Semaphore.acquire': 'InterruptedException', 'Lock.lockInterruptibly': 'InterruptedException', 'ReentrantLock.lockInterruptibly': 'InterruptedException', 'Callable.call': 'Exception',
+  'Constructor.newInstance': 'InstantiationException IllegalAccessException InvocationTargetException', 'Method.invoke': 'IllegalAccessException InvocationTargetException', 'Class.getDeclaredMethod': 'NoSuchMethodException', 'Class.getDeclaredConstructor': 'NoSuchMethodException', 'Field.get': 'IllegalAccessException', 'Field.set': 'IllegalAccessException',
   'Mac.getInstance': 'NoSuchAlgorithmException', 'Mac.init': 'InvalidKeyException', 'MessageDigest.getInstance': 'NoSuchAlgorithmException',
-}).map(([what, name]) => [what, [{ name, args: [], dims: 0 }]]))
+}).map(([what, names]) => [what, names.split(' ').map(name => ({ name, args: [], dims: 0 }))]))
 
 /** Is ArrayList a List? */
 export const under = (a, b) => a === b || (ABOVE[a] ?? []).some(x => under(x, b))
@@ -72,6 +73,10 @@ const GIVES = Object.fromEntries(Object.entries({
   Integer: 'int intValue compareTo; long longValue; double doubleValue', Long: 'int intValue compareTo; long longValue; double doubleValue', Double: 'int intValue compareTo; long longValue; double doubleValue', Boolean: 'boolean booleanValue', Character: 'char charValue; int compareTo',
   Lock: 'boolean tryLock', ReentrantLock: 'boolean isLocked isHeldByCurrentThread; int getHoldCount', ReadWriteLock: 'Lock readLock writeLock', Semaphore: 'boolean tryAcquire; int availablePermits drainPermits',
   LocalTime: 'int getHour getMinute getSecond compareTo; boolean isBefore isAfter', LocalDate: 'int getYear getMonthValue getDayOfMonth compareTo; boolean isBefore isAfter', LocalDateTime: 'int getHour getMinute getSecond getYear getMonthValue getDayOfMonth compareTo; boolean isBefore isAfter',
+  Class: 'String getSimpleName getName; boolean isInterface isAnnotation isRecord isEnum isArray isPrimitive isInstance isAssignableFrom isAnnotationPresent; 0 cast; Class getSuperclass getComponentType; Class[] getInterfaces; ClassLoader getClassLoader; Constructor[] getDeclaredConstructors; Constructor getDeclaredConstructor; Method[] getDeclaredMethods; Method getDeclaredMethod; Field[] getDeclaredFields; RecordComponent[] getRecordComponents; 0[] getEnumConstants',
+  Constructor: 'String getName; Class getDeclaringClass; int getParameterCount; Class[] getParameterTypes; Parameter[] getParameters; boolean isAnnotationPresent; void setAccessible',
+  Method: 'String getName; Class getDeclaringClass getReturnType; int getParameterCount; Class[] getParameterTypes; Parameter[] getParameters; boolean isAnnotationPresent; void setAccessible',
+  Parameter: 'String getName; Class getType; boolean isAnnotationPresent', Field: 'String getName; Class getType; boolean isAnnotationPresent; void setAccessible set', RecordComponent: 'String getName; Class getType; Method getAccessor; boolean isAnnotationPresent', ParameterizedType: 'Type[] getActualTypeArguments; Type getRawType; String getTypeName',
   Mac: 'byte[] doFinal', MessageDigest: 'byte[] digest', Encoder: 'String encodeToString; Encoder withoutPadding', Decoder: 'byte[] decode', HexFormat: 'String formatHex',
   Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter', Clock: 'Instant instant; long millis',
 }).map(([name, text]) => [name, read(text)]))

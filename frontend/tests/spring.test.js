@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { loadCourse } from '../src/content/load.js'
+import { startApp } from '../src/engine/spring/app.js'
 import { STATUS } from '../src/engine/spring/names.js'
 import { grade, run } from '../src/engine/springEngine.js'
 
@@ -52,6 +53,14 @@ describe('Spring error messages', () => {
     const r = await run({ code: '@RestController class A { @GetMapping("/hi/{n}") String hi(@PathVariable String n) { System.out.println("asked"); return "Hi " + n; } }\n// GET /hi/Ada\n// GET /nope' })
     expect(r.trace.map(t => [t.status, t.reply.status ?? t.reply])).toEqual([[200, 'Hi Ada'], [404, 404]])
     expect(r.logs).toEqual([{ level: 'log', text: 'asked' }])
+  })
+  it('refuses a pointcut it can’t read, where real Spring would silently do nothing', () => {
+    const app = text => () => startApp(`@Aspect @Component class A { @Before("${text}") void b() { } }\n@Service class S { void go() { } }`)
+    expect(app('every(Call)')).toThrow(/doesn’t know every\( … \) in a pointcut/)
+    expect(app('@annotation(Timed)')).toThrow(/asks for the annotation Timed, and there’s none/)
+    expect(app('execution(go)')).toThrow(/can’t read “execution\(go\)”/)
+    expect(app('within(S) within(S)')).toThrow(/isn’t a pointcut/)
+    expect(app('within(S) && execution(* go(..))')).not.toThrow()
   })
   it('knows every status that a course writes', () => {
     const root = new URL('../src/content/courses/', import.meta.url)

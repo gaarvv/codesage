@@ -2,6 +2,7 @@
 // notes a few things on the tree that only types can tell, such as whether a sum is an int.
 import { JavaError } from './parser.js'
 import { createLibrary, ELSEWHERE, LIBRARY_TYPES, TABLES } from './library.js'
+import { isLabel, META } from './reflect.js'
 import { constantOf, createTypes, elementOf, FACES, gives, givesStatic, isBox, isPrimitive, isText, LIBRARY_THROWS, NOTHING, plain, together, type } from './types.js'
 import { called, didYouMean, EXCEPTIONS, showType } from './values.js'
 
@@ -58,9 +59,25 @@ export function check(program, known) {
     }
     t.args.forEach(a => checkType(a, generics))
   }
-  function checkAnnotations(list) {
+  function checkAnnotations(list, place) {
     for (const a of list) for (const k of TEXT_ONLY[a.name] ?? []) if (a.args[k]?.t === 'literal' && typeof a.args[k].value !== 'string') fail(`${k === 'value' ? `@${a.name}` : k} needs text here`, a.line, `Put it in double quotes: "${a.args[k].value}".`)
-    for (const a of list) if (!known.annotations.has(a.name)) fail(`There is no annotation called @${a.name}`, a.line, didYouMean(a.name, known.annotations)?.replace('mean ', 'mean @') ?? null)
+    for (const a of list) {
+      if (isLabel(classes.get(a.name))) { checkLabel(a, classes.get(a.name), place); continue }
+      if (classes.has(a.name)) fail(`${a.name} isn’t an annotation`, a.line, `An annotation is declared with @interface ${a.name} { }.`)
+      if (META.includes(a.name) && place !== 'ANNOTATION_TYPE') fail(`@${a.name} only fits on an annotation of your own`, a.line)
+      if (!META.includes(a.name) && !known.annotations.has(a.name)) fail(`There is no annotation called @${a.name}`, a.line, didYouMean(a.name, [...known.annotations, ...META, ...[...classes.values()].filter(isLabel).map(c => c.name)])?.replace('mean ', 'mean @') ?? null)
+    }
+  }
+  const PLACES = { TYPE: 'classes', METHOD: 'methods', FIELD: 'fields', PARAMETER: 'parameters', CONSTRUCTOR: 'constructors', RECORD_COMPONENT: 'the parts of a record', ANNOTATION_TYPE: 'annotations' }
+  /** An annotation of their own: does it fit here, and does it get the values it asks for? */
+  function checkLabel(a, cls, place) {
+    const said = cls.annotations.find(x => x.name === 'Target')?.args.value
+    const allowed = said && (said.t === 'array' ? said.items : [said]).map(v => v.name)
+    if (allowed && !allowed.includes(place) && !(place === 'ANNOTATION_TYPE' && allowed.includes('TYPE')) && !(place === 'RECORD_COMPONENT' && allowed.some(p => ['FIELD', 'METHOD', 'PARAMETER'].includes(p)))) fail(`@${a.name} doesn’t fit here`, a.line, `Its @Target says that it belongs on ${allowed.map(p => PLACES[p] ?? p).join(' or ')}.`)
+    for (const k of Object.keys(a.args)) if (!cls.methods.some(m => m.name === k)) fail(`@${a.name} has nothing called ${k}`, a.line, cls.methods.length ? didYouMean(k, cls.methods.map(m => m.name)) ?? `It knows ${cls.methods.map(m => m.name).join(', ')}.` : 'It takes no values, so leave the brackets out.')
+    const missing = cls.methods.find(m => !m.fallback && !(m.name in a.args))
+    if (missing) fail(`@${a.name} needs a value for ${missing.name}`, a.line, missing.name === 'value' ? `Write it in brackets: @${a.name}( … ).` : `Write @${a.name}(${missing.name} = …), or give it a default in the annotation.`)
+    for (const m of cls.methods) { const v = a.args[m.name]; if (v?.t === 'literal') mustFit(typeof v.value === 'string' ? type('String') : typeof v.value === 'boolean' ? type('boolean') : { ...type('int'), fixed: true }, { ...m.returns, dims: 0 }, v.line ?? a.line) }
   }
 
   // ---- Can a value go there? ----
@@ -310,7 +327,8 @@ export function check(program, known) {
       if (part) return swapped(part.type, types.viewed(t, target))
       if (isJob(n.name)) return type(JOBS[n.name][0])
       if (target.kind === 'enum' && ['name', 'ordinal', 'compareTo', 'getDeclaringClass'].includes(n.name)) return type(n.name === 'name' ? 'String' : 'int')
-      if (isOpen(target) || n.name === 'getClass') return null
+      if (n.name === 'getClass' || (target.label && n.name === 'annotationType')) return type('Class', [type('?')])
+      if (isOpen(target)) return null
       const got = /^get[A-Z]/.test(n.name) && target.components?.find(c => c.name.toLowerCase() === n.name.slice(3).toLowerCase())
       const owner = [...classes.values()].find(c => c !== target && isA(c.name, target.name) === true && c.methods.some(m => m.name === n.name))
       return fail(`${called(target)} has no method ${n.name}()`, n.line, got ? `It’s a record, so the method is called ${got.name}(), without get.`
@@ -407,6 +425,7 @@ export function check(program, known) {
           if (plain(a) && plain(b) && plain(a) !== plain(b)) { const both = together(a, b); n.wide = both?.name; return both }
           return showType(a) === showType(b) ? { ...a, fixed: a.fixed && b.fixed } : a.name === 'null' && !isPrimitive(b) ? b : b.name === 'null' && !isPrimitive(a) ? a : null
         }
+        case 'classLiteral': return type('Class', [type(n.name, [], n.array ?? 0)])
         case 'cast': checkType(n.type, generics); expr(n.value, env); return n.type
         case 'instanceof': bindAll(n, expr(n.value, env), env); return type('boolean')
         case 'unary': { const t = expr(n.value, env); return n.op === '!' ? type('boolean') : t?.fixed ? t : together(t, type('int')) }
@@ -553,7 +572,7 @@ export function check(program, known) {
 
     const env = open(around, around && 'class')
     if (around) env.wall = new Set(family(cls).flatMap(c => [...c.fields.map(f => f.name), ...(c.components ?? []).map(k => k.name)]))
-    for (const p of params) { checkType(p.type, generics); checkAnnotations(p.annotations); declare(env, p.name, p.line, true, p.type, { fixed: p.fixed }) }
+    for (const p of params) { checkType(p.type, generics); checkAnnotations(p.annotations, 'PARAMETER'); declare(env, p.name, p.line, true, p.type, { fixed: p.fixed }) }
     if (body.t !== 'block') return expr(body, env)
     // A label has to stand around the break that names it.
     const labels = (node, seen) => {
@@ -654,7 +673,8 @@ export function check(program, known) {
   function checkClass(cls, around = null, more = new Set()) {
     const generics = new Set([...more, ...outers(cls).flatMap(c => c.typeParams ?? [])])
     const inside = extra => ({ around, ...extra })
-    checkAnnotations(cls.annotations)
+    checkAnnotations(cls.annotations, cls.label ? 'ANNOTATION_TYPE' : 'TYPE')
+    if (cls.label) for (const m of cls.methods) if (m.params.length) fail(`${m.name} can’t take values`, m.line, 'What an annotation holds is written like a method without values: String value();')
     if (cls.parent) {
       checkType(cls.parent, generics)
       if (classes.get(cls.parent.name)?.kind === 'interface') fail(`${cls.parent.name} is an interface. Use implements, not extends.`, cls.line)
@@ -663,12 +683,12 @@ export function check(program, known) {
       checkType(t, generics)
       if (classes.has(t.name) && classes.get(t.name).kind !== 'interface') fail(`${t.name} is a class. Use extends, not implements.`, cls.line)
     }
-    cls.components?.forEach(c => { checkType(c.type, generics); checkAnnotations(c.annotations) })
+    cls.components?.forEach(c => { checkType(c.type, generics); checkAnnotations(c.annotations, 'RECORD_COMPONENT') })
     const seen = new Set()
     for (const f of cls.fields) {
       if (seen.has(f.name)) fail(`${cls.name} has two fields called ${f.name}`, f.line)
       seen.add(f.name)
-      checkAnnotations(f.annotations)
+      checkAnnotations(f.annotations, 'FIELD')
       checkType(f.type, generics)
       if (cls.kind === 'record' && !f.mods.has('static')) fail('A record can’t have extra fields. List them in its brackets.', f.line)
       if (f.value) mustFit(checkBody(cls, f.value, [], generics, inside()), f.type, f.line)
@@ -684,7 +704,7 @@ export function check(program, known) {
       if (signatures.has(signature)) fail(`${cls.name} has two methods called ${m.name} with the same parameters`, m.line)
       signatures.add(signature)
       const all = new Set([...generics, ...m.generics])
-      checkAnnotations(m.annotations)
+      checkAnnotations(m.annotations, 'METHOD')
       checkType(m.returns, all)
       m.throws.forEach(t => checkType(t, all))
       if (m.annotations.some(a => a.name === 'Override')) {
@@ -697,7 +717,7 @@ export function check(program, known) {
     for (const m of cls.methods) {
       const all = new Set([...generics, ...m.generics])
       if (m.body) checkBody(cls, m.body, m.params, all, inside({ returns: { type: m.returns, name: `${m.name}()`, line: m.line }, isStatic: m.mods.has('static'), throws: m.throws.map(t => t.name), where: `${m.name}()` }))
-      else m.params.forEach(p => { checkType(p.type, all); checkAnnotations(p.annotations) })
+      else m.params.forEach(p => { checkType(p.type, all); checkAnnotations(p.annotations, 'PARAMETER') })
     }
     const parent = classes.get(cls.parent?.name)
     const starts = (c, name) => { const [first] = c.body.body; return first?.t === 'expression' && first.value.t === 'call' && !first.value.on && first.value.name === name }
@@ -706,6 +726,7 @@ export function check(program, known) {
       if (!cls.constructors.length) constructorOf(parent, [], called(parent), cls.line)
       for (const c of cls.constructors) if (!starts(c, 'super') && !starts(c, 'this')) constructorOf(parent, [], called(parent), c.line)
     }
+    for (const c of cls.constructors) checkAnnotations(c.annotations, 'CONSTRUCTOR')
     for (const c of cls.constructors) checkBody(cls, c.body, c.params, generics, inside({ throws: c.throws.map(t => t.name), where: `the constructor of ${called(cls)}`, making: !c.compact }))
     for (const c of cls.constants) {
       const given = c.args.map(a => checkBody(cls, a, [], generics, { isStatic: true }))

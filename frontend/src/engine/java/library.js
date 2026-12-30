@@ -1,6 +1,7 @@
 // The slice of Java's standard library that the lessons use.
 import { Chr, ClassRef, Dbl, exact, JArray, JEntry, JList, JMap, JOptional, JSet, JStream, JObj, JView, LONG_MAX, Native, num, typeName } from './values.js'
 import { JavaError } from './parser.js'
+import { REFLECT_TYPES } from './reflect.js'
 
 /** `rt` gives the library Java equality, printing, comparison and exceptions. */
 export function createLibrary(rt) {
@@ -33,7 +34,7 @@ export function createLibrary(rt) {
     if (plain instanceof JMap) return total(mapEntries(plain).map(hash)) | 0
     if (v instanceof JEntry) return hash(v.key) ^ hash(v.value)
     if (v instanceof JOptional) return hash(v.value)
-    if (v instanceof Native && v.same !== undefined) return hash(v.same)
+    if (v instanceof Native && v.same !== undefined) return typeof v.same === 'object' ? rt.identity(v.same) : hash(v.same)
     if (v instanceof JObj) {
       const own = rt.findMethods(v.cls, 'hashCode').find(m => !m.params.length)
       if (own) return rt.invokeMethod(v, own, [])
@@ -724,7 +725,7 @@ export const TABLES = {
 export const LIBRARY_TYPES = new Set([...Object.keys(TABLES), ...`Object String Integer Long Double Float Boolean Character Short Byte Number Void Iterable CharSequence Comparable Comparator Arrays Collections Collectors
   Function BiFunction Supplier Callable Consumer BiConsumer Predicate BiPredicate UnaryOperator BinaryOperator Runnable BooleanSupplier IntSupplier LongSupplier DoubleSupplier IntPredicate IntFunction IntUnaryOperator IntBinaryOperator IntConsumer
   LongFunction LongUnaryOperator LongBinaryOperator DoubleUnaryOperator DoubleBinaryOperator DoubleFunction ToIntFunction ToLongFunction ToDoubleFunction ToIntBiFunction ToLongBiFunction ToDoubleBiFunction IntToLongFunction ObjIntConsumer
-  Objects Math System Thread ThreadLocalRandom AbstractMap SimpleEntry Class Logger LoggerFactory Override Record Enum`.split(/\s+/)])
+  Objects Math System Thread ThreadLocalRandom AbstractMap SimpleEntry Class Logger LoggerFactory Override Record Enum ${REFLECT_TYPES.join(' ')}`.split(/\s+/)])
 
 const THREADS = 'The checks call your code from several threads by themselves, so you only write the class that has to cope.'
 /** Real Java has these. What to do instead, here. */

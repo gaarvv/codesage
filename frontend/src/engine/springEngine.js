@@ -147,7 +147,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
         const driver = javaObjects(made.rt, tell)
         const own = tools(driver, steps)
         own.called(made.redis.template, 'redis')
-        return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, assert, logs: made.logs, ...own, redis: redisTools(made.redis.server, async () => made.redis.template) } }
+        return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, assert, logs: made.logs, stop: made.stop, ...own, redis: redisTools(made.redis.server, async () => made.redis.template) } }
       }
       const main = fresh(trace)
       app = main.app

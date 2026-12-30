@@ -23,7 +23,72 @@ class Seed implements CommandLineRunner {
 `
 const ONLY_BOOK = BOOK.slice(0, BOOK.indexOf('\n}\n') + 3)
 
+const TIMED = '@Retention(RetentionPolicy.RUNTIME) @interface Timed { String value() default "x"; }\n'
 export const PROBES = [
+  { name: 'the life of a bean', code: `@Component class Diary { final List<String> lines = new ArrayList<>(); void add(String line) { lines.add(line); } }
+@Component class Oven { private final Diary diary; Oven(Diary diary) { this.diary = diary; diary.add("oven made"); } @PostConstruct void heat() { diary.add("oven hot"); } }
+@Component class Baker { private final Diary diary; private final Oven oven; Baker(Diary diary, Oven oven) { this.diary = diary; this.oven = oven; diary.add("baker made"); } @PostConstruct private void wash() { diary.add("baker washed"); } }
+class Cat { private final Diary diary; Cat(Diary diary) { this.diary = diary; } @PostConstruct void purr() { diary.add("cat purrs"); } }
+@Configuration class Zoo { @Bean Cat cat(Diary diary) { return new Cat(diary); } }
+@RestController class Probe { private final Diary diary; Probe(Diary diary, Baker baker, Cat cat) { this.diary = diary; } @GetMapping("/") List<String> all() { return diary.lines; } }`, requests: get('/') },
+  { name: 'a start that fails in @PostConstruct', code: `@Component class A { @PostConstruct void go() { throw new IllegalStateException("no"); } }`, requests: [], fails: true },
+  { name: '@PostConstruct with a parameter', code: `@Component class B { } @Component class A { @PostConstruct void go(B b) { } }`, requests: [], fails: true },
+  { name: 'an unknown scope', code: `@Component @Scope("week") class A { } @RestController class P { P(A a) { } }`, requests: [], fails: true },
+  { name: 'one for all, or one each', code: `@Component class One { int n; int next() { return ++n; } }
+@Component @Scope("prototype") class Each { private final One one; int n; Each(One one) { this.one = one; n = one.next() * 100; } int next() { return ++n; } }
+@Service class Left { final Each each; Left(Each each) { this.each = each; } } @Service class Right { final Each each; Right(Each each) { this.each = each; } }
+@Configuration class More { @Bean @Scope("prototype") StringBuilder pad() { return new StringBuilder("pad"); } }
+interface Nobody { }
+@RestController class Probe { private final Left left; private final Right right; private final ObjectProvider<Each> eachs; private final ObjectProvider<StringBuilder> pads; private final ObjectProvider<Nobody> nobody; private final ObjectProvider<One> one;
+  Probe(Left left, Right right, ObjectProvider<Each> eachs, ObjectProvider<StringBuilder> pads, ObjectProvider<Nobody> nobody, ObjectProvider<One> one) { this.left = left; this.right = right; this.eachs = eachs; this.pads = pads; this.nobody = nobody; this.one = one; }
+  @GetMapping("/a") List<Integer> a() { return List.of(left.each.next(), left.each.next(), right.each.next(), eachs.getObject().next(), eachs.getObject().next()); }
+  @GetMapping("/b") String b() { pads.getObject().append("1"); return pads.getObject().append("2").toString() + (nobody.getIfAvailable() == null) + (one.getObject() == one.getObject()); }
+  @GetMapping("/c") String c() { return nobody.getObject().toString(); }
+}`, requests: get('/a', '/a', '/b', '/c') },
+  { name: 'advice around calls', code: `${TIMED}@Component class Diary { final List<String> lines = new ArrayList<>(); }
+@Aspect @Component class Watch {
+  private final Diary diary; Watch(Diary diary) { this.diary = diary; }
+  @Around("@annotation(Timed)") Object time(ProceedingJoinPoint call) throws Throwable {
+    diary.lines.add("before " + call.getSignature().getName() + Arrays.toString(call.getArgs()));
+    try { Object out = call.proceed(); diary.lines.add("got " + out); return out; } catch (RuntimeException e) { diary.lines.add("failed " + e.getMessage()); throw e; }
+  }
+  @Around("execution(int Shop.price(..))") Object twice(ProceedingJoinPoint call) throws Throwable { return (int) call.proceed() * 2; }
+  @Around("execution(* Shop.name(String))") Object swap(ProceedingJoinPoint call) throws Throwable { return call.proceed(new Object[] { "other " + call.getArgs()[0] }); }
+  @Before("within(Bank)") void b(JoinPoint at) { diary.lines.add(at.getSignature().toShortString() + " " + at.getTarget().getClass().getSimpleName()); }
+  @AfterReturning(pointcut = "within(Bank) && !execution(* fail(..))", returning = "sum") void r(Object sum) { diary.lines.add("returned " + sum); }
+  @AfterThrowing(value = "within(Bank)", throwing = "e") void t(IllegalStateException e) { diary.lines.add("threw " + e.getMessage()); }
+  @After("bean(bank) || bean(nothing*)") void a() { diary.lines.add("done"); }
+}
+@Service class Shop {
+  @Timed int half(int n) { if (n < 0) throw new IllegalArgumentException("below"); return n / 2; }
+  @Timed void nothing() { }
+  int price(int n) { return n + 1; }
+  String name(String n) { return "<" + n + ">"; }
+  int inside(int n) { return half(n); }
+}
+@Service class Bank { int add(int a, int b) { return a + b; } void fail() { throw new IllegalStateException("closed"); } void other() { throw new IllegalArgumentException("odd"); } }
+@RestController class Probe {
+  private final Diary diary; private final Shop shop; private final Bank bank; Probe(Diary diary, Shop shop, Bank bank) { this.diary = diary; this.shop = shop; this.bank = bank; }
+  private List<String> told(Runnable run) { diary.lines.clear(); try { run.run(); } catch (RuntimeException e) { diary.lines.add("out: " + e.getMessage()); } return List.copyOf(diary.lines); }
+  @GetMapping("/half") List<String> half() { return told(() -> diary.lines.add("is " + shop.half(9))); }
+  @GetMapping("/below") List<String> below() { return told(() -> shop.half(-1)); }
+  @GetMapping("/nothing") List<String> nothing() { return told(() -> shop.nothing()); }
+  @GetMapping("/inside") List<String> inside() { return told(() -> diary.lines.add("is " + shop.inside(9))); }
+  @GetMapping("/price") int price() { return shop.price(4); }
+  @GetMapping("/name") String name() { return shop.name("x"); }
+  @GetMapping("/add") List<String> add() { return told(() -> bank.add(2, 3)); }
+  @GetMapping("/fail") List<String> fail() { return told(() -> bank.fail()); }
+  @GetMapping("/other") List<String> other() { return told(() -> bank.other()); }
+}`, requests: get('/half', '/below', '/nothing', '/inside', '/price', '/name', '/add', '/fail', '/other') },
+  { name: 'advice with the annotation, on classes and on controllers', code: `@Retention(RetentionPolicy.RUNTIME) @interface Limit { int value(); }
+@Retention(RetentionPolicy.RUNTIME) @interface Loud { }
+@Aspect @Component @Order(2) class Limits { @Around("@annotation(limit)") Object check(ProceedingJoinPoint call, Limit limit) throws Throwable { Object out = call.proceed(); return out instanceof Integer n && n > limit.value() ? limit.value() : out; } }
+@Aspect @Component @Order(1) class Plus { @Around("@annotation(Limit)") Object plus(ProceedingJoinPoint call) throws Throwable { return (int) call.proceed() + 1000; } }
+@Aspect @Component class Shout { @Around("@within(Loud) && execution(String *(..))") Object shout(ProceedingJoinPoint call) throws Throwable { return call.proceed().toString().toUpperCase() + "!"; } }
+@Aspect @Component class Broken { @Around("execution(int Sums.zero())") Object none(ProceedingJoinPoint call) { return null; } @Around("execution(* Sums.text())") void nothing(ProceedingJoinPoint call) throws Throwable { call.proceed(); } }
+@Service class Sums { @Limit(10) int times(int a, int b) { return a * b; } int zero() { return 0; } String text() { return "text"; } }
+@Loud @RestController class Probe { private final Sums sums; Probe(Sums sums) { this.sums = sums; }
+  @GetMapping("/a") String a(@RequestParam int n) { return "times " + sums.times(n, 3); } @GetMapping("/b") int b() { return sums.zero(); } @GetMapping("/c") String c() { return "got " + sums.text(); } }`, requests: get('/a?n=2', '/a?n=20', '/b', '/c') },
   { name: 'text, numbers and rounding', code: controller(`
   @GetMapping("/a") Map<String, Object> a() {
     Map<String, Object> m = new LinkedHashMap<>();

@@ -8,6 +8,8 @@ const SPRING_BOOT = '4.2.1'
 /** Where every name comes from that a learner may use without an import on CodeSage. */
 export const PACKAGES = {
   'java.io': 'IOException',
+  'java.lang.annotation': 'Annotation Retention RetentionPolicy Target ElementType',
+  'java.lang.reflect': 'Constructor Method Parameter Field Proxy InvocationHandler InvocationTargetException RecordComponent ParameterizedType Type',
   'java.net': 'ConnectException URI',
   'java.net.http': 'HttpTimeoutException',
   'java.nio.charset': 'StandardCharsets',
@@ -22,6 +24,7 @@ export const PACKAGES = {
   'java.util.stream': 'Stream IntStream LongStream DoubleStream Collectors',
   'javax.crypto': 'Mac',
   'javax.crypto.spec': 'SecretKeySpec',
+  'jakarta.annotation': 'PostConstruct PreDestroy',
   'jakarta.persistence': 'Entity Table Id GeneratedValue GenerationType Column Enumerated EnumType ManyToOne OneToOne JoinColumn FetchType Version Transient',
   'jakarta.validation': 'Valid',
   'jakarta.validation.constraints': 'NotNull NotBlank NotEmpty Min Max Positive PositiveOrZero Negative NegativeOrZero DecimalMin DecimalMax Size Email Pattern Future FutureOrPresent Past PastOrPresent AssertTrue AssertFalse',
@@ -29,7 +32,11 @@ export const PACKAGES = {
   'jakarta.servlet.http': 'HttpServletRequest',
   'org.apache.kafka.clients.consumer': 'ConsumerRecord',
   'org.junit.jupiter.api': 'Test BeforeEach DisplayName',
+  'org.aspectj.lang': 'JoinPoint ProceedingJoinPoint',
+  'org.aspectj.lang.annotation': 'Aspect Around Before After AfterReturning AfterThrowing Pointcut',
   'org.slf4j': 'Logger LoggerFactory',
+  'org.springframework.beans': 'BeansException',
+  'org.springframework.beans.factory': 'ObjectProvider NoSuchBeanDefinitionException NoUniqueBeanDefinitionException',
   'org.springframework.beans.factory.annotation': 'Autowired Qualifier Value',
   'org.springframework.boot': 'CommandLineRunner',
   'org.springframework.boot.autoconfigure': 'SpringBootApplication',
@@ -40,7 +47,7 @@ export const PACKAGES = {
   'org.springframework.test.annotation.DirtiesContext': 'ClassMode',
   'org.springframework.test.web.servlet.client': 'RestTestClient',
   'org.springframework.cache.annotation': 'EnableCaching Cacheable CacheEvict CachePut',
-  'org.springframework.context.annotation': 'Bean Configuration Primary',
+  'org.springframework.context.annotation': 'Bean Configuration Primary Scope Lazy',
   'org.springframework.core.annotation': 'Order',
   'org.springframework.dao': 'DataAccessException DataIntegrityViolationException EmptyResultDataAccessException IncorrectResultSizeDataAccessException InvalidDataAccessApiUsageException OptimisticLockingFailureException QueryTimeoutException',
   'org.springframework.data.redis': 'RedisConnectionFailureException RedisSystemException',
@@ -135,6 +142,7 @@ export const dependencies = (all, postgres) => [
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
     </dependency>` : ''}`,
+  /org\.aspectj/.test(all) && starter('aspectj'),
   /springframework\.security/.test(all) && starter('security'),
   /springframework\.data\.redis/.test(all) && starter('data-redis'),
   /springframework\.cache/.test(all) && starter('cache'),

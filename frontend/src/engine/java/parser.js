@@ -203,8 +203,9 @@ export function parse(code, firstLine = 1) {
   const throwing = () => { const out = []; if (accept('throws')) do out.push(type()); while (accept(',')); return out }
 
   function typeDeclaration({ mods, annotations }) {
+    const label = Boolean(accept('@')) // @interface Timed { }
     const { line, v: kind } = tokens[p++]
-    const cls = newClass(kind, name(`the ${kind} name`), { mods, annotations, line })
+    const cls = newClass(kind, name(label ? 'the annotation’s name' : `the ${kind} name`), { mods, annotations, line, ...(label && { label }) })
     if (is('<')) { cls.bounds = typeArgs(); cls.typeParams = cls.bounds.map(t => t.name) }
     if (kind === 'record') cls.components = params()
     if (accept('extends')) {
@@ -241,7 +242,7 @@ export function parse(code, firstLine = 1) {
     return cls
   }
 
-  const startsType = () => is('class') || is('interface') || is('enum') || (word('record') && isName(1) && (is('(', 2) || is('<', 2)))
+  const startsType = () => is('class') || is('interface') || is('enum') || (is('@') && is('interface', 1)) || (word('record') && isName(1) && (is('(', 2) || is('<', 2)))
 
   function member(cls) {
     if (accept(';')) return
@@ -263,6 +264,7 @@ export function parse(code, firstLine = 1) {
     if (is('(')) {
       const method = { name: id, returns, params: params(), generics, ...marks, line, body: null, owner: cls }
       method.throws = throwing()
+      if (cls.label && accept('default')) method.fallback = annotationValue()
       if (is('{')) method.body = block()
       else {
         if (cls.kind !== 'interface' && !marks.mods.has('abstract')) fail(`${id} needs a body in { }`, lastLine())
@@ -561,6 +563,7 @@ export function parse(code, firstLine = 1) {
       if (PRIMITIVES.has(v)) {
         const t = type()
         if (is('::')) return { t: 'name', name: t.name, array: t.dims, line }
+        if (is('.') && is('class', 1)) { p += 2; return { t: 'classLiteral', name: t.name, array: t.dims, line } }
         fail(`Expected a value, but found the type ${v}`, line)
       }
     }

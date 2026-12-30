@@ -1,4 +1,51 @@
 {
+ "a class looks at itself": [
+  "Loud false true true true true true int[] true",
+  "true false true true false",
+  "[Speaker, Comparable] Shape Object null",
+  "true true false true Loud",
+  "[count, hello, quiet, speak]",
+  "2 c"
+ ],
+ "annotations of your own": [
+  "true false false null",
+  "loud one [1, 2] false CALM",
+  "speaks [7] true WILD Named",
+  "first false"
+ ],
+ "constructors and their parameters": [
+  "2 [String, List] [a:String, b:List]",
+  "String false true",
+  "x [y]",
+  "IllegalArgumentException wrong number of arguments: 1 expected: 2",
+  "IllegalArgumentException argument type mismatch",
+  "1",
+  "InstantiationException null null",
+  "0",
+  "NoSuchMethodException Loud.<init>(java.lang.String) null"
+ ],
+ "methods found by name": [
+  "speak String 2 HAHAHA HO",
+  "HIHI false",
+  "InvocationTargetException null java.lang.IllegalArgumentException: times is -1",
+  "IllegalArgumentException object is not an instance of declaring class",
+  "IllegalArgumentException wrong number of arguments: 1 expected: 2",
+  "NoSuchMethodException Loud.sing() null",
+  "null 0 hello Ada true"
+ ],
+ "the parts of a record": [
+  "name=Ada String;pin=*** String;points=7 int; null",
+  "secret String found",
+  "IllegalAccessException private null"
+ ],
+ "proxies": [
+  "HIHI no 1 a stand-in",
+  "[speak[hi, 2], bow, count, toString, quiet] 0 true true false",
+  "null",
+  "fine",
+  "no number",
+  "only interfaces"
+ ],
  "angles and roots": [
   "true 180.0 45 500 500 1000",
   "3.0 true 0.0 0.0 0.0 1.0",

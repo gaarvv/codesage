@@ -2,6 +2,7 @@
 import { JavaError } from './parser.js'
 import { createLibrary } from './library.js'
 import { CRYPTO_TYPES, installCrypto } from './crypto.js'
+import { installReflect, REFLECT_TYPES } from './reflect.js'
 import { installTime, TIME_TYPES } from './time.js'
 import { ABOVE, FACES, under } from './types.js'
 import { called, Chr, ClassRef, Dbl, didYouMean, exact, EXCEPTIONS, isNumber, JArray, JEntry, JList, JMap, JObj, JOptional, JSet, JStream, JView, LONG_MAX, Native, num, showType, Thrown, typeName } from './values.js'
@@ -9,7 +10,7 @@ import { called, Chr, ClassRef, Dbl, didYouMean, exact, EXCEPTIONS, isNumber, JA
 const SMALL = { int: 32, Integer: 32, short: 16, Short: 16, byte: 8, Byte: 8 }
 const WHOLE = new Set([...Object.keys(SMALL), 'long', 'Long'])
 const PRIMITIVE = new Set(['int', 'long', 'short', 'byte', 'double', 'float', 'boolean', 'char'])
-const LIBRARY_OBJECTS = new Set([...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'AtomicBoolean', 'AtomicReference', 'LongAdder', 'Random', 'StringBuilder', 'Logger', 'Lock', 'ReadWriteLock', 'ReentrantLock', 'ReentrantReadWriteLock', 'Semaphore'])
+const LIBRARY_OBJECTS = new Set([...TIME_TYPES, ...CRYPTO_TYPES, ...REFLECT_TYPES.filter(n => n !== 'InvocationHandler' && n !== 'Type'), 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'AtomicLong', 'AtomicInteger', 'AtomicBoolean', 'AtomicReference', 'LongAdder', 'Random', 'StringBuilder', 'Logger', 'Lock', 'ReadWriteLock', 'ReentrantLock', 'ReentrantReadWriteLock', 'Semaphore'])
 const HELD = { Optional: JOptional, Stream: JStream, IntStream: JStream, LongStream: JStream, DoubleStream: JStream, OptionalInt: JOptional, OptionalLong: JOptional, OptionalDouble: JOptional, Entry: JEntry, Class: ClassRef }
 const FUNCTIONS = new Set(Object.keys(FACES).filter(n => !['Comparable', 'Iterable', 'Iterator', 'CommandLineRunner'].includes(n)))
 const DOUBLES = new Set(['DoubleSupplier', 'ToDoubleFunction', 'ToDoubleBiFunction', 'DoubleUnaryOperator', 'DoubleBinaryOperator'])
@@ -77,6 +78,7 @@ export function createRuntime(program) {
     if (a === null || b === null || a === undefined || b === undefined) return false
     if (a instanceof Dbl && b instanceof Dbl) return Object.is(a.v, b.v)
     if (a instanceof Chr && b instanceof Chr) return a.v === b.v
+    if (a instanceof JObj && a.isProxy) return a.handler('equals', [b])
     if (a instanceof JObj) {
       const own = findMethods(a.cls, 'equals').find(m => m.params.length === 1 && m.params[0].type.name === 'Object')
       if (own) return invokeMethod(a, own, [b])
@@ -106,7 +108,7 @@ export function createRuntime(program) {
     if (v instanceof JMap) return `{${library.mapEntries(v).map(key).sort()}}`
     if (v instanceof JEntry) return `${key(v.key)}=${key(v.value)}`
     if (v instanceof JOptional) return `?${key(v.value)}`
-    if (v instanceof Native && v.same !== undefined) return v.same
+    if (v instanceof Native && v.same !== undefined) return typeof v.same === 'object' ? `@${identity(v.same)}` : v.same
     if (v instanceof JObj) {
       const own = findMethods(v.cls, 'hashCode').find(m => !m.params.length)
       if (own) return `${v.cls.name}#${invokeMethod(v, own, [])}`
@@ -142,6 +144,7 @@ export function createRuntime(program) {
     if (v instanceof JEntry) return `${str(v.key)}=${str(v.value)}`
     if (v instanceof JOptional) { const name = { int: 'OptionalInt', long: 'OptionalLong', double: 'OptionalDouble' }[v.kind] ?? 'Optional'; return v.value === null ? `${name}.empty` : `${name}[${str(v.value)}]` }
     if (v instanceof ClassRef) return `${v.cls?.kind === 'interface' ? 'interface' : 'class'} ${v.name}`
+    if (v instanceof JObj && v.isProxy) return String(v.handler('toString', []))
     if (v instanceof JObj) {
       const own = findMethods(v.cls, 'toString').find(m => !m.params.length)
       return own ? invokeMethod(v, own, []) : plainText(v)
@@ -180,11 +183,14 @@ export function createRuntime(program) {
   const valuesOf = v => { const cls = v instanceof ClassRef ? v.cls : classes.get(v.cls.name); ready(cls); return cls.constants.map(c => cls.statics[c.name]) }
   const blankLike = a => (a.of ? blank(a.of) : typeof a.items[0] === 'number' ? 0 : a.items[0] instanceof Dbl ? new Dbl(0) : typeof a.items[0] === 'boolean' ? false : a.items[0] instanceof Chr ? new Chr('\0') : null)
 
-  Object.assign(rt, { raise, throwObject, makeException, messageOf, equals, key, compare, str, fn, isA, chain, interfacesOf, identity, long, valuesOf, blankLike, findMethods, log: (level, text) => { if (logs.length < 200) logs.push({ level, text }) } })
-  Object.assign(rt, { invoke, invokeMethod })
+  Object.assign(rt, { raise, throwObject, makeException, messageOf, equals, key, compare, str, fn, isA, chain, interfacesOf, identity, long, valuesOf, blankLike, findMethods, fits, classes, log: (level, text) => { if (logs.length < 200) logs.push({ level, text }) } })
+  /** A call that comes from outside, so it passes through whatever stands in front of the object. */
+  const passThrough = (target, method, args) => { const go = () => invokeMethod(target, method, args, rt.line); return rt.intercept && target instanceof JObj ? rt.intercept(target, method, go, args) : go() }
+  Object.assign(rt, { invoke, invokeMethod, passThrough })
   const library = (rt.library = createLibrary(rt))
   rt.time = installTime(rt)
   installCrypto(rt)
+  installReflect(rt, { NO, refOf, prepare, coerce, evaluate: (node, cls) => evaluate(node, inside(null, cls)) })
   const tableOf = kind => rt.extraMethods[kind] ?? library.methods[kind] ?? {}
 
   // ---- Types ----
@@ -338,6 +344,7 @@ export function createRuntime(program) {
   /** The browser's own stack ran out before the counter did. */
   const isTooDeep = e => (e instanceof RangeError && e.message.includes('call stack')) || e?.name === 'InternalError' // the second is Firefox
   function invokeMethod(self, method, args, line) {
+    if (self?.isProxy && !method.mods.has('static')) return self.handler(method.name, args, method)
     if (!method.body) {
       if (self?.cls.kind === 'record' && method.name in self.f) return self.f[method.name]
       if (self?.handler) return self.handler(method.name, args, method)
@@ -568,11 +575,12 @@ export function createRuntime(program) {
     const { cls } = ref
     const own = cls ? findMethods(cls, name) : []
     if (!own.length) {
-      if (name === 'getSimpleName') return cls?.spot && cls.local ? '' : cls ? called(cls) : ref.name
       if (name === 'getName') return cls?.name ?? ref.name
       if (name === 'isInstance') return args[0] !== null && fits(args[0], { name: cls?.name ?? ref.name, args: [], dims: 0 })
       if (name === 'cast') return cast(args[0], { name: cls?.name ?? ref.name, args: [], dims: 0 }, line)
       if (name === 'getEnumConstants' && cls?.kind === 'enum') return new JArray(valuesOf(ref))
+      const found = rt.askClass(ref, name, args)
+      if (found !== NO) return found
     }
     if (!cls) {
       const table = rt.extraStatics[ref.name] ?? library.statics[ref.name]
@@ -671,7 +679,7 @@ export function createRuntime(program) {
   const readStatic = (home, name) => { if (rt.turns) { const decl = home.fields.find(f => f.name === name); if (decl && !decl.mods.has('final')) rt.turns.at(home, name, false, decl) } return home.statics[name] }
   const classRef = name => {
     if (classes.has(name)) return refOf(called(classes.get(name)), classes.get(name).native ? null : classes.get(name))
-    return name in library.statics || name in library.constants || name in rt.extraStatics || name in rt.extraConstants || name in library.construct || WHOLE.has(name) || PRIMITIVE.has(name) || name === 'Object' || name in ABOVE ? refOf(name) : null
+    return name in library.statics || name in library.constants || name in rt.extraStatics || name in rt.extraConstants || name in library.construct || WHOLE.has(name) || PRIMITIVE.has(name) || name === 'Object' || name === 'Class' || REFLECT_TYPES.includes(name) || name in ABOVE ? refOf(name) : null
   }
   function lookup(name, env, line) {
     const found = find(name, env)

@@ -1,6 +1,7 @@
 // Which Spring names this version knows.
 import { CRYPTO_TYPES } from '../java/crypto.js'
 import { TIME_TYPES } from '../java/time.js'
+import { ADVICE, ASPECT_TYPES } from './aspects.js'
 import { DATA_TYPES, REPOSITORIES } from './data.js'
 import { ASSERTIONS } from './junit.js'
 import { KAFKA_TYPES } from './kafka.js'
@@ -44,9 +45,9 @@ export const KNOWN = {
     'Autowired', 'Bean', 'Primary', 'Transactional', 'Valid', 'Validated', 'NotNull', 'NotBlank', 'NotEmpty', 'Min', 'Max', 'Positive', 'PositiveOrZero', 'Size', 'Email', 'Pattern',
     'Negative', 'NegativeOrZero', 'DecimalMin', 'DecimalMax', 'Future', 'FutureOrPresent', 'Past', 'PastOrPresent', 'AssertTrue', 'AssertFalse',
     'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'JoinColumn', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param',
-    'EnableWebSecurity', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
+    'EnableWebSecurity', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation', 'FieldError', 'BindingResult']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'Propagation', 'FieldError', 'BindingResult']),
   calls: new Set(ASSERTIONS),
 }
 
@@ -71,5 +72,11 @@ export const MORE_IMPORTS = [
   [/\bKafka(Template|Listener|Headers)\b|\bConsumerRecord\b/, ['org.apache.kafka.clients.consumer.ConsumerRecord', 'org.springframework.kafka.annotation.KafkaListener', 'org.springframework.kafka.core.KafkaTemplate', 'org.springframework.kafka.support.KafkaHeaders', 'org.springframework.messaging.handler.annotation.*']],
   [/\bRecordMessageConverter\b/, ['org.springframework.kafka.support.converter.*']],
   [/\bHttpServletRequest\b/, ['jakarta.servlet.http.HttpServletRequest']],
+  [/@(PostConstruct|PreDestroy)\b/, ['jakarta.annotation.*']],
+  [/\bObjectProvider\b/, ['org.springframework.beans.factory.ObjectProvider']],
+  [/@Aspect\b/, ['org.aspectj.lang.*', 'org.aspectj.lang.annotation.*']],
+  [/@interface\b/, ['java.lang.annotation.Retention', 'java.lang.annotation.RetentionPolicy', 'java.lang.annotation.Target', 'java.lang.annotation.ElementType']],
+  [/\b(InvocationHandler|Proxy\.|getDeclared\w+|getRecordComponents|newInstance|RecordComponent)\b/, ['java.lang.reflect.*']],
+  [/\bParameter\b/, ['java.lang.reflect.Parameter']],
   [/@Test\b/, ['org.junit.jupiter.api.*', 'static org.junit.jupiter.api.Assertions.*']],
 ]

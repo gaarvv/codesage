@@ -14,7 +14,92 @@ ${body}
 }`
 const java = (name, body, more) => ({ name, code: says(body, more), requests: [['GET', '/']] })
 
+const LABELS = `
+@Retention(RetentionPolicy.RUNTIME) @interface Secret { }
+@Retention(RetentionPolicy.RUNTIME) @Target({ElementType.TYPE, ElementType.METHOD, ElementType.PARAMETER}) @interface Named { String value() default "none"; int[] sizes() default {1, 2}; boolean loud() default false; Mood mood() default Mood.CALM; }
+@interface Lost { }
+enum Mood { CALM, WILD }
+interface Speaker { String speak(String word, int times); default String bow() { return "bows"; } int count(); void quiet(); }
+@Named("loud one") @Lost
+class Loud implements Speaker, Comparable<Loud> {
+  private int calls;
+  private String secret = "hush";
+  Loud() { }
+  @Named(value = "speaks", sizes = 7, loud = true, mood = Mood.WILD) public String speak(String word, int times) { calls++; if (times < 0) throw new IllegalArgumentException("times is " + times); return word.toUpperCase().repeat(times); }
+  public int count() { return calls; }
+  public void quiet() { calls = 0; }
+  public int compareTo(Loud other) { return 0; }
+  static String hello(String name) { return "hello " + name; }
+}
+class Pair { final String a; final List<String> b; Pair(@Named("first") String a, List<String> b) { this.a = a; this.b = b; } }
+record Card(String name, @Secret String pin, int points) { }
+abstract class Shape { abstract double area(); }
+class Square extends Shape { double area() { return 4; } }`
+const tried = body => `try { ${body} } catch (ReflectiveOperationException e) { say(e.getClass().getSimpleName(), e.getMessage(), e.getCause()); } catch (RuntimeException e) { say(e.getClass().getSimpleName(), e.getMessage()); }`
+
 export const JAVA = [
+  java('a class looks at itself', `
+    Class<?> loud = Loud.class;
+    say(loud.getSimpleName(), loud.isInterface(), Speaker.class.isInterface(), Card.class.isRecord(), Mood.class.isEnum(), Secret.class.isAnnotation(), int.class.isPrimitive(), int[].class.getSimpleName(), Loud[].class.isArray());
+    say(Speaker.class.isAssignableFrom(loud), loud.isAssignableFrom(Speaker.class), Object.class.isAssignableFrom(loud), Collection.class.isAssignableFrom(List.class), String.class.isAssignableFrom(Integer.class));
+    say(Arrays.stream(loud.getInterfaces()).map(Class::getSimpleName).toList(), Square.class.getSuperclass().getSimpleName(), loud.getSuperclass().getSimpleName(), Speaker.class.getSuperclass());
+    say(new Loud().getClass() == loud, loud.isInstance(new Loud()), loud.isInstance("x"), loud.equals(Loud.class), new Loud().getClass().getSimpleName());
+    say(Arrays.stream(loud.getDeclaredMethods()).map(m -> m.getName()).filter(n -> !n.equals("compareTo")).sorted().toList());
+    Map<Class<?>, String> names = new LinkedHashMap<>();
+    names.put(Loud.class, "a"); names.put(Speaker.class, "b"); names.put(new Loud().getClass(), "c");
+    say(names.size(), names.get(Loud.class));`, LABELS),
+  java('annotations of your own', `
+    say(Loud.class.isAnnotationPresent(Named.class), Loud.class.isAnnotationPresent(Lost.class), Loud.class.isAnnotationPresent(Secret.class), Loud.class.getAnnotation(Lost.class));
+    Named named = Loud.class.getAnnotation(Named.class);
+    say(named.value(), Arrays.toString(named.sizes()), named.loud(), named.mood());
+    ${tried(`Named on = Loud.class.getDeclaredMethod("speak", String.class, int.class).getAnnotation(Named.class); say(on.value(), Arrays.toString(on.sizes()), on.loud(), on.mood(), on.annotationType().getSimpleName());`)}
+    say(Pair.class.getDeclaredConstructors()[0].getParameters()[0].getAnnotation(Named.class).value(), Pair.class.getDeclaredConstructors()[0].getParameters()[1].isAnnotationPresent(Named.class));`, LABELS),
+  java('constructors and their parameters', `
+    Constructor<?> how = Pair.class.getDeclaredConstructors()[0];
+    say(how.getParameterCount(), Arrays.stream(how.getParameterTypes()).map(Class::getSimpleName).toList(), Arrays.stream(how.getParameters()).map(p -> p.getName() + ":" + p.getType().getSimpleName()).toList());
+    ParameterizedType full = (ParameterizedType) how.getParameters()[1].getParameterizedType();
+    say(((Class<?>) full.getActualTypeArguments()[0]).getSimpleName(), how.getParameters()[0].getParameterizedType() instanceof ParameterizedType, how.getParameters()[1].getParameterizedType() instanceof ParameterizedType);
+    ${tried('Pair pair = (Pair) how.newInstance("x", List.of("y")); say(pair.a, pair.b);')}
+    ${tried('how.newInstance("x");')}
+    ${tried('how.newInstance(1, List.of());')}
+    ${tried('say(Shape.class.getDeclaredConstructors().length); Shape.class.getDeclaredConstructors()[0].newInstance();')}
+    ${tried('Object[] none = {}; say(Loud.class.getDeclaredConstructor().newInstance(none).count());')}
+    ${tried('Loud.class.getDeclaredConstructor(String.class);')}`, LABELS),
+  java('methods found by name', `
+    Loud loud = new Loud();
+    ${tried('Method speak = Loud.class.getDeclaredMethod("speak", String.class, int.class); say(speak.getName(), speak.getReturnType().getSimpleName(), speak.getParameterCount(), speak.invoke(loud, "ha", 3), speak.invoke(loud, new Object[] { "ho", 1 }));')}
+    ${tried('Method speak = Speaker.class.getDeclaredMethod("speak", String.class, int.class); say(speak.invoke(loud, "hi", 2), speak.isAnnotationPresent(Named.class)); speak.invoke(loud, "ha", -1);')}
+    ${tried('Loud.class.getDeclaredMethod("speak", String.class, int.class).invoke("text", "ha", 1);')}
+    ${tried('Loud.class.getDeclaredMethod("speak", String.class, int.class).invoke(loud, "ha");')}
+    ${tried('Loud.class.getDeclaredMethod("sing");')}
+    ${tried('say(Loud.class.getDeclaredMethod("quiet").invoke(loud), Loud.class.getDeclaredMethod("count").invoke(loud), Loud.class.getDeclaredMethod("hello", String.class).invoke(null, "Ada"), Loud.class.getDeclaredMethod("quiet").getReturnType() == void.class);')}`, LABELS),
+  java('the parts of a record', `
+    Card card = new Card("Ada", "1234", 7);
+    StringBuilder line = new StringBuilder();
+    for (RecordComponent part : card.getClass().getRecordComponents()) {
+      ${tried('line.append(part.getName()).append("=").append(part.isAnnotationPresent(Secret.class) ? "***" : part.getAccessor().invoke(card)).append(" ").append(part.getType().getSimpleName()).append(";");')}
+    }
+    say(line, Loud.class.getRecordComponents());
+    ${tried('Field hidden = Loud.class.getDeclaredFields()[1]; hidden.setAccessible(true); Loud loud = new Loud(); hidden.set(loud, "found"); say(hidden.getName(), hidden.getType().getSimpleName(), hidden.get(loud));')}
+    ${tried('Loud.class.getDeclaredFields()[1].get(new Loud());').replace('e.getMessage()', '"private"')}`, LABELS),
+  java('proxies', `
+    Loud real = new Loud();
+    List<String> seen = new ArrayList<>();
+    InvocationHandler handler = (proxy, method, args) -> {
+      seen.add(method.getName() + (args == null ? "" : Arrays.toString(args)));
+      if (method.getName().equals("toString")) return "a stand-in";
+      if (method.getName().equals("bow")) return "no";
+      return method.invoke(real, args);
+    };
+    Speaker speaker = (Speaker) Proxy.newProxyInstance(Speaker.class.getClassLoader(), new Class<?>[] { Speaker.class }, handler);
+    say(speaker.speak("hi", 2), speaker.bow(), speaker.count(), speaker);
+    speaker.quiet();
+    say(seen, real.count(), speaker instanceof Speaker, Proxy.isProxyClass(speaker.getClass()), Proxy.isProxyClass(Loud.class));
+    Speaker broken = (Speaker) Proxy.newProxyInstance(Speaker.class.getClassLoader(), new Class<?>[] { Speaker.class }, (proxy, method, args) -> null);
+    say(broken.speak("x", 1));
+    fails(() -> broken.quiet());
+    try { broken.count(); } catch (NullPointerException e) { say("no number"); }
+    fails(() -> Proxy.newProxyInstance(Loud.class.getClassLoader(), new Class<?>[] { Loud.class }, handler));`.replace('fails(() -> Proxy', 'try { Proxy').replace('handler));', 'handler); } catch (IllegalArgumentException e) { say("only interfaces"); }'), LABELS),
   java('angles and roots', `
     say(Math.toRadians(180) == Math.PI, Math.toDegrees(Math.PI), Math.round(Math.toDegrees(Math.atan2(1, 1))), Math.round(Math.sin(Math.toRadians(30)) * 1000), Math.round(Math.cos(Math.toRadians(60)) * 1000), Math.round(Math.tan(Math.toRadians(45)) * 1000));
     say(Math.cbrt(27), Math.asin(1) * 2 == Math.PI, Math.acos(1), Math.atan(0.0), Math.sin(0), Math.cos(0));
@@ -263,6 +348,13 @@ class Outer { private final String name = "outer"; Inner make() { return new Inn
 
 /** Mistakes that Java's compiler catches. Both must refuse them; ours has to say why in these words. */
 export const REFUSED = [
+  ['an annotation without the value it needs', '@interface Named { String value(); } @Named class A { }', /@Named needs a value for value/],
+  ['an annotation with a value it doesn’t know', '@interface Named { String value() default "x"; } @Named(size = 3) class A { }', /@Named has nothing called size/],
+  ['an annotation in the wrong place', '@Target(ElementType.METHOD) @interface Timed { } @Timed class A { }', /@Timed doesn’t fit here/],
+  ['an annotation with a value of the wrong kind', '@interface Limit { int value(); } @Limit("3") class A { }', /String can’t be used where int is needed/],
+  ['an interface used as an annotation', 'interface Timed { } @Timed class A { }', /Timed isn’t an annotation/],
+  ['nobody deals with what invoke can throw', 'class A { Object n(java.lang.reflect.Method m) { return m.invoke(this); } }', /can throw IllegalAccessException/],
+  ['nobody deals with what getDeclaredMethod can throw', 'class A { Object n() { return A.class.getDeclaredMethod("n"); } }', /can throw NoSuchMethodException/],
   ['a method of an abstract parent is missing', 'abstract class A { abstract int n(); } class B extends A { }', /B extends A, but has no n\(\)/],
   ['a method of a parent interface is missing', 'interface A { int n(); } interface C extends A { } class B implements C { }', /B says it implements C, but has no n\(\)/],
   ['a class made on the spot misses a method', 'interface A { int n(); int m(); } class B { A a = new A() { public int n() { return 1; } }; }', /has no m\(\)/],

@@ -3,6 +3,7 @@ import { JavaError, parseAll } from '../java/parser.js'
 import { check } from '../java/check.js'
 import { createRuntime } from '../java/runtime.js'
 import { didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thrown } from '../java/values.js'
+import { ASPECT_TYPES, installAspects } from './aspects.js'
 import { createDatabase, DATA_TYPES } from './data.js'
 import { fromJson, toJson } from './json.js'
 import { installJunit } from './junit.js'
@@ -119,7 +120,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   const program = parseAll(java)
   check(program, KNOWN)
   const rt = createRuntime(program)
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, 'ObjectProvider'])
   rt.now = () => world.now
   rt.pass = ms => { world.now += ms }
   rt.functional = new Set(['UserDetailsService'])
@@ -162,8 +163,12 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (evict) { const cache = cacheOf(evict); if (constant(evict.args.allEntries) === true) cache.clear(); else cache.delete(cacheKey(evict, method, args)) }
     return value
   }
+  let wrap = null // what the aspects put around a call
   rt.intercept = (obj, method, run, args) => {
     if (!obj.isBean || method.mods.has('private')) return run()
+    return wrap ? wrap(obj, method, args, obj.isBean, values => inSpring(obj, method, values === args ? run : () => rt.invokeMethod(obj, method, values), values)) : inSpring(obj, method, run, args)
+  }
+  function inSpring(obj, method, run, args) {
     const tx = mark(method, 'Transactional') ?? mark(obj.cls, 'Transactional')
     return cached(method, args, () => (tx ? db.transaction(run, { readOnly: constant(tx.args.readOnly) === true, fresh: constant(tx.args.propagation) === 'REQUIRES_NEW' }) : run()))
   }
@@ -183,13 +188,35 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   ]
   function get(source) {
     if (beans.has(source.id)) return beans.get(source.id)
+    if (stopped) rt.raise('IllegalStateException', 'The app has been stopped')
     if (making.includes(source.id)) throw new JavaError(`${making.at(-1)} and ${source.id} need each other, so Spring can’t create either`, source.cls?.line, 'Move the shared part into a third class.')
     making.push(source.id)
     const bean = source.make()
-    if (bean instanceof JObj) bean.isBean = true
+    if (bean instanceof JObj) bean.isBean = beanName(source)
     making.pop()
-    beans.set(source.id, bean)
+    if (bean instanceof JObj && !bean.isProxy) for (const m of lifeOf(bean.cls, 'PostConstruct')) rt.invokeMethod(bean, m, [], m.line)
+    if (!isEach(source)) beans.set(source.id, bean)
     return bean
+  }
+  /** The methods that run when a bean is ready, or when it has to go. */
+  const lifeOf = (cls, name) => rt.chain(cls).reverse().flatMap(c => c.methods.filter(m => mark(m, name))).map(m => {
+    if (m.params.length) throw new JavaError(`${m.name} takes values, but Spring has none to give when it calls a @${name} method`, m.line, 'Take the parameters away. What the class needs belongs in its constructor.')
+    return m
+  })
+  /** One for everybody, or a new one for each who asks? */
+  function isEach(source) {
+    const said = constant(mark(source.marks ?? source.cls, 'Scope')?.args.value) ?? 'singleton'
+    if (!['singleton', 'prototype'].includes(said)) throw new JavaError(`No Scope registered for scope name '${said}'`, source.cls?.line, 'This small Spring knows "singleton", one for everybody, and "prototype", a new one for each who asks.')
+    return said === 'prototype'
+  }
+  let stopped = false
+  /** The server is shut down in peace. What was made last goes first, as it may need the others. */
+  function stop() {
+    if (stopped) return
+    for (const bean of [...beans.values()].reverse()) if (bean instanceof JObj && !bean.isProxy) for (const m of lifeOf(bean.cls, 'PreDestroy')) {
+      try { rt.invokeMethod(bean, m, [], m.line) } catch (e) { if (!(e instanceof Thrown)) throw e; rt.log('warn', `${m.name} failed while the app stopped: ${rt.str(e.obj)}`) }
+    }
+    stopped = true
   }
   const matching = type => sources.filter(s => s.type === type.name || rt.also[s.type]?.includes(type.name) || (s.cls && rt.isA(s.cls, type.name) && type.name !== 'Object'))
   /** Several beans of one type come in the order of their @Order. Those without one come last. */
@@ -210,6 +237,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (type.name === 'HttpSecurity') return security.http()
     if (type.name === 'StringRedisTemplate') return redis.template
     if (type.name === 'KafkaTemplate') return kafka.template
+    if (type.name === 'ObjectProvider') return new Native('ObjectProvider', { of: type.args[0], line })
     if (type.name === 'List' || type.name === 'Collection') return new JList(inOrder(matching(type.args[0])).map(get))
     if (type.name === 'Set') return rt.library.construct.LinkedHashSet(new JList(matching(type.args[0]).map(get)))
     if (type.name === 'Map' && type.args[0]?.name === 'String') return rt.library.makeMap(matching(type.args[1]).map(s => [beanName(s), get(s)]))
@@ -221,6 +249,15 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (found.length > 1) throw new JavaError(`${owner} needs one ${type.name}, but Spring found ${found.length}: ${found.map(s => s.id).join(', ')}`, line, 'Mark one of them @Primary.')
     const cls = rt.classes.get(type.name)
     throw new JavaError(`${owner} needs a ${showType(type)}, but Spring has no bean of that type`, line, !cls || cls.native ? 'Only classes that Spring manages can be asked for here.' : cls.kind === 'interface' ? `No class that implements ${type.name} is marked @Service or @Component.` : `Add @Service above class ${type.name}, so Spring creates one.`)
+  }
+  rt.extraMethods.ObjectProvider = {
+    getObject: p => {
+      const { length } = matching(p.of)
+      if (!length) rt.raise('NoSuchBeanDefinitionException', `No qualifying bean of type '${showType(p.of)}' available`, `Ask with getIfAvailable() if there may be none.`)
+      try { return inject({ type: p.of, name: '', annotations: [] }, 'This provider', p.line) } catch (e) { if (e instanceof JavaError && length > 1) rt.raise('NoUniqueBeanDefinitionException', e.message, e.hint); throw e }
+    },
+    getIfAvailable: p => (matching(p.of).length ? inject({ type: p.of, name: '', annotations: [] }, 'This provider', p.line) : null),
+    stream: p => rt.library.methods.Collection.stream(new JList(inOrder(matching(p.of)).map(get))),
   }
   function build(cls) {
     const marked = cls.constructors.filter(c => mark(c, 'Autowired'))
@@ -271,8 +308,9 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   // Repositories are checked first, as a misspelt query method stops a real app too.
   db.checkEntities(own)
   if (kept) db.restore(kept)
+  wrap = installAspects(rt, { own, constant, isBean: c => sources.some(s => s.id === c.name), get: c => get(sources.find(s => s.id === c.name)), placeOf: c => placeOf({ cls: c }) })
   sources.filter(s => s.cls && db.isRepository(s.cls)).forEach(get)
-  sources.forEach(get)
+  sources.filter(s => !isEach(s)).forEach(get)
   const runners = sources.filter(s => s.cls && rt.isA(s.cls, 'CommandLineRunner')).map(get)
   db.inRequest(() => {
     runners.forEach(r => rt.invoke(r, 'run', []))
@@ -414,5 +452,5 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     rt.invokeMethod(null, at.m, at.m.params.map(() => new JArray([], 'String')))
   }
 
-  return { rt, redis, db, request, timers, leave: () => ears.forEach(e => e.leave()), routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
+  return { rt, redis, db, request, timers, stop, leave: () => ears.forEach(e => e.leave()), routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
 }
