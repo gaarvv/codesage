@@ -11,6 +11,7 @@ import LanguageSwitch from '../components/LanguageSwitch.jsx'
 import { Checks, DataTable, Docs, Logs, Problem } from '../components/Output.jsx'
 import Owl from '../components/Owl.jsx'
 import Rails from '../components/Rails.jsx'
+import Reset from '../components/Reset.jsx'
 import { useEvenings } from '../components/traffic/useEvenings.js'
 import { inStep, writes } from '../content/indent.js'
 import { inLanguage } from '../content/language.js'
@@ -217,8 +218,10 @@ function Draw({ task, attempt, change, grader }) {
 
 function Write({ task, attempt, change, grader }) {
   const [result, setResult] = useState(null)
+  const [round, setRound] = useState(0) // Goes up with every reset, so the editor opens anew.
   const code = attempt.code[task.id] ?? task.starter ?? ''
   const edit = v => change({ code: { ...attempt.code, [task.id]: v } })
+  const swap = v => { edit(v); setResult(null); setRound(n => n + 1) }
   const run = async () => {
     if (grader.busy || !code.trim()) return
     edit(code)
@@ -237,8 +240,8 @@ function Write({ task, attempt, change, grader }) {
         </details>
       )}
       <div className="exam-editor">
-        <div className="bench-bar"><button className="btn btn-quiet" onClick={run} disabled={grader.busy || !code.trim()}><Go size={17} />{grader.busy ? 'Running…' : 'Run it'}</button><span className="quiet" role="status">{grader.busy ? waiting(grader.status, task.kind) : ''}</span></div>
-        <Editor kind={writes(task)} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." />
+        <div className="bench-bar"><button className="btn btn-quiet" onClick={run} disabled={grader.busy || !code.trim()}><Go size={17} />{grader.busy ? 'Running…' : 'Run it'}</button><span className="quiet" role="status">{grader.busy ? waiting(grader.status, task.kind) : ''}</span><Reset value={code} fresh={code === (task.starter ?? '')} onReset={() => swap(task.starter ?? '')} onBack={swap} /></div>
+        <Editor key={round} kind={writes(task)} value={code} onChange={edit} onRun={run} label="Code editor. Press Escape then Tab to leave." />
       </div>
       {result && !grader.busy && <div className="exam-out" role="status"><Glance task={task} result={result} /></div>}
     </div>

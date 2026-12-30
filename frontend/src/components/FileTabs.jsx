@@ -4,8 +4,8 @@ import { Cross } from './Icons.jsx'
 const folderOf = file => file.split('/')[0]
 const endingOf = file => /\.\w+$/.exec(file)?.[0]
 
-/** The project's files, as tabs above the editor. With several services, only the files of one of them can be seen at a time. */
-export default function FileTabs({ files: all, services, open, onOpen, onAdd, onRemove, fixed, marked, ending }) {
+/** The project's files, as tabs above the editor. With several services, only the files of one of them can be seen at a time. What's inside stands at the right end. */
+export default function FileTabs({ files: all, services, open, onOpen, onAdd, onRemove, fixed, marked, ending, children }) {
   const [name, setName] = useState(null)
   const at = services && folderOf(open)
   const files = services ? all.filter(f => folderOf(f) === at) : all
@@ -36,14 +36,17 @@ export default function FileTabs({ files: all, services, open, onOpen, onAdd, on
           {services.filter(s => all.some(f => folderOf(f) === s)).map(s => <button key={s} aria-pressed={s === at} data-marked={(marked && folderOf(marked) === s) || undefined} onClick={() => enter(s)}>{s}</button>)}
         </div>
       )}
-      <div className="files-list" ref={list} role="group" aria-label={services ? `Files of ${at}` : 'Your files'}>
-        {files.map(f => (
-          <span key={f} className="files-tab" data-on={f === open || undefined} data-marked={f === marked || undefined}>
-            <button aria-pressed={f === open} onClick={() => onOpen(f)}>{short(f)}</button>
-            {f === open && !fixed.includes(f) && <button className="files-drop" aria-label={`Delete ${short(f)}`} onClick={() => onRemove(f)}><Cross size={15} /></button>}
-          </span>
-        ))}
-        {name === null && <button className="files-new" onClick={() => setName('')}>New file</button>}
+      <div className="files-row">
+        <div className="files-list" ref={list} role="group" aria-label={services ? `Files of ${at}` : 'Your files'}>
+          {files.map(f => (
+            <span key={f} className="files-tab" data-on={f === open || undefined} data-marked={f === marked || undefined}>
+              <button aria-pressed={f === open} onClick={() => onOpen(f)}>{short(f)}</button>
+              {f === open && !fixed.includes(f) && <button className="files-drop" aria-label={`Delete ${short(f)}`} onClick={() => onRemove(f)}><Cross size={15} /></button>}
+            </span>
+          ))}
+          {name === null && <button className="files-new" onClick={() => setName('')}>New file</button>}
+        </div>
+        {children}
       </div>
       {name !== null && (
         <form className="files-form" onSubmit={add}>

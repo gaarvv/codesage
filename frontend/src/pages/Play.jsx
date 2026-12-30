@@ -14,6 +14,7 @@ import { Divider } from '../components/Grip.jsx'
 import { Again, Go } from '../components/Icons.jsx'
 import { go } from '../components/Lesson.jsx'
 import Rails from '../components/Rails.jsx'
+import Reset from '../components/Reset.jsx'
 import { AskSage, SageReview } from '../components/Sage.jsx'
 import Tiles from '../components/Tiles.jsx'
 import { useEvenings } from '../components/traffic/useEvenings.js'
@@ -34,6 +35,8 @@ import { play } from '../game/sound.js'
 import { clearDraft, finishLevel, getProgress, saveDraft, setFolded, setTyping, unfold, useLanguage, useStep, useTyping, workKey } from '../game/store.js'
 import NotFound from './NotFound.jsx'
 import '../styles/design.css'
+
+const NAMES = { sql: 'SQL', mongo: 'MongoDB', node: 'JavaScript', spring: 'Java' } // What stands above the code, if it isn't in a file.
 
 // Only a few lessons of system design are drawings.
 const Board = lazy(() => import('../components/traffic/Board.jsx'))
@@ -152,7 +155,7 @@ function Level({ level }) {
   const [order] = useState(() => shuffle(level.tiles?.map((_, i) => i) ?? []))
   const [help, setHelp] = useState({ hints: 0, asked: false, revealed: false })
   const [party, setParty] = useState(null) // 'now', and then 'over'
-  const [round, setRound] = useState(0) // Goes up when you start again, so the gaps begin at the first one.
+  const [round, setRound] = useState(0) // Goes up when you start again, so the gaps begin at the first one, and the editor opens anew.
   const grader = useGrader(level.kind)
   const { status, busy, check, here } = grader
   const slow = useSlow(busy)
@@ -219,6 +222,8 @@ function Level({ level }) {
     setRound(n => n + 1)
     update({ result: null, reward: null })
   }
+  // What the reset button puts away, and how it brings it back.
+  const [mine, fresh, bring] = typing ? [code, code === (level.starter ?? ''), edit] : building ? [picked, !picked.length, setPicked] : [placed, !Object.keys(placed).length, now => update({ placed: now })]
   const answerBy = way => { setTyping(way); update({ result: null }) }
 
   const problem = result && !result.ok ? result.failure ?? result.error?.message ?? [...new Set([result.message, ...(result.tests ?? []).filter(t => !t.ok).map(t => t.message)])].join(' ') : ''
@@ -228,7 +233,7 @@ function Level({ level }) {
     <div className={`play${drawn ? ' is-traffic' : ''}`} data-line={level.line}>
       <WorkBar item={level} title={level.title} arrived={Boolean(reward) && !evenings.playing} parts={PARTS} part={part} onPart={show} onRun={drawn ? undefined : run}>
         {!drawn && <button className="btn btn-main tool-run" onClick={run} disabled={busy || !source.trim() || (spoken && source.includes('-'))} title="Ctrl or ⌘ + Enter"><Go size={17} />{spoken ? 'How did I do?' : busy ? 'Running…' : 'Run'}</button>}
-        <button className="btn tool-again" onClick={startAgain} title="Start again"><Again size={19} /><span>Start again</span></button>
+        {byHand && <button className="btn tool-again" onClick={startAgain} title="Start again"><Again size={19} /><span>Start again</span></button>}
         {!byHand && !incident && <Modes typing={typing} onChange={answerBy} />}
         {level.language && <LanguageSwitch language={level.language} />}
         <span className="workbar-end"><Stars count={starsFor(effort)} size={19} /><span className="play-xp">{level.xp} XP{isDaily && <span>, plus today’s bonus</span>}</span></span>
@@ -265,7 +270,8 @@ function Level({ level }) {
         )}
         {!byHand && (
           <section className="bench-code" aria-label="Your code">
-            {typing ? <Editor key={key} kind={writes(level)} schema={schema} value={code} onChange={edit} onRun={run} placeholder="Write your code here" label="Code editor. Press Escape then Tab to leave." />
+            <div className="code-bar"><span>{level.file ?? NAMES[writes(level)]}</span><Reset key={`${key} ${typing}`} value={mine} fresh={fresh} onReset={startAgain} onBack={now => { bring(now); setRound(n => n + 1) }} /></div>
+            {typing ? <Editor key={`${key} ${round}`} kind={writes(level)} schema={schema} value={code} onChange={edit} onRun={run} placeholder="Write your code here" label="Code editor. Press Escape then Tab to leave." />
               : building ? <Tiles tiles={level.tiles} order={order} picked={picked} onChange={setPicked} stacked={level.joiner === '\n'} guide={nextTile(level, picked)} />
               : <Gaps key={`${key} ${round}`} gaps={gaps} kind={writes(level)} placed={placed} done={Boolean(reward)} onChange={now => update({ placed: now, ...(result?.early && { result: null }) })} />}
           </section>

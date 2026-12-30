@@ -86,6 +86,7 @@ function moveLines(view, change) {
 // Escape and then Tab still leaves the editor, for people who don’t use a mouse. CodeMirror sees to that.
 const tabKeys = Prec.highest(keymap.of([{ key: 'Tab', run: view => acceptCompletion(view) || tab(view), shift: untab }]))
 
+/** It holds back a new `value` for as long as somebody types. If the text comes from anywhere else, give it a new `key`. */
 export function Editor({ kind, schema, value, onChange, onRun, label, placeholder }) {
   const step = useStep()
   const extensions = useMemo(() => [

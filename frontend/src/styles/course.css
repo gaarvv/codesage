@@ -41,7 +41,12 @@
 .confirm p { flex: 1 0 100%; }
 .build .bench { grid-template-columns: minmax(0, 1fr); }
 .files { background: var(--sign); padding: 10px 14px 0; }
-.files-list { position: relative; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+.files-row { display: flex; align-items: center; gap: 10px; }
+.files-row > .reset { margin: -6px 0 4px; color: #fff; }
+.files-row > .reset:disabled { color: var(--sign-muted); }
+.files-row > .reset:hover:not(:disabled) { background: rgb(255 255 255 / 15%); }
+.files-row > .reset[data-back][data-back] { background: var(--panel); color: var(--ink); }
+.files-list { flex: 1; min-width: 0; position: relative; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
 .files-tab { flex: none; display: flex; align-items: center; border-radius: 12px 12px 0 0; color: #d5e2dc; }
 .files-tab button { min-height: 44px; padding: 6px 14px 3px; font: 600 0.92rem var(--mono); }
 .files-tab[data-on] { background: var(--panel); color: var(--ink); }

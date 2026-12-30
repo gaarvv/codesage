@@ -14,6 +14,7 @@ import NewRule from '../components/NewRule.jsx'
 import { Checks, DataTable, Logs, Problem, Upcoming } from '../components/Output.jsx'
 import Owl from '../components/Owl.jsx'
 import Rails from '../components/Rails.jsx'
+import Reset from '../components/Reset.jsx'
 import { AskSage } from '../components/Sage.jsx'
 import { useEvenings } from '../components/traffic/useEvenings.js'
 import WorkBar, { inColumn, PartHead, Result, useSlow } from '../components/WorkBar.jsx'
@@ -176,6 +177,7 @@ function Workshop({ build, m, tab, setTab }) {
   const [files, setFiles] = useState(() => { const now = (start.practice && readPractice(build.id)) || start.files; return build.kind === 'traffic' ? now : reindentFiles(now, step) })
   const fixed = useMemo(() => Object.keys(build.solution), [build]) // Other files may go.
   const [open, setOpen] = useState(() => Object.keys(build.adds ?? {})[0] ?? Object.keys(start.files)[0])
+  const [round, setRound] = useState(0) // Goes up when the code changes without anybody typing, so the editor opens anew.
   const [result, setResult] = useState(null)
   const [reward, setReward] = useState(null)
   const [party, setParty] = useState(null) // 'first' or 'again', and then 'over'
@@ -213,10 +215,13 @@ function Workshop({ build, m, tab, setTab }) {
     keep(rest)
     setOpen(Object.keys(rest).find(f => build.services && f.split('/')[0] === name.split('/')[0]) ?? Object.keys(rest)[0])
   }
+  const first = setOut(build, build.before)[open] ?? '' // What the open file looks like at the start. One of your own begins empty.
+  const swap = code => { keep({ ...files, [open]: code }); setRound(n => n + 1) }
   const restart = () => {
     const now = setOut(build, build.before)
     keep(now)
     setOpen(Object.keys(build.adds ?? now)[0])
+    setRound(n => n + 1)
     setResult(null)
   }
 
@@ -354,9 +359,11 @@ function Workshop({ build, m, tab, setTab }) {
             <div role="status">{(result || busy) && <p className="verdict" data-tone={busy ? undefined : passed && copes !== 'no' ? 'good' : 'bad'}>{!busy && (passed && copes !== 'no' ? <Check size={26} /> : <Cross size={26} />)}{busy ? waiting(status, build.kind) : says.text}</p>}</div>
           </>
         )}
-        {!drawn && <FileTabs files={names} services={build.services} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]} />}
+        {!drawn && <FileTabs files={names} services={build.services} open={open} onOpen={setOpen} onAdd={add} onRemove={remove} fixed={fixed} marked={result?.error?.file} ending={ENDINGS[build.kind]}>
+          <Reset key={open} value={files[open] ?? ''} fresh={(files[open] ?? '') === first} onReset={() => swap(first)} onBack={swap} />
+        </FileTabs>}
         {!drawn && <section className="bench-code" aria-label={open}>
-          <Editor key={open} kind={languageOf(open, build.kind)} schema={SCHEMA} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} label={`${open}. Press Escape then Tab to leave the editor.`} />
+          <Editor key={`${open} ${round}`} kind={languageOf(open, build.kind)} schema={SCHEMA} value={files[open] ?? ''} onChange={v => keep({ ...files, [open]: v })} onRun={run} label={`${open}. Press Escape then Tab to leave the editor.`} />
         </section>}
         {!staged && !drawn && (
           <Result title="Test cases" busy={busy} fresh={!result} says={slow ? { mood: 'thinking', text: waiting(status, build.kind) } : says} picture={rails} tools={!busy && result && !passed && at !== 'help' && <button className="btn btn-quiet" onClick={() => show('help')}>Get a hint</button>}>

@@ -3,6 +3,7 @@ import { Editor } from '../components/Code.jsx'
 import DataPeek from '../components/DataPeek.jsx'
 import Grip, { Divider } from '../components/Grip.jsx'
 import { Go } from '../components/Icons.jsx'
+import Reset from '../components/Reset.jsx'
 import { DataTable, Docs, Logs, Problem, Trace } from '../components/Output.jsx'
 import { SageReview } from '../components/Sage.jsx'
 import { reindent } from '../content/indent.js'
@@ -49,7 +50,11 @@ export default function Sandbox() {
   const [drafts, setDrafts] = useState(() => Object.fromEntries(Object.entries(MODES).map(([k, m]) => [k, reindent(m.start, step, k)])))
   const [results, setResults] = useState({})
   const [busy, setBusy] = useState(false)
+  const [round, setRound] = useState(0) // Goes up with every reset, so the editor opens anew.
   const result = results[mode]
+  const first = reindent(MODES[mode].start, step, mode)
+  const write = code => setDrafts(d => ({ ...d, [mode]: code }))
+  const swap = code => { write(code); setRound(n => n + 1) }
 
   const go = async () => {
     if (busy) return
@@ -81,8 +86,9 @@ export default function Sandbox() {
           <div className="bench-bar">
             <button className="btn btn-main" onClick={go} disabled={busy || !drafts[mode].trim()}><Go size={17} />{busy ? 'Running…' : 'Run'}</button>
             <span className="quiet wide-only">Ctrl or ⌘ + Enter runs your code</span>
+            <Reset key={mode} value={drafts[mode]} fresh={drafts[mode] === first} onReset={() => swap(first)} onBack={swap} />
           </div>
-          <Editor key={mode} kind={mode} schema={SCHEMA} value={drafts[mode]} onChange={v => setDrafts(d => ({ ...d, [mode]: v }))} onRun={go} label="Code editor. Press Escape then Tab to leave." />
+          <Editor key={`${mode} ${round}`} kind={mode} schema={SCHEMA} value={drafts[mode]} onChange={write} onRun={go} label="Code editor. Press Escape then Tab to leave." />
         </section>
         <Grip name="sandbox" label="the output" />
         <section className="bench-out" aria-label="Output" aria-live="polite">
