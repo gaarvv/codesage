@@ -41,7 +41,7 @@ export function tools(driver, trace = []) {
     if (names.has(v)) return names.get(v)
     const { type = '', keys = Object.keys(v) } = isHandle(v) ? driver.view(v[REAL]) : {}
     if (isHandle(v) && type && !(whole && keys.length)) return names.has(v[REAL]) || !whole ? nameOf(v[REAL], type) : `a ${type}`
-    return `${type && `${type} `}{ ${keys.map(k => `${k}: ${write(v[k], whole)}`).join(', ')} }`
+    return `${type && `${type} `}${keys.length ? `{ ${keys.map(k => `${k}: ${write(v[k], whole)}`).join(', ')} }` : '{}'}`
   }
 
   // ---- Handles ----

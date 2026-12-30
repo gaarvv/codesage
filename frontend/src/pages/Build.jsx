@@ -348,7 +348,7 @@ function Workshop({ build, m, tab, setTab }) {
             </>
           )}
           {at === 'files' && <GivenFiles files={build.given} ours={known ? build.rule.files : undefined} services={build.services} kind={build.kind} />}
-          {at === 'data' && <DataPeek tables={build.tables} extra={build.extraTables} data={build.data} />}
+          {at === 'data' && <DataPeek level={build} />}
           <div className="lesson-part" hidden={at !== 'help'}><Help build={build} code={files[open] ?? ''} file={open} problem={problem} shown={shown} onShow={() => { markShown(build); setTab('answer') }} onRestart={restart} /></div>
           {at === 'interview' && <Interview questions={build.interview} />}
           {at === 'answer' && <Answer build={build} />}

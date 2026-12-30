@@ -1,0 +1,22 @@
+{
+"sql-1": [{"rows":{"columns":["name","city"],"rows":[["Harbour Gate","Port Ellis"],["Mill Lane","Port Ellis"],["Northam Central","Northam"],["Abbey Fields","Northam"],["Calder Bridge","Calder"],["Lakeside","Calder"]],"total":8}}],
+"sql-2": [{"rows":{"columns":["name","top_speed"],"rows":[["Kestrel",300],["Peregrine",320],["Swift",300]]}}],
+"sql-in": [{"rows":{"columns":["name","kind","built"],"rows":[["Kestrel","express",2019],["Plover","regional",2011],["Swift","express",2017]]}}],
+"sql-3": [{"rows":{"columns":["id","delay_min"],"rows":[[112,41],[105,27],[109,18]]}}],
+"sql-4": [{"rows":{"columns":["name"],"rows":[["Farid Aziz"],["Jonah Pike"]]}}],
+"sql-5": [{"rows":{"columns":["sold","revenue"],"rows":[[9,"703.00"]]}}],
+"sql-6": [{"rows":{"columns":["train_id","avg_delay"],"rows":[[3,"7.3333333333333333"],[4,"34.0000000000000000"]]}}],
+"sql-having": [{"rows":{"columns":["passenger_id","tickets","spent"],"rows":[[9,4,"305.00"],[5,3,"88.00"],[1,4,"340.00"]]}}],
+"sql-case": [{"rows":{"columns":["verdict","trips"],"rows":[["late",2],["on time",6],["very late",3]]}}],
+"sql-dates": [{"rows":{"columns":["day","takings"],"rows":[["2026-03-02","122.00"],["2026-03-04","106.00"],["2026-03-07","33.00"],["2026-03-08","80.00"]]}}],
+"sql-7": [{"rows":{"columns":["name","delay_min"],"rows":[["Peregrine",12],["Plover",27],["Heron",18],["Plover",41]]}}],
+"sql-8": [{"rows":{"columns":["name"],"rows":[["Osprey"],["Dunnock"]]}}],
+"sql-three": [{"rows":{"columns":["passenger","train"],"rows":[["Amara Osei","Kestrel"],["Ines Duarte","Peregrine"],["Ines Duarte","Plover"],["Amara Osei","Kestrel"],["Amara Osei","Peregrine"],["Dev Malhotra","Heron"]],"total":9}}],
+"sql-subquery": [{"rows":{"columns":["id","delay_min"],"rows":[[102,12],[105,27]]}}],
+"sql-exists": [{"rows":{"columns":["name"],"rows":[["Grace Nakamura"],["Jonah Pike"]]}}],
+"sql-9": [{"rows":{"columns":["id","train_id","origin_id","destination_id","departs_at","delay_min","status"],"rows":[[113,1,1,3,"2026-03-03 16:10",9,"scheduled"],[114,2,3,7,"2026-03-03 17:00",25,"scheduled"],[115,3,1,2,"2026-03-03 18:25",0,"cancelled"],[116,6,3,5,"2026-03-03 19:05",2,"scheduled"],[117,8,3,7,"2026-03-03 17:40",0,"scheduled"]]}}],
+"sql-delete": [{"rows":{"columns":["id","card","scanned_at","disputed"],"rows":[[2,"C-2210","2026-01-30 17:41",true],[5,"C-2210","2026-03-01 00:00",false],[6,"C-1042","2026-03-02 08:01",false],[7,"C-0093","2026-03-02 19:26",true]]}}],
+"sql-coalesce": [{"rows":{"columns":["destination","platform","due_in"],"rows":[["Harbour Gate","4",3],["Westry Park","wait",37],["Lakeside","1",15],["Calder Bridge","2",25],["Mill Lane","wait",34]]}}],
+"sql-union": [{"rows":{"columns":["name","email"],"rows":[["Amara Osei","amara@post.example"],["Dev Malhotra","dev@post.example"],["Ines Duarte","ines@post.example"],["Mara Quist","mara@railway.example"],["Otto Lind","otto@railway.example"]]}}],
+"sql-10": [{"rows":{"columns":["name","tickets","revenue"],"rows":[["Kestrel",6,"372.00"],["Peregrine",5,"326.00"],["Swift",3,"133.00"],["Plover",3,"126.00"],["Heron",3,"110.00"]]}}]
+}

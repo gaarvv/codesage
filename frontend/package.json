@@ -9,6 +9,7 @@
     "vercel-build": "node server/migrate.js && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "cases": "node tests/cases/write.mjs",
     "check:spring": "node tests/spring-boot/compare.mjs",
     "check:node": "node tests/node/compare.mjs",
     "check:design": "node tests/design/compare.mjs",

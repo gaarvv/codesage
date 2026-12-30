@@ -105,8 +105,8 @@ const lessons = {
     starter: 'db.scans.createIndex({  })\n\n// See how many documents it reads:\ndb.scans.find({ station: \'Lakeside\' }).sort({ at: -1 }).limit(5)\n  .explain(\'executionStats\').executionStats.totalDocsExamined\n',
     solution: 'db.scans.createIndex({ station: 1, at: -1 })',
     tests: [
-      check('Only 5 documents are read', async t => { const { read } = await t.run(LAST_AT); t.assert.ok(read === 5, `MongoDB still reads ${read} documents for the last five scans.${read > 5 && read < 2000 ? ' It finds the station quickly, but then has to look at all its scans to find the latest.' : ''}`) }),
-      check('Nothing has to be sorted', async t => { const { sorts } = await t.run(LAST_AT); t.assert.ok(!sorts, 'The plan has a SORT. Put `at` into the same index, after `station`, so the scans are in order already.') }),
+      check('Only 5 documents are read', async t => { const { read } = await t.run(LAST_AT); t.assert.ok(read === 5, `MongoDB still reads ${read} documents for the last five scans.${read > 5 && read < 2000 ? ' It finds the station quickly, but then has to look at all its scans to find the latest.' : ''}`) }, { shows: [{ in: 'db.scans.find({ station: \'Lakeside\' }).sort({ at: -1 }).limit(5).explain(\'executionStats\')', out: '5 documents read' }] }),
+      check('Nothing has to be sorted', async t => { const { sorts } = await t.run(LAST_AT); t.assert.ok(!sorts, 'The plan has a SORT. Put `at` into the same index, after `station`, so the scans are in order already.') }, { shows: [{ in: 'db.scans.find({ station: \'Lakeside\' }).sort({ at: -1 }).limit(5).explain(\'executionStats\')', out: 'no SORT in the plan' }] }),
       check('One index is enough', async t => t.assert.equal((await t.run('db.scans.getIndexes().map(i => i.name)')).length, 2, 'the number of indexes, with the one that every collection has for _id,')),
     ],
     hints: ['Which field is compared with a value? That one comes first: `station`.', 'After it comes the field you sort by, in the same direction: `at: -1`.', '`db.scans.createIndex({ station: 1, at: -1 })`'],

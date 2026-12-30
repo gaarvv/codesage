@@ -135,27 +135,27 @@ async function retry(work, tries, pause) {
 module.exports = { retry }
 `,
     tests: [
-      check('Work that succeeds runs once', async ({ exports, assert }) => { const s = shaky(0, 'fine'); assert.equal(await exports.retry(s.work, 3, 5), 'fine', 'the result'); assert.equal(s.at.length, 1, 'the number of tries') }),
-      check('Two failures, then it works', async ({ exports, assert }) => { const s = shaky(2, 'fine'); assert.equal(await exports.retry(s.work, 3, 5), 'fine', 'the result'); assert.equal(s.at.length, 3, 'the number of tries') }),
+      check('Work that succeeds runs once', async ({ exports, assert }) => { const s = shaky(0, 'fine'); assert.equal(await exports.retry(s.work, 3, 5), 'fine', 'the result'); assert.equal(s.at.length, 1, 'the number of tries') }, { given: '`work` succeeds the first time.' }),
+      check('Two failures, then it works', async ({ exports, assert }) => { const s = shaky(2, 'fine'); assert.equal(await exports.retry(s.work, 3, 5), 'fine', 'the result'); assert.equal(s.at.length, 3, 'the number of tries') }, { given: '`work` fails twice, and succeeds the third time.' }),
       check('After the last try, the error comes out', async ({ exports, assert }) => {
         const s = shaky(99)
         let error
         try { await exports.retry(s.work, 4, 2) } catch (e) { error = e }
         assert.equal(s.at.length, 4, 'the number of tries')
         assert.equal(error?.message, 'failure 4', 'the message of the error')
-      }),
+      }, { given: '`work` fails every time, with `failure 1`, `failure 2` and so on.' }),
       check('The pause doubles', async ({ exports, assert }) => {
         const s = shaky(2, 'fine')
         await exports.retry(s.work, 3, 40)
         const [first, second] = [s.at[1] - s.at[0], s.at[2] - s.at[1]]
         assert.ok(first >= 36, `The first pause should be 40 milliseconds, but was ${Math.round(first)}`)
         assert.ok(second >= 76, `The second pause should be 80 milliseconds, but was ${Math.round(second)}`)
-      }),
+      }, { given: '`work` fails twice. The first pause must be 40 ms, and the second 80 ms.' }),
       check('It doesn’t wait after the last try', async ({ exports, assert }) => {
         const start = performance.now()
         try { await exports.retry(shaky(99).work, 1, 700) } catch { /* That's fine. */ }
         assert.ok(performance.now() - start < 500, 'With one try there’s nothing to wait for. Throw the error at once.')
-      }),
+      }, { given: '`work` always fails, and has only one try. The error must come at once, not after 700 ms.' }),
     ],
     hints: ['Loop with a counter, and put `return await work()` in a `try` block. When it works, `return` ends the loop.', 'In the `catch` block, look first: `if (i === tries) throw err`.', 'Otherwise `await sleep(pause)` and `pause = pause * 2`, and the loop goes round again.'],
     takeaway: 'Only repeat what is safe to do twice. Reading is. Charging a card isn’t, unless the other side can tell it’s the same payment.',
@@ -214,15 +214,15 @@ module.exports = { forecast }
 module.exports = { forecast }
 `,
     tests: [
-      check('It returns the forecast', async t => { const app = t.express(); app.get('/', (req, res) => res.json({ text: 'Fog in the valley' })); t.assert.equal(await t.exports.forecast(await t.serve(app)), 'Fog in the valley', 'the forecast') }),
-      check('An error page isn’t a forecast', async t => { const app = t.express(); app.get('/', (req, res) => res.status(503).json({ text: 'We are down' })); t.assert.equal(await t.exports.forecast(await t.serve(app)), 'Forecast unavailable', 'the forecast') }),
+      check('It returns the forecast', async t => { const app = t.express(); app.get('/', (req, res) => res.json({ text: 'Fog in the valley' })); t.assert.equal(await t.exports.forecast(await t.serve(app)), 'Fog in the valley', 'the forecast') }, { given: 'The weather service answers `{ "text": "Fog in the valley" }`.' }),
+      check('An error page isn’t a forecast', async t => { const app = t.express(); app.get('/', (req, res) => res.status(503).json({ text: 'We are down' })); t.assert.equal(await t.exports.forecast(await t.serve(app)), 'Forecast unavailable', 'the forecast') }, { given: 'The weather service answers with a 503.' }),
       check('It gives up when nothing comes back', async t => {
         const app = t.express()
         app.get('/', () => {})
         const answer = await Promise.race([t.exports.forecast(await t.serve(app)), t.wait(900).then(() => 'still waiting')])
         t.assert.equal(answer, 'Forecast unavailable', 'the forecast after 900 milliseconds')
-      }),
-      check('A service that’s gone is no disaster', async t => t.assert.equal(await t.exports.forecast('http://localhost:9'), 'Forecast unavailable', 'the forecast')),
+      }, { given: 'The weather service never answers.' }),
+      check('A service that’s gone is no disaster', async t => t.assert.equal(await t.exports.forecast('http://localhost:9'), 'Forecast unavailable', 'the forecast'), { given: 'Nobody is listening at this address.' }),
     ],
     hints: ['Give `fetch` a second argument: `{ signal: AbortSignal.timeout(200) }`.', 'Right after it: `if (!response.ok) return \'Forecast unavailable\'`.', 'Put everything in `try { … }`, and let `catch` return the same text.'],
     takeaway: 'A limit on every call to the outside. It’s one line, and it’s what keeps one slow service from stopping all the others.',

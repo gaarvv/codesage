@@ -72,6 +72,7 @@ Most of these engines are imitations, and an imitation that's wrong teaches some
 
 | Command | What it does |
 |---|---|
+| `npm run cases` | Writes down again which input each test case gives and which output it expects, by running the solutions. The lessons show it below the example. Do this after you change a lesson; the tests notice if you forget |
 | `npm run check:sql` | Runs every SQL and Postgres solution in a real Postgres server |
 | `npm run check:mongo` | Runs every MongoDB solution, and 292 tricky pieces of code, in a real MongoDB with the real shell and driver |
 | `npm run check:node` | Runs every Node.js solution with real Node, Express and Postgres |

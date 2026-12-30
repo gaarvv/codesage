@@ -25,7 +25,7 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e), s
     if (world.circle) throw world.circle
     const { reply, fail } = call
     const out = { status: reply?.status ?? 0, body: reply && parse(reply), headers: reply?.headers ?? {}, ms: world.now - before, fail }
-    trace.push({ method, url, body: body ?? rawBody, at: name, status: out.status, reply: fail ? { off: `${name} is off`, lost: `${name} went away before it could answer` }[fail] : out.body, ...note('thrown') })
+    trace.push({ method, url, body: body ?? rawBody, headers, at: name, status: out.status, reply: fail ? { off: `${name} is off`, lost: `${name} went away before it could answer` }[fail] : out.body, ...note('thrown') })
     return out
   }
   const some = async (what, name, work) => { trace.push({ call: `${what} ${name}` }); return work() }

@@ -4,6 +4,7 @@ import { Rich, Stars } from '../components/Bits.jsx'
 import Celebrate, { BigStars } from '../components/Celebrate.jsx'
 import { CodeBlock, Editor } from '../components/Code.jsx'
 import { pin, Spots, withFault } from '../components/fault.js'
+import Cases from '../components/Cases.jsx'
 import DataPeek from '../components/DataPeek.jsx'
 import GivenFiles from '../components/GivenFiles.jsx'
 import { Details, Upcoming } from '../components/Output.jsx'
@@ -22,6 +23,7 @@ import { useEvenings } from '../components/traffic/useEvenings.js'
 import Visual from '../components/Visual.jsx'
 import WorkBar, { inColumn, Modes, PartHead, Result, useSlow } from '../components/WorkBar.jsx'
 import { fillGaps, gapsFor, pretty } from '../content/gaps.js'
+import { loadCases } from '../content/cases.js'
 import { inStep, reindent, writes } from '../content/indent.js'
 import { inLanguage } from '../content/language.js'
 import { after, DAILY_POOL, levelById } from '../content/lines.js'
@@ -59,6 +61,7 @@ function Fetch({ level }) {
   const step = useStep()
   const found = inLanguage(use(loadCourse(level.line)).get(level.id), language)
   const lesson = useMemo(() => found && inStep(found, step), [found, step])
+  if (found) loadCases(found) // They come with the lesson, so that nothing moves when they arrive.
   return lesson ? <Level level={lesson} /> : <NotFound />
 }
 
@@ -69,9 +72,10 @@ function Learn({ level, onDone, children }) {
         <Owl size={76} />
         <p className="bubble"><Rich>{level.story}</Rich></p>
       </div>
-      {children ?? (
+      {children ?? <Visual visual={level.visual ?? VISUALS[level.id]} code={level.example} kind={writes(level)} item={level} onDone={onDone} />}
+      <Suspense fallback={null}><Cases level={level} /></Suspense>
+      {!children && (
         <>
-          <Visual visual={level.visual ?? VISUALS[level.id]} code={level.example} kind={writes(level)} item={level} onDone={onDone} />
           <section className="points">
             <h2>Worth remembering</h2>
             <ul>{level.learn.map(p => <li key={p}><Rich>{p}</Rich></li>)}</ul>
@@ -229,6 +233,16 @@ function Level({ level }) {
     })
   }
 
+  const seeCases = () => {
+    show('learn')
+    // One frame later than the lesson, which first goes back to where it was.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const cases = brief.current.querySelector('.cases')
+      cases?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      cases?.focus({ preventScroll: true })
+    }))
+  }
+
   const startAgain = () => {
     if (typing || byHand) { clearDraft(key); update({ code: level.starter ?? '' }) } else { setPicked([]); update({ placed: {} }) }
     setRound(n => n + 1)
@@ -255,7 +269,7 @@ function Level({ level }) {
         {/* Kept mounted, so the explainer stays on its step while you look at the data. */}
         <div className="lesson-part" hidden={part !== 'learn'}><Learn level={level} onDone={yourTurn}>{incident ? <Incident level={level} found={found} onFind={() => { setFound(true); callGoal(bench.current.querySelector('.goal')) }} over={Boolean(reward)} /> : undefined}</Learn></div>
         {part !== 'learn' && <PartHead name={PARTS.find(([id]) => id === part)[1]} back={incident ? 'Back to the log' : 'Back to the lesson'} onBack={() => show('learn')} />}
-        {part === 'data' && <DataPeek tables={level.tables} extra={level.extraTables} collections={level.collections} data={level.data} />}
+        {part === 'data' && <DataPeek level={level} />}
         {part === 'files' && <GivenFiles files={level.given} services={level.services} kind={level.kind} />}
         <div className="lesson-part" hidden={part !== 'help'}><Help level={level} code={drawn ? wordsOf(code, level.scene) : spoken ? wordsSaid(level, code) : source} problem={problem} help={help} setHelp={setHelp} onReveal={() => setHelp(h => ({ ...h, revealed: true }))} /></div>
       </article>
@@ -265,7 +279,7 @@ function Level({ level }) {
         <section className="goal" tabIndex={-1}>
           <h2>{incident && !found ? 'Read first, repair later' : 'Your job'}</h2>
           <p>{incident && !found ? 'The code below is what’s running right now. Before you change anything, find the line in the log that says where to look, and click it.' : <Rich>{level.task}</Rich>}</p>
-          {(hasData || level.given) && <p className="goal-more">{hasData && <button onClick={() => show('data')}>See the data</button>}{level.given && <button onClick={() => show('files')}>See the files</button>}</p>}
+          {!byHand && <p className="goal-more"><button onClick={seeCases}>See the test cases</button>{hasData && <button onClick={() => show('data')}>See the data</button>}{level.given && <button onClick={() => show('files')}>See the files</button>}</p>}
           {drawn && <Suspense fallback={null}><Wanted goals={level.tests} tests={result?.tests} drawing={readDrawing(code)} old={evenings.isNew} playing={evenings.playing || busy} /></Suspense>}
         </section>
         {drawn && (

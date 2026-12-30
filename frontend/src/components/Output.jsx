@@ -1,6 +1,7 @@
 import { lazy, Suspense, use, useMemo } from 'react'
 import { lastPart } from '../services/talk.js'
 import { Rich } from './Bits.jsx'
+import { compact } from './compact.js'
 import { Spots } from './fault.js'
 import { Check, Chevron, Cross, Pause } from './Icons.jsx'
 import { marks, offRows } from './marks.js'
@@ -26,17 +27,6 @@ export function DataTable({ table, caption, other }) {
       {table.total > table.rows.length && <p className="quiet">Showing the first {table.rows.length} of {table.total} rows.</p>}
     </div>
   )
-}
-
-const compact = (v, depth = 0) => {
-  if (v instanceof Date) return `${v.toISOString().slice(0, 16).replace('T', ' ')}`
-  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'undefined'
-  const flat = Array.isArray(v) ? `[${v.map(x => compact(x, depth + 1)).join(', ')}]` : `{ ${Object.entries(v).map(([k, x]) => `${k}: ${compact(x, depth + 1)}`).join(', ')} }`
-  if (flat.length < 64 && !flat.includes('\n')) return flat
-  const pad = '  '.repeat(depth + 1)
-  const body = Array.isArray(v) ? v.map(x => pad + compact(x, depth + 1)) : Object.entries(v).map(([k, x]) => `${pad}${k}: ${compact(x, depth + 1)}`)
-  const [open, close] = Array.isArray(v) ? ['[', ']'] : ['{', '}']
-  return `${open}\n${body.join(',\n')}\n${'  '.repeat(depth)}${close}`
 }
 
 export function Docs({ docs, other }) {

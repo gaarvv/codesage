@@ -43,6 +43,8 @@ class TrainController {
 }
 ` },
 }
+const EVERY_TABLE = { tables: Object.keys(TABLES) }
+const EVERY_COLLECTION = { collections: ['trains', 'trips', 'passengers'] }
 const SCHEMA = Object.fromEntries(Object.entries(TABLES).map(([n, t]) => [n, t.columns.map(c => c[0])]))
 
 export default function Sandbox() {
@@ -76,8 +78,8 @@ export default function Sandbox() {
         <div className="tabs tabs-big" role="group" aria-label="Engine">
           {Object.entries(MODES).map(([k, m]) => <button key={k} aria-pressed={k === mode} onClick={() => setMode(k)} disabled={busy}>{m.name}</button>)}
         </div>
-        {mode === 'sql' && <DataPeek key="sql" tables={Object.keys(TABLES)} />}
-        {mode === 'mongo' && <DataPeek key="mongo" collections={['trains', 'trips', 'passengers']} />}
+        {mode === 'sql' && <DataPeek key="sql" level={EVERY_TABLE} />}
+        {mode === 'mongo' && <DataPeek key="mongo" level={EVERY_COLLECTION} />}
         {mode === 'mongo' && <p className="quiet">This is a small MongoDB in your browser. It knows queries, pipelines, rules and indexes, but it has no transactions, users or copies on other servers.</p>}
         {mode === 'node' && <p className="quiet">This is Node-style JavaScript in your browser. <code>express</code> and <code>events</code> are small versions of the real ones, and there are no files or network ports.</p>}
         {mode === 'spring' && <p className="quiet">This is a small version of Java and Spring Boot, written for these lessons. It knows the parts taught here. Imports are added for you.</p>}

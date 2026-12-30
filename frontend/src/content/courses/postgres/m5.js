@@ -40,7 +40,7 @@ const lessons = {
     starter: "-- 1. The right index\n\n\n-- 2. The new plan\nEXPLAIN\nSELECT * FROM members\nWHERE lower(email) = 'm42@post.example';\n",
     solution: "CREATE INDEX members_lower_email_idx ON members (lower(email));\nEXPLAIN SELECT * FROM members WHERE lower(email) = 'm42@post.example';",
     tests: [
-      check('Postgres no longer reads every member', async t => t.assert.ok(!readsAll(await t.plan(lookup)), 'The plan still says Seq Scan. The index has to be on lower(email), exactly as the query has it.')),
+      { ...check('Postgres no longer reads every member', async t => t.assert.ok(!readsAll(await t.plan(lookup)), 'The plan still says Seq Scan. The index has to be on lower(email), exactly as the query has it.')), shows: [{ in: `EXPLAIN ${lookup}`, out: 'a plan without Seq Scan' }] },
       check('The members are as they were', async t => t.assert.equal(await t.sql("SELECT count(*) AS members, count(*) FILTER (WHERE email LIKE 'M%') AS capitals FROM members"), [{ members: 5000, capitals: 1666 }], 'the members')),
       written('You looked at the plan', /\bexplain\b/i, 'End with EXPLAIN and the query.'),
     ],

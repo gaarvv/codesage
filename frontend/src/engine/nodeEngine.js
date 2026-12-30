@@ -35,7 +35,7 @@ function helpers(program, level, project, db, trace = []) { // `trace`: what was
     const errors = program.unhandled.length
     const res = await send(app, method, url, options)
     const thrown = program.unhandled[errors]
-    trace.push({ method, url, body: options?.body ?? options?.rawBody, status: res.status, reply: res.body, thrown: thrown && explain(thrown, project).message, spot: thrown && spotOf(thrown, project.mine) })
+    trace.push({ method, url, body: options?.body ?? options?.rawBody, headers: options?.headers, status: res.status, reply: res.body, thrown: thrown && explain(thrown, project).message, spot: thrown && spotOf(thrown, project.mine) })
     return { ...res, unhandled: Boolean(thrown) }
   }
   let app

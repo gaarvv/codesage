@@ -238,7 +238,7 @@ function Write({ task, attempt, change, grader }) {
       {more && (
         <details>
           <summary>{task.given ? 'Files that are already there' : 'The data'}</summary>
-          <div className="exam-more">{task.given ? <GivenFiles files={task.given} services={task.services} kind={task.kind} /> : <DataPeek tables={task.tables} extra={task.extraTables} collections={task.collections} data={task.data} />}</div>
+          <div className="exam-more">{task.given ? <GivenFiles files={task.given} services={task.services} kind={task.kind} /> : <DataPeek level={task} />}</div>
         </details>
       )}
       <div className="exam-editor">
