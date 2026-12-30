@@ -25,17 +25,17 @@ export function installPaging(rt) {
     const pages = Math.ceil(total / at.size)
     return new Native('Page', {
       items, at, total, pages, show: () => `Page ${at.page + 1} of ${pages} containing ${items.length ? rt.str(items[0]).split('@')[0].split('[')[0] : 'UNKNOWN'} instances`,
-      json: () => {
+      json: (path = []) => {
         rt.log('hint', 'You’re sending Spring’s own Page as JSON. Spring advises against it, as its shape may change. Send a record of your own.')
         const order = { empty: !at.sort.orders.length, sorted: at.sort.orders.length > 0, unsorted: !at.sort.orders.length }
-        return { content: items.map(i => toJson(rt, i)), empty: !items.length, first: at.page === 0, last: at.page + 1 >= pages, number: at.page, numberOfElements: items.length, pageable: { offset: at.page * at.size, pageNumber: at.page, pageSize: at.size, paged: true, sort: order, unpaged: false }, size: at.size, sort: order, totalElements: total, totalPages: pages }
+        return { content: items.map((x, i) => toJson(rt, x, 1, [...path, 'content', i])), empty: !items.length, first: at.page === 0, last: at.page + 1 >= pages, number: at.page, numberOfElements: items.length, pageable: { offset: at.page * at.size, pageNumber: at.page, pageSize: at.size, paged: true, sort: order, unpaged: false }, size: at.size, sort: order, totalElements: total, totalPages: pages }
       },
     })
   }
   /** A part that knows whether more follows, but not how much. */
   const slice = (items, at, more) => new Native('Slice', {
     items, at, more, show: () => `Slice ${at.page} containing ${items.length ? rt.str(items[0]).split('@')[0].split('[')[0] : 'UNKNOWN'} instances`,
-    json: () => { const order = { empty: !at.sort.orders.length, sorted: at.sort.orders.length > 0, unsorted: !at.sort.orders.length }; return { content: items.map(i => toJson(rt, i)), empty: !items.length, first: at.page === 0, last: !more, number: at.page, numberOfElements: items.length, pageable: { offset: at.page * at.size, pageNumber: at.page, pageSize: at.size, paged: true, sort: order, unpaged: false }, size: at.size, sort: order } },
+    json: (path = []) => { const order = { empty: !at.sort.orders.length, sorted: at.sort.orders.length > 0, unsorted: !at.sort.orders.length }; return { content: items.map((x, i) => toJson(rt, x, 1, [...path, 'content', i])), empty: !items.length, first: at.page === 0, last: !more, number: at.page, numberOfElements: items.length, pageable: { offset: at.page * at.size, pageNumber: at.page, pageSize: at.size, paged: true, sort: order, unpaged: false }, size: at.size, sort: order } },
   })
   rt.extraMethods.Slice = {
     getContent: s => new JList([...s.items], true), getNumber: s => s.at.page, getSize: s => s.at.size, getNumberOfElements: s => s.items.length, hasNext: s => s.more, hasPrevious: s => s.at.page > 0, hasContent: s => s.items.length > 0, isEmpty: s => !s.items.length,

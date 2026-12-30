@@ -19,25 +19,27 @@ function properties(rt, obj) {
   return [...out].sort(([a], [b]) => (a < b ? -1 : 1)) // Jackson lists a class's properties in alphabetical order
 }
 
-export function toJson(rt, v, depth = 0) {
+export function toJson(rt, v, depth = 0, at = []) {
   if (depth > 40) rt.raise('HttpMessageNotWritableException', 'Could not write JSON: Document nesting depth (501) exceeds the maximum allowed (500, from `StreamWriteConstraints.getMaxNestingDepth()`)', 'Two objects point at each other, so the JSON would never end. Return a record with only the fields you need.')
-  const next = x => toJson(rt, x, depth + 1)
+  const next = (x, key) => toJson(rt, x, depth + 1, key === undefined ? at : [...at, key])
+  // Java writes the double 5 as 5.0. In JavaScript the two are the same, so whoever wants to know gets a list.
+  if (v instanceof Dbl && Number.isInteger(v.v)) rt.doubles?.push(at)
   if (v === null || v === undefined || typeof v === 'string' || typeof v === 'boolean' || typeof v === 'number') return v ?? null
   if (v instanceof Dbl || v instanceof Chr) return v.v
   if (v instanceof JObj && v.base) return next(v.base)
   if (v instanceof JObj && v.standIn) return { ...next(v.standIn.wake()), hibernateLazyInitializer: {} }
-  if (v instanceof JList || v instanceof JSet || v instanceof JView || v instanceof JArray) return rt.library.itemsOf(v).map(next)
-  if (v instanceof JMap) return Object.fromEntries(rt.library.mapEntries(v).map(e => [rt.str(e.key), next(e.value)]))
+  if (v instanceof JList || v instanceof JSet || v instanceof JView || v instanceof JArray) return rt.library.itemsOf(v).map((x, i) => next(x, i))
+  if (v instanceof JMap) return Object.fromEntries(rt.library.mapEntries(v).map(e => [rt.str(e.key), next(e.value, rt.str(e.key))]))
   if (v instanceof JOptional) return next(v.value)
-  if (v instanceof JEntry) return { [rt.str(v.key)]: next(v.value) }
-  if (v instanceof Native && v.json) return v.json()
+  if (v instanceof JEntry) return { [rt.str(v.key)]: next(v.value, rt.str(v.key)) }
+  if (v instanceof Native && v.json) return v.json(at)
   if (v instanceof Native && 'value' in v) return v.value
   if (v instanceof Native && v.text !== undefined) return v.text
   if (v instanceof JObj) {
     if (v.cls.kind === 'enum') return v.name
     const parts = properties(rt, v)
     if (!parts.length && v.cls.kind === 'class') rt.log('hint', `The JSON for ${called(v.cls)} is empty, because ${called(v.cls)} has no public getters. Add some, or make it a record.`)
-    return Object.fromEntries(parts.map(([k, get]) => [k, next(get())]))
+    return Object.fromEntries(parts.map(([k, get]) => [k, next(get(), k)]))
   }
   return rt.raise('IllegalStateException', 'This value can’t be turned into JSON')
 }

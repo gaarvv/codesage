@@ -314,7 +314,13 @@ class Branch {
 `,
   'V2__commits.sql': `-- The tables for Tree, Entry, Commit and Branch.
 `,
+  'V3__merges.sql': `-- Step 7: the second commit before a merge.
+`,
   'Lines.java': LINES_START,
+  'Merge.java': `/** Step 8: puts two changed texts together, if both come from the same one. */
+class Merge {
+}
+`,
   'Twig.java': `/** Everything that your Git can do. The controller only passes it on. */
 @Service
 class Twig {

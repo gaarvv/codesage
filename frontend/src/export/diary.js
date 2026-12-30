@@ -30,12 +30,22 @@ function lasting(v, again, today) {
 /** Text blocks take care of the quotes. A backslash still needs a second one. */
 const block = (text, pad) => `"""\n${text.replace(/\\/g, '\\\\').split('\n').map(l => `${pad}${l}`).join('\n')}\n${pad}"""`
 const pretty = v => JSON.stringify(v, null, 2)
+/** The same, with 5.0 instead of 5 wherever Java has a double. */
+function asJava(v, doubles = []) {
+  const all = structuredClone(v)
+  for (const path of doubles) {
+    const last = path.at(-1)
+    const inside = path.slice(0, -1).reduce((x, key) => x?.[key], all)
+    if (Number.isInteger(inside?.[last])) inside[last] = `double ${inside[last]}.0`
+  }
+  return pretty(all).replace(/"double (-?\d+\.0)"/g, '$1')
+}
 
 /** A single value, as Java writes it, and its type. */
 const javaOf = v => (typeof v === 'string' ? ['String', quoted(v)] : typeof v === 'boolean' ? ['Boolean', v] : !Number.isInteger(v) ? ['Double', v] : Math.abs(v) < 2 ** 31 ? ['Integer', v] : ['Long', `${v}L`])
 
 const VERBS = { GET: 'get', POST: 'post', PUT: 'put', PATCH: 'patch', DELETE: 'delete' }
-function step({ method, url, body, headers = {}, status, reply: said, quoted: inQuotes }, again, today) {
+function step({ method, url, body, headers = {}, status, reply: said, quoted: inQuotes, doubles }, again, today) {
   const reply = lasting(said, again?.reply, today)
   // An address with a % in it is ready to be sent. Others are still tidied up on the way.
   const address = /[%{}"]/.test(url) ? `URI.create("http://localhost:" + port + ${quoted(url)})` : quoted(url)
@@ -46,7 +56,8 @@ function step({ method, url, body, headers = {}, status, reply: said, quoted: in
   ]
   // What Spring itself says in an error differs from version to version, so there only the status counts.
   const own = status < 400 || (isWhole(said) && !('path' in said && 'timestamp' in said))
-  if (own && reply !== undefined && reply !== '') lines.push(isWhole(reply) ? `.expectBody().json(${block(pretty(reply), '            ')})` : `.expectBody(${javaOf(reply)[0]}.class).isEqualTo(${inQuotes ? quoted(JSON.stringify(reply)) : javaOf(reply)[1]})`)
+  const [type, value] = doubles?.length && !isWhole(reply) ? ['Double', `${reply}.0`] : javaOf(reply)
+  if (own && reply !== undefined && reply !== '') lines.push(isWhole(reply) ? `.expectBody().json(${block(asJava(reply, doubles), '            ')})` : `.expectBody(${type}.class).isEqualTo(${inQuotes ? quoted(JSON.stringify(reply)) : value})`)
   return `    client.${VERBS[method]}().uri(${address})\n${lines.map(l => `        ${l}`).join('\n')};`
 }
 

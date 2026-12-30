@@ -3,6 +3,7 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { lineOf } from '../src/content/lines.js'
 import { loadCourse } from '../src/content/load.js'
+import { grade } from '../src/engine/springEngine.js'
 import { diaryProject, folderOf } from '../src/export/diary.js'
 import { cleanProgress, PATH } from '../server/progress.js'
 import { diaryOf } from './exports/diary.mjs'
@@ -64,5 +65,16 @@ describe('the repository', () => {
     const test = Object.entries(made).find(([p]) => p.endsWith('TokensTest.java'))[1]
     expect(test).toContain('"user": "ada"')
     expect(test).not.toMatch(/abc|"day"/)
+  })
+  it('writes a double as Java does', async () => {
+    const code = 'record Score(double average, int stars) {} @RestController class Scores { @GetMapping("/scores") List<Score> all() { return List.of(new Score(5, 5), new Score(4.5, 4)); } @GetMapping("/best") double best() { return 5; } }'
+    const task = { id: 'x', module: 'spring-m1', kind: 'spring', name: 'Scores', task: 'Show them.', solution: code, tests: [{ name: 'All', run: t => { t.request('GET', '/scores'); t.request('GET', '/best') } }] }
+    const { tests } = await grade({ level: task, code })
+    const made = diaryProject({ line: SPRING, course, progress: { done: {}, tests: {}, builds: {} }, answers: [{ task, code, tests, again: tests }], site: '', today: TODAY })
+    const test = Object.entries(made).find(([p]) => p.endsWith('ScoresTest.java'))[1]
+    expect(test).toContain('"average": 5.0,')
+    expect(test).toContain('"stars": 5')
+    expect(test).toContain('"average": 4.5,')
+    expect(test).toContain('.expectBody(Double.class).isEqualTo(5.0)')
   })
 })
