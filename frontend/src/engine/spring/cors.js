@@ -5,6 +5,9 @@ export const CORS_TYPES = ['CorsConfiguration', 'CorsConfigurationSource', 'UrlB
 const ANYONE = '*'
 const textOf = list => (list ?? []).join()
 
+/** A browser that asks first whether it may send the real request. */
+export const isPreflight = req => req.verb === 'OPTIONS' && Boolean(req.headers.origin) && 'access-control-request-method' in req.headers
+
 export function installCors(rt, { pathTest }) {
   const items = v => (v === null ? null : [...rt.library.itemsOf(v)])
   const parts = { AllowedOrigins: 'origins', AllowedOriginPatterns: 'patterns', AllowedMethods: 'methods', AllowedHeaders: 'headers', ExposedHeaders: 'shown' }
@@ -45,7 +48,7 @@ export function installCors(rt, { pathTest }) {
     const { origin } = req.headers
     if (!config && !origin) return null
     if (!origin || origin === 'http://localhost:8080') return { headers: VARY }
-    const early = req.verb === 'OPTIONS' && 'access-control-request-method' in req.headers
+    const early = isPreflight(req)
     if (!config) return early ? { headers: VARY, reply: REFUSED } : { headers: VARY }
     const site = originFor(config, origin)
     const verb = early ? req.headers['access-control-request-method'] : req.verb
@@ -62,7 +65,17 @@ export function installCors(rt, { pathTest }) {
     }
     return { headers, reply: early ? { status: 200, body: undefined } : undefined }
   }
+  /** What @CrossOrigin says, on a class, on a method, or on both. */
+  function fromMarks(marks, verb, constant) {
+    const config = rt.extraConstruct.CorsConfiguration()
+    const said = name => marks.flatMap(m => constant(m.args[name]) ?? [])
+    for (const [key, list] of [['origins', [...said('value'), ...said('origins')]], ['patterns', said('originPatterns')], ['methods', said('methods')], ['headers', said('allowedHeaders')], ['shown', said('exposedHeaders')]]) if (list.length) config[key] = list
+    config.credentials = said('allowCredentials').at(-1) === 'true' || null
+    config.age = said('maxAge').at(-1) ?? null
+    config.methods ??= [verb]
+    return rt.extraMethods.CorsConfiguration.applyPermitDefaultValues(config)
+  }
   /** What a source, Spring's or one of their own, says about this request. */
   const configFrom = (source, req, request) => (source instanceof Native ? source.list.find(([fits]) => fits(req.path))?.[1] ?? null : typeof source === 'function' ? source(request) : rt.invoke(source, 'getCorsConfiguration', [request]))
-  return { look, configFrom }
+  return { look, configFrom, fromMarks }
 }

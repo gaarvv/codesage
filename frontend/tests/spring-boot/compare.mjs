@@ -4,6 +4,7 @@
 //   npm run check:spring -- spring-m3       only one module
 //   npm run check:spring -- probes          only the programs in probes.mjs
 //   npm run check:spring -- data            only the ones in data-probes.mjs, about what the database is asked
+//   npm run check:spring -- security        only the ones in security-probes.mjs, played by a browser with cookies
 //   npm run check:spring -- java            only the ones in java-probes.mjs
 //   npm run check:spring -- "~filter"      only the ones with this in their name
 //   npm run check:spring -- redis           only the ones in redis-probes.mjs (needs redis-server)
@@ -29,6 +30,8 @@ import { DATA } from './data-probes.mjs'
 import { JAVA, REFUSED } from './java-probes.mjs'
 import { PROBES } from './probes.mjs'
 import { REDIS } from './redis-probes.mjs'
+import { SECURITY } from './security-probes.mjs'
+import { calm, short, steadily, TOLD, visitor } from './visitor.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const only = process.argv.slice(2)
@@ -45,9 +48,10 @@ for (const item of joinCourse('spring', spring).values()) {
   if (item.example && !item.exampleOnly) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: item.file ?? 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
 }
 const named = only.filter(o => o.startsWith('~')).map(o => o.slice(1))
-const addProbes = (word, list) => { if (!only.length || only.includes(word) || named.length) list.forEach((p, i) => (only.includes(word) || !named.length || named.some(n => p.name.includes(n))) && programs.push({ watch: p.watch, sql: p.sql, name: `${word}${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }, ...(p.files ?? [])], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, away: p.away })) }
+const addProbes = (word, list) => { if (!only.length || only.includes(word) || named.length) list.forEach((p, i) => (only.includes(word) || !named.length || named.some(n => p.name.includes(n))) && programs.push({ watch: p.watch, sql: p.sql, name: `${word}${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }, ...(p.files ?? [])], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, browser: list === SECURITY, away: p.away })) }
 addProbes('probes', PROBES)
 addProbes('data', DATA)
+addProbes('security', SECURITY)
 addProbes('java', JAVA)
 addProbes('redis', REDIS)
 
@@ -66,7 +70,6 @@ for (const p of programs) {
 console.log(`Compiling ${programs.length} programs with Spring Boot…`)
 const classpath = await compile()
 
-const calm = v => (v && typeof v === 'object' && 'timestamp' in v ? { ...v, timestamp: 0 } : v)
 const sorted = v => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v)
 const whole = v => JSON.stringify(sorted(v))
 const show = v => whole(v)?.slice(0, 400)
@@ -76,6 +79,7 @@ const differing = (a, b) => (Array.isArray(a.body) && Array.isArray(b.body) ? Ar
 let bad = 0
 let checks = 0
 const answers = {}
+const told = {}
 async function checkProgram(p, jvm) {
   const report = (what, ok, detail) => { checks++; if (!ok) { bad++; console.log(`✗ ${p.title}: ${what}\n    ${detail}`) } }
   const text = p.files.filter(isJava).map(f => f.code).join('\n')
@@ -106,15 +110,18 @@ async function checkProgram(p, jvm) {
   try { mine = startApp(p.files, { settings, redis: redis[1] }) } catch (e) { mine = { failed: e.obj?.message ?? e.message } }
   if (p.fails || real.failed || mine.failed) { report('both should refuse to start', Boolean(real.failed) && Boolean(mine.failed) && Boolean(p.fails), `real: ${real.failed ?? 'started'}\n    ours: ${mine.failed ?? 'started'}`); return }
   report('both start', true)
+  const [ask, askOurs] = p.browser ? [visitor(real.request), visitor(mine.request)] : [real.request, mine.request]
   for (const [method, url, options] of p.requests) {
-    const a = await real.request(method, url, options)
+    const a = await ask(method, url, options)
     let b
-    try { b = mine.request(method, url, options) } catch (e) { b = { status: 'refused', body: e.message, headers: {} } }
+    try { b = await askOurs(method, url, options) } catch (e) { b = { status: 'refused', body: e.message, headers: {} } }
     if (JAVA.some(j => j.name === p.title)) answers[p.title] = a.body
-    const same = a.status === b.status && whole(calm(a.body)) === whole(calm(b.body)) && ['location', ...(p.watch ?? [])].every(h => (a.headers[h] ?? null) === (b.headers[h] ?? null))
+    if (p.browser) (told[p.title] ??= []).push(short(a))
+    const same = a.status === b.status && whole(calm(a.body)) === whole(calm(b.body)) && (p.browser ? TOLD : ['location', ...(p.watch ?? [])]).every(h => (steadily(a.headers[h]) ?? null) === (steadily(b.headers[h]) ?? null))
     // The database must be asked the same, word for word where a program is about that.
     if (b.sql && a.queries) report(`${method} ${url}: what the database is asked`, p.sql ? a.sql.join() === b.sql.join() : a.queries === b.queries, `real: ${a.sql.join('\n          ')}\n    ours: ${b.sql.join('\n          ')}`)
-    const seen = r => (p.watch ? ` ${JSON.stringify(Object.fromEntries(p.watch.map(h => [h, r.headers[h]])))}` : '')
+    const watched = p.browser ? TOLD : p.watch
+    const seen = r => (watched ? ` ${JSON.stringify(Object.fromEntries(watched.map(h => [h, r.headers[h]])))}` : '')
     report(`${method} ${url} ${options ? show(options) : ''}`, same, differing(a, b) || `real: ${a.status} ${show(a.body)}${seen(a)}\n    ours: ${b.status} ${show(b.body)}${seen(b)}`)
     if (p.away === 'after') await leave()
   }
@@ -143,6 +150,7 @@ await Promise.all(Array.from({ length: Math.min(4, queue.length) }, async () => 
   while (queue.length) await checkProgram(queue.shift(), jvm)
   jvm.stop()
 }))
+if (Object.keys(told).length) writeFileSync(`${here}security-answers.json`, `${JSON.stringify(Object.fromEntries(SECURITY.map(p => [p.name, told[p.name]]).filter(([, list]) => list))).replace(/\]\],"/g, ']],\n"').replace(/\],\[/g, '],\n[')}\n`)
 if (Object.keys(answers).length) writeFileSync(`${here}java-answers.json`, `${JSON.stringify(Object.fromEntries(JAVA.map(j => [j.name, answers[j.name]])), null, 1)}\n`)
 console.log(bad ? `${bad} of ${checks} checks differ.` : `All ${checks} checks agree with real Spring Boot.`)
 process.exit(bad ? 1 : 0)

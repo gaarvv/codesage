@@ -1,6 +1,6 @@
 // Runs the solution of a lesson, and writes down what every test case gives to the
 // code and what comes out. The page shows that next to the example (Cases.jsx).
-import { compact, sentWith } from '../../src/components/compact.js'
+import { cameWith, compact, sentWith } from '../../src/components/compact.js'
 
 const isObject = v => v !== null && typeof v === 'object'
 const isPlain = v => isObject(v) && [null, 'Object'].includes(Object.getPrototypeOf(v)?.constructor?.name ?? null)
@@ -110,7 +110,7 @@ const traced = t => (t.call
   ? { in: t.call, ...(t.threw !== undefined ? { out: t.threw, bad: true } : t.gave !== undefined && { out: t.gave }) }
   : {
     in: `${t.method} ${t.url}`, ...(t.at && { at: t.at }), ...(t.body !== undefined && { send: cut(plain(t.body)) }), ...(sentWith(t.headers).length && { by: sentWith(t.headers) }),
-    ...(t.status !== undefined && { status: t.status, out: [undefined, null, ''].includes(t.reply) ? '' : cut(plain(t.reply)) }),
+    ...(t.status !== undefined && { status: t.status, out: [undefined, null, ''].includes(t.reply) ? '' : cut(plain(t.reply)) }), ...(cameWith(t.came, t.status).length && { came: cameWith(t.came, t.status) }),
   })
 const noted = n => ({ in: n.in, ...(n.mine && { mine: true }), ...(n.first && { first: true }), ...(n.refused ? { out: `refused: ${n.refused}`, bad: true } : n.threw ? { out: n.threw, bad: true } : n.rows ? { rows: few(n.rows) } : n.gave !== undefined ? { out: cut(n.gave) } : n.query && { out: /^\s*(select|with|table)\b/i.test(n.in) ? 'no rows' : 'accepted' }) })
 /** The same step many times in a row is one, with a number. */

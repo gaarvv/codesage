@@ -1,4 +1,5 @@
 // Short ways to write the checks behind lessons, builds and tests.
+import { createBrowser } from '../engine/browser.js'
 
 const show = v => (typeof v === 'string' ? `“${v}”` : JSON.stringify(v))
 
@@ -16,24 +17,32 @@ export function contains(whole, part) {
  *   send     the JSON to send
  *   as       [name, password] to log in with
  *   headers  extra headers
+ *   bearer   a token to send along, or a function of what was kept
+ *   form     the fields of a form, sent the way a web page does
  *   status   the status that must come back (200 if left out)
+ *   goes     the address it must send the browser on to
  *   body     the exact answer
  *   has      something the answer must contain
  *   that     a function that looks at the reply (and at what was kept) and returns a complaint, or nothing
  *   keep     a function that remembers something from the reply for later requests
  * An address can be a function of what was kept.
  */
-export const asks = (name, ...calls) => ({
+export const asks = (name, ...calls) => sends(name, calls, http => http)
+/** The same, but sent by a browser that keeps its cookies (see engine/browser.js). A call can also have `from` and `token`. */
+export const browses = (name, ...calls) => sends(name, calls, http => createBrowser(http).send)
+const sends = (name, calls, by) => ({
   name,
-  run: async ({ http, assert }) => {
+  run: async ({ http: request, assert }) => {
     const kept = {}
+    const http = by(request)
     for (const [line, want = {}] of calls) {
       const [method, url] = (typeof line === 'function' ? line(kept) : line).split(/ (.*)/)
-      const { send, as, status = 200, that, keep } = want
-      const headers = { ...(typeof want.headers === 'function' ? want.headers(kept) : want.headers), ...(as && { Authorization: `Basic ${btoa(as.join(':'))}` }) }
-      const reply = await http(method, url, { ...(send !== undefined && (typeof send === 'string' ? { rawBody: send } : { body: send })), headers })
+      const { send, as, bearer, form, from, token, goes, status = 200, that, keep } = want
+      const headers = { ...(typeof want.headers === 'function' ? want.headers(kept) : want.headers), ...(as && { Authorization: `Basic ${btoa(as.join(':'))}` }), ...(bearer && { Authorization: `Bearer ${typeof bearer === 'function' ? bearer(kept) : bearer}` }) }
+      const reply = await http(method, url, { ...(send !== undefined && (typeof send === 'string' ? { rawBody: send } : { body: send })), ...(form && { form }), ...(from && { from }), ...(token && { token }), headers })
       const fine = [status].flat()
       assert.compared(fine.includes(reply.status), `the status of ${method} ${url}`, reply.status, fine.length > 1 && fine.includes(reply.status) ? reply.status : fine[0], `${method} ${url} should answer ${fine.join(' or ')}, but answered ${reply.status}`)
+      if (goes) assert.compared(reply.headers.location === goes, `where ${method} ${url} sends the browser`, reply.headers.location, goes, `${method} ${url} should send the browser on to ${goes}, but ${reply.headers.location ? `it sent it to ${reply.headers.location}` : 'it didn’t send it anywhere'}`)
       if ('body' in want) assert.equal(reply.body, want.body, `the answer to ${method} ${url}`)
       if ('has' in want) assert.compared(contains(reply.body, want.has), `the answer to ${method} ${url}`, reply.body, want.has, `The answer to ${method} ${url} should contain ${show(want.has)}, but it was ${reply.body === undefined ? 'empty' : show(reply.body)}`, true)
       const complaint = that?.(reply, kept)

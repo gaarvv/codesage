@@ -4,6 +4,7 @@ import { TIME_TYPES } from '../java/time.js'
 import { ADVICE, ASPECT_TYPES } from './aspects.js'
 import { DATA_TYPES, REPOSITORIES } from './data.js'
 import { FILTER_TYPES } from './filters.js'
+import { JSON_TYPES } from './json.js'
 import { ASSERTIONS } from './junit.js'
 import { KAFKA_TYPES } from './kafka.js'
 import { REDIS_TYPES } from './redis.js'
@@ -48,9 +49,9 @@ export const KNOWN = {
     'Autowired', 'Bean', 'Primary', 'Transactional', 'Valid', 'Validated', 'NotNull', 'NotBlank', 'NotEmpty', 'Min', 'Max', 'Positive', 'PositiveOrZero', 'Size', 'Email', 'Pattern',
     'Negative', 'NegativeOrZero', 'DecimalMin', 'DecimalMax', 'Future', 'FutureOrPresent', 'Past', 'PastOrPresent', 'AssertTrue', 'AssertFalse', 'Constraint',
     'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'OneToMany', 'JoinColumn', 'EntityGraph', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param', 'Lock',
-    'EnableWebSecurity', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
+    'EnableWebSecurity', 'EnableMethodSecurity', 'PreAuthorize', 'PostAuthorize', 'AuthenticationPrincipal', 'CrossOrigin', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Test', 'BeforeEach', 'DisplayName', 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
   calls: new Set(ASSERTIONS),
 }
 
@@ -65,6 +66,9 @@ export const IMPORTS = [
 /** Extra imports for the files that need them, by a word they use. */
 export const MORE_IMPORTS = [
   [/PasswordEncoder|SecurityFilterChain|HttpSecurity|UserDetails|Authentication\b|GrantedAuthority|SessionCreationPolicy|\bCustomizer/, ['org.springframework.security.config.Customizer', 'org.springframework.security.config.annotation.web.builders.HttpSecurity', 'org.springframework.security.config.annotation.web.configuration.EnableWebSecurity', 'org.springframework.security.config.http.SessionCreationPolicy', 'org.springframework.security.core.*', 'org.springframework.security.core.authority.SimpleGrantedAuthority', 'org.springframework.security.core.userdetails.*', 'org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder', 'org.springframework.security.crypto.password.PasswordEncoder', 'org.springframework.security.provisioning.InMemoryUserDetailsManager', 'org.springframework.security.web.SecurityFilterChain']],
+  [/\bPasswordEncoderFactories\b/, ['org.springframework.security.crypto.factory.PasswordEncoderFactories']],
+  [/\b(DispatcherType|Cookie)\b/, ['jakarta.servlet.DispatcherType', 'jakarta.servlet.http.Cookie']],
+  [/\b(AuthenticationEntryPoint|AuthenticationSuccessHandler|AuthenticationFailureHandler|LogoutSuccessHandler|AccessDeniedHandler)\b/, ['org.springframework.security.web.*', 'org.springframework.security.web.access.AccessDeniedHandler', 'org.springframework.security.web.authentication.*', 'org.springframework.security.web.authentication.logout.*']],
   [/\b(FieldError|BindingResult)\b/, ['org.springframework.validation.*']],
   [/\b(Jwt\w*|NimbusJwt\w+|JwsHeader|MacAlgorithm)\b/, ['org.springframework.security.oauth2.jwt.*', 'org.springframework.security.oauth2.jose.jws.MacAlgorithm']],
   [/\b(UrlBased)?CorsConfiguration(Source)?\b/, ['org.springframework.web.cors.*']],

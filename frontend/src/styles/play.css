@@ -350,6 +350,7 @@ details[open] > .check-head > svg:last-child { transform: rotate(180deg); }
 .trace { display: grid; gap: 8px; margin-top: 10px; }
 .trace li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 10px 14px 7px; border-radius: 10px; background: var(--panel); font: 500 0.86rem/1.5 var(--mono); }
 .trace li > span { overflow-wrap: anywhere; white-space: pre-wrap; }
+.trace .trace-with { color: var(--muted); }
 .trace [data-tone='good'] b { color: var(--good); }
 .trace [data-tone='bad'] b, .trace-why { color: var(--bad); }
 .log-hint { color: var(--code-keyword); }

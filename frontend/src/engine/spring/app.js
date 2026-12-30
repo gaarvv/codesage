@@ -6,8 +6,8 @@ import { didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thro
 import { ASPECT_TYPES, installAspects } from './aspects.js'
 import { createDatabase, DATA_TYPES } from './data.js'
 import { isMigration } from './migrations.js'
-import { createFilters, FILTER_TYPES, FILTERS_PRELUDE, installServlets, requestOf, responseOf } from './filters.js'
-import { fromJson, toJson } from './json.js'
+import { createFilters, doorOf, FILTER_TYPES, FILTERS_PRELUDE, installServlets, requestOf, responseOf } from './filters.js'
+import { fromJson, installMapper, JSON_TYPES, toJson } from './json.js'
 import { installJunit } from './junit.js'
 import { installKafka, KAFKA_TYPES } from './kafka.js'
 import { installSecurity, SECURITY_TYPES } from './security.js'
@@ -19,6 +19,7 @@ import { timersOf } from './timers.js'
 import { installTransactions, TRANSACTION_TYPES } from './transactions.js'
 import { installAddresses } from './uri.js'
 import { createWorld } from '../world/world.js'
+import { isPreflight } from './cors.js'
 
 const low = s => s[0].toLowerCase() + s.slice(1)
 const mark = (x, ...names) => x?.annotations?.find(a => names.includes(a.name)) ?? null
@@ -120,16 +121,17 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   /** A line of the whole program, as the line of a file. */
   const whereIs = at => { const f = java.findLast(j => j.line <= at); return `${files.length > 1 && f ? `${f.name}, ` : ''}line ${f ? at - f.line + 1 : at}` }
   const rt = createRuntime(programOf(java))
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, 'ObjectProvider'])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, 'ObjectProvider'])
   rt.now = () => world.now
   rt.pass = ms => { world.now += ms }
   rt.setTime = at => { world.now = at }
-  rt.functional = new Set(['UserDetailsService'])
-  Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], Authentication: ['Principal'], GrantedAuthority: ['SimpleGrantedAuthority'], TypedTuple: ['DefaultTypedTuple'], HttpStatus: ['HttpStatusCode'], StringJacksonJsonMessageConverter: ['RecordMessageConverter'] })
+  rt.functional = new Set(['UserDetailsService', 'AuthenticationEntryPoint', 'AccessDeniedHandler', 'AuthenticationSuccessHandler', 'AuthenticationFailureHandler', 'LogoutSuccessHandler', 'CorsConfigurationSource', 'JwtDecoder'])
+  Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], GrantedAuthority: ['SimpleGrantedAuthority'], TypedTuple: ['DefaultTypedTuple'], HttpStatus: ['HttpStatusCode'], StringJacksonJsonMessageConverter: ['RecordMessageConverter'] })
   const security = installSecurity(rt)
+  const mapper = installMapper(rt)
   const runTests = installJunit(rt)
   const http = installHttp(rt)
-  installServlets(rt)
+  installServlets(rt, security.me)
   rt.extraConstants.Ordered = ENDS
   const redis = installRedis(rt, server)
   const rest = installRest(rt, { world, name: called })
@@ -165,7 +167,27 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   let wrap = null // what the aspects put around a call
   rt.intercept = (obj, method, run, args) => {
     if (!obj.isBean || method.mods.has('private')) return run()
-    return wrap ? wrap(obj, method, args, obj.isBean, values => inSpring(obj, method, values === args ? run : () => rt.invokeMethod(obj, method, values), values)) : inSpring(obj, method, run, args)
+    return allowed(obj, method, args, () => (wrap ? wrap(obj, method, args, obj.isBean, values => inSpring(obj, method, values === args ? run : () => rt.invokeMethod(obj, method, values), values)) : inSpring(obj, method, run, args)))
+  }
+  // Who may call it at all is asked first, before anything else happens.
+  const rulesOn = own.some(c => mark(c, 'EnableMethodSecurity'))
+  const ruleOn = (x, name) => { const a = mark(x, name); return a && { text: String(constant(a.args.value)), line: a.line ?? x.line } }
+  if (!rulesOn && own.some(c => [c, ...c.methods].some(x => mark(x, 'PreAuthorize', 'PostAuthorize')))) rt.log('hint', '@PreAuthorize does nothing until a @Configuration class has @EnableMethodSecurity. Right now everybody may call the method.')
+  for (const c of own) for (const x of [c, ...c.methods]) for (const name of ['PreAuthorize', 'PostAuthorize']) { const rule = ruleOn(x, name); if (rule && rulesOn) security.treeOf(rule.text, rule.line) }
+  function allowed(obj, method, args, run) {
+    if (!rulesOn) return run()
+    const [before, after] = ['PreAuthorize', 'PostAuthorize'].map(name => ruleOn(method, name) ?? ruleOn(obj.cls, name))
+    if (!before && !after) return run()
+    const given = name => {
+      const at = method.params.findIndex(p => p.name === name)
+      if (at < 0) rt.log('hint', `The rule on ${method.name} asks for #${name}, but ${method.name} has no parameter of that name. So #${name} is always null.`)
+      return args[at] ?? null
+    }
+    const bean = name => { const source = sources.find(s => beanName(s) === name); return source ? get(source) : null }
+    if (before && !security.ask(before.text, { given, bean, line: before.line })) security.denied()
+    const result = run()
+    if (after && !security.ask(after.text, { given, bean, line: after.line, result: result ?? null })) security.denied()
+    return result
   }
   function inSpring(obj, method, run, args) {
     const tx = mark(method, 'Transactional') ?? mark(obj.cls, 'Transactional')
@@ -231,6 +253,8 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     const value = mark({ annotations }, 'Value')
     if (value) return setting(value, type, line)
     if (type.name === 'HttpSecurity') return security.http()
+    if (type.name === 'AuthenticationConfiguration') return security.managers
+    if (JSON_TYPES.includes(type.name) && !matching(type).length) return mapper
     if (type.name === 'StringRedisTemplate') return redis.template
     if (type.name === 'KafkaTemplate') return kafka.template
     if (type.name === 'TransactionTemplate') return transactions.template
@@ -308,6 +332,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   wrap = installAspects(rt, { own, constant, isBean: c => sources.some(s => s.id === c.name), get: c => get(sources.find(s => s.id === c.name)), placeOf: c => placeOf({ cls: c }) })
   sources.filter(s => s.cls && db.isRepository(s.cls)).forEach(get)
   sources.filter(s => !isEach(s)).forEach(get)
+  const guard = security.guard(type => inOrder(matching({ name: type })).map(get), preflight)
   const runners = sources.filter(s => s.cls && rt.isA(s.cls, 'CommandLineRunner')).map(get)
   db.inRequest(() => {
     runners.forEach(r => rt.invoke(r, 'run', []))
@@ -323,7 +348,6 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     return kafka.listen({ cls, method, topics: filled(topics ?? value), group, early: settings['spring.kafka.consumer.auto-offset-reset'] === 'earliest', valueOf: constant, invoke: args => db.inRequest(() => rt.invoke(bean, method.name, args, method.line), { view: false }) })
   }))
   const timers = timersOf(own, { get: cls => get(sources.find(s => s.id === cls.name)), rt, inRequest: work => db.inRequest(work, { view: false }), setting: text => filled({ t: 'literal', value: text })[0] })
-  const guard = security.guard(type => { const found = matching({ name: type })[0]; return found ? get(found) : null })
 
   // ---- Requests ----
   function fromText(text, type) {
@@ -333,8 +357,12 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     return fromJson(rt, text, type)
   }
   const SIMPLE = new Set(['String', 'int', 'long', 'Integer', 'Long', 'boolean', 'Boolean', 'double', 'Double', 'Optional', 'LocalDate', 'LocalTime', 'LocalDateTime', 'Instant'])
+  const WHO = new Set(['Principal', 'Authentication', 'UsernamePasswordAuthenticationToken', 'JwtAuthenticationToken'])
   function argument(p, route, req, params) {
-    if (p.type.name === 'Principal' || p.type.name === 'Authentication') return req.me ?? null
+    const principal = mark(p, 'AuthenticationPrincipal')
+    if (principal?.args.expression) throw new JavaError('@AuthenticationPrincipal(expression = …) isn’t known here', principal.line ?? p.line, 'Take the whole principal, and ask it for what you need.')
+    if (principal) { const v = security.me()?.principal ?? null; return v === null || rt.fits(v, p.type) ? v : null }
+    if (WHO.has(p.type.name)) { const me = security.me(); return me === null || rt.fits(me, p.type) ? me : rt.raise('IllegalStateException', `argument type mismatch: ${me.type} isn’t a ${p.type.name}`) }
     if (p.type.name === 'HttpMethod') return rt.extraStatics.HttpMethod.valueOf(req.verb)
     if (p.type.name === 'HttpServletRequest') return requestOf(req)
     if (p.type.name === 'HttpServletResponse') return responseOf(req)
@@ -401,7 +429,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   /** The answer when something went wrong that nobody took care of. */
   const lost = (e, status, path) => ({ status, body: errorBody(status, path), headers: {}, errorPage: true, thrown: status === 500 ? { text: rt.str(e.obj), hint: e.obj.hint, line: e.line, obj: e.obj } : null })
   /** Which exceptions a method with @ExceptionHandler answers. */
-  const answersTo = m => { const listed = mark(m, 'ExceptionHandler').args.value; return listed ? (listed.items ?? [listed]).map(l => l.name) : m.params.map(p => p.type.name).filter(n => !['HttpServletRequest', 'HttpServletResponse', 'Principal'].includes(n)) }
+  const answersTo = m => { const listed = mark(m, 'ExceptionHandler').args.value; return listed ? (listed.items ?? [listed]).map(l => l.name) : m.params.map(p => p.type.name).filter(n => !['HttpServletRequest', 'HttpServletResponse', ...WHO].includes(n)) }
   for (const cls of own.filter(c => mark(c, 'RestControllerAdvice', 'ControllerAdvice'))) {
     const taken = new Map()
     for (const m of cls.methods.filter(m => mark(m, 'ExceptionHandler'))) for (const n of answersTo(m)) {
@@ -435,7 +463,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
           return { m, distance: Math.min(...answersTo(m).map(n => { const at = rt.chain(x.cls).findIndex(c => c.name === n); return at < 0 ? Infinity : at })) }
         }).filter(o => o.distance < Infinity).sort((a, b) => a.distance - b.distance)
         if (options[0]) {
-          const reply = respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(p => ({ Principal: req.me, HttpServletRequest: requestOf(req), HttpServletResponse: responseOf(req) }[p.type.name] ?? (p.type.name === 'Principal' ? null : x)))), options[0].m)
+          const reply = respond(rt.invokeMethod(get(sources.find(s => s.id === cls.name)), options[0].m, options[0].m.params.map(p => (WHO.has(p.type.name) ? security.me() : { HttpServletRequest: requestOf(req), HttpServletResponse: responseOf(req) }[p.type.name] ?? x))), options[0].m)
           return reply.status >= 500 ? { ...reply, handled: e } : reply
         }
       }
@@ -455,7 +483,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     const began = world.now
     const around = db.said.splice(0) // Another request may be in the middle of its work.
     try {
-      const reply = db.inRequest(() => answer(...sent))
+      const reply = security.fresh(() => db.inRequest(() => answer(...sent)))
       return Object.assign(reply, { ms: world.now - began, sql: [...db.said], queries: db.said.length })
     } finally { db.said.splice(0, Infinity, ...around) }
   }
@@ -463,32 +491,56 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     const [path, search = ''] = url.split('?')
     const lower = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]))
     const req = { verb, path, search, query: new URLSearchParams(search), body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)), headers: lower, notes: new Map() }
+    // A form in a web page sends its fields the way an address does.
+    if (verb === 'POST' && typeof req.body === 'string' && /x-www-form-urlencoded/.test(lower['content-type'] ?? '')) for (const [k, v] of new URLSearchParams(req.body)) req.query.append(k, v)
     const reply = through(req, serve)
     const full = reply.errorPage && !reply.body ? { ...lost(reply, reply.status, path), ...reply, body: errorBody(reply.status, path) } : reply
     if (full.thrown) rt.log('error', `${full.thrown.text}${full.thrown.line ? ` (${whereIs(full.thrown.line)})` : ''}${full.thrown.hint ? `. ${full.thrown.hint}` : ''}`, { thrown: true })
-    // Spring answers most errors from the page /error, and that page has the same guard as all others.
-    const again = guard && full.errorPage ? guard.allows('GET', '/error', req.me) : true
-    return again === true ? full : { status: again, body: undefined, headers: full.headers }
+    return full.errorPage ? onErrorPage(req, full) : full
   }
-  /** Spring Security: a reply for whoever may not come in, or null. */
-  function atTheDoor(req) {
-    const door = guard?.(req.verb, req.path, req.headers) ?? {}
-    req.me = door.me
-    if (!door.status) return null
-    if (door.why) rt.log('hint', door.why)
-    return door.status === 401 ? { status: 401, body: undefined, headers: {} } : { status: door.status, body: errorBody(door.status, req.path), headers: {}, errorPage: true }
+  /** Spring answers most errors from the page /error, and that page has the same guard as all others. */
+  function onErrorPage(req, full) {
+    const row = guard?.errorRow()
+    if (!row || row.mayError(req)) return full
+    let reply = {}
+    const again = { ...req, again: true, shown: null, answer: null }
+    const door = doorOf(rt, again, { answer: r => { reply = r } })
+    Object.assign(door.headers, full.headers)
+    if (row.isKnown(req)) row.refuse(again, door, rt.makeException('AuthorizationDeniedException', 'Access Denied')); else row.askWho(again, door, row.noAuth())
+    const { out } = responseOf(again)
+    return { ...(full.thrown && { hidden: full.thrown }), status: reply.status ?? out.status, body: reply.body ?? out.text ?? undefined, headers: { ...door.headers, ...reply.headers } }
+  }
+  /** What @CrossOrigin on the method for this request says about other websites. */
+  function crossOf(req, verb) {
+    const route = routes.find(r => r.pattern.test(req.path) && (r.verb === verb || r.verb === 'ANY'))
+    const marks = route ? [mark(route.cls, 'CrossOrigin'), mark(route.method, 'CrossOrigin')].filter(Boolean) : []
+    return marks.length ? security.cors.look(req, security.cors.fromMarks(marks, verb, constant)) : null
+  }
+  const ALL = 'GET, HEAD, PATCH, POST, PUT, DELETE, OPTIONS'
+  function preflight(req, atDoor = false) {
+    const said = crossOf(req, req.headers['access-control-request-method'])
+    return { status: 200, body: undefined, ...said?.reply, headers: { ...said?.headers, ...(!atDoor && said?.reply?.status !== 403 && { allow: ALL }) } }
   }
   /** What's behind all the filters: finds the method for a request, and calls it. */
   function serve(req) {
+    if (isPreflight(req)) return preflight(req)
+    const cross = req.headers.origin ? crossOf(req, req.verb) : null
+    if (!cross) return find(req)
+    if (cross.reply) return { ...cross.reply, headers: cross.headers }
+    const reply = find(req)
+    return { ...reply, headers: { ...cross.headers, ...reply.headers } }
+  }
+  function find(req) {
     const { verb, path } = req
     // "/" shows index.html, unless a method answers it. And a method for /{name} catches index.html as well.
-    if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return serve({ ...req, path: '/index.html' })
+    if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return find({ ...req, path: '/index.html' })
     const here = routes.filter(r => r.pattern.test(path))
     const [route, rival] = here.filter(r => r.verb === verb || r.verb === 'ANY')
     const puzzled = route?.bad ? ['IllegalArgumentException', `No capture groups allowed in the constraint regex: ${route.bad}`, 'Write (?: … ) instead of ( … ).']
       : rival && rival.verb === route.verb && rival.names.length === route.names.length && rival.length === route.length ? ['IllegalStateException', `Ambiguous handler methods mapped for '${path}': {${route.method.name}(), ${rival.method.name}()}`, 'Two paths fit this address equally well. Change one of them.'] : null
     if (puzzled) try { rt.raise(...puzzled) } catch (e) { return handleError(e, route, path, req) }
     if (!here.length && page && verb === 'GET' && path === '/index.html') return { status: 200, body: page, headers: { 'content-type': 'text/html' } }
+    if (!route && here.length && verb === 'OPTIONS') return { status: 200, body: undefined, headers: { allow: [...new Set(here.flatMap(r => (r.verb === 'GET' ? ['GET', 'HEAD'] : [r.verb]))), 'OPTIONS'].join() } }
     if (!route && inProblems) return { ...asProblem(here.length ? 405 : 404, here.length ? `Method '${verb}' is not supported.` : `No static resource ${path.slice(1)}.`), noRoute: true }
     if (!route) return { status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true }
     if (!route.body) throw new JavaError(`${route.cls.name} is a @Controller, so Spring looks for a web page named after what it returns`, route.cls.line, 'Use @RestController to send the value itself.')
@@ -504,7 +556,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
       return handleError(e, route, path, req)
     }
   }
-  const through = createFilters(rt, { sources, get, placeOf, guard: atTheDoor })
+  const through = createFilters(rt, { sources, get, placeOf, rowFor: req => guard?.rowFor(req) ?? null })
 
   /** Runs `public static void main`, for programs without Spring. */
   function main() {

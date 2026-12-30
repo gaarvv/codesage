@@ -15,6 +15,7 @@ export function installThreads(rt) {
   const call = (f, ...a) => rt.fn(f)(...a)
   const main = new Native('Thread', { name: 'http-nio-8080-exec-1', done: Infinity })
   let current = main
+  rt.thread = () => current
   let count = 0
   let deep = 0
 

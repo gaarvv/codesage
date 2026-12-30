@@ -90,3 +90,29 @@ export function fromJson(rt, json, type) {
   }
   return obj
 }
+
+/** Jackson's own mapper, for whoever wants JSON without a controller. */
+export const JSON_TYPES = ['JsonMapper', 'ObjectMapper']
+export function installMapper(rt) {
+  const mapper = new Native('JsonMapper')
+  rt.also.JsonMapper = ['ObjectMapper']
+  const written = (_, v) => { rt.doubles = []; try { return textOf(toJson(rt, v), new Set(rt.doubles.map(at => at.join('/')))) } finally { rt.doubles = null } }
+  const read = (_, given, type) => {
+    const text = given === null ? rt.raise('IllegalArgumentException', 'argument "content" is null') : typeof given === 'string' ? given : rt.textOf(given.items)
+    let json
+    try { json = JSON.parse(text) } catch (e) { return rt.raise('StreamReadException', text.trim() ? e.message : 'No content to map due to end-of-input') }
+    const wanted = { name: type.name ?? type.cls?.name, args: [], dims: 0 }
+    try { return fromJson(rt, json, wanted) } catch (e) { if (e.obj || e.line !== undefined) throw e; return rt.raise('DatabindException', e.message[0].toUpperCase() + e.message.slice(1)) }
+  }
+  rt.extraConstruct.ObjectMapper = rt.extraConstruct.JsonMapper = () => mapper
+  rt.extraStatics.JsonMapper = { builder: () => new Native('JsonMapperBuilder'), shared: () => mapper }
+  rt.extraMethods.JsonMapperBuilder = { build: () => mapper }
+  rt.extraMethods.JsonMapper = { writeValueAsString: written, writeValueAsBytes: (m, v) => rt.bytesOf(written(m, v)), readValue: read }
+  return mapper
+}
+/** JSON.stringify, but a double without a part after the point keeps its .0, as in Java. */
+function textOf(v, doubles, at = '') {
+  if (Array.isArray(v)) return `[${v.map((x, i) => textOf(x, doubles, at ? `${at}/${i}` : `${i}`)).join(',')}]`
+  if (v !== null && typeof v === 'object') return `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}:${textOf(x, doubles, at ? `${at}/${k}` : k)}`).join(',')}}`
+  return doubles.has(at) ? `${v}.0` : JSON.stringify(v)
+}

@@ -37,7 +37,7 @@ function client(app, sources, trace = []) {
     try {
       const res = app.request(method, url, options)
       const { thrown } = res
-      trace.push({ method, url, body: options?.body ?? options?.rawBody, headers: options?.headers, status: res.status, reply: res.body, quoted: res.quoted, doubles: res.doubles, spot: spotOf(thrown ?? res.handled, sources) ?? undefined, thrown: thrown ? `${sources.find(thrown.line).where.replace(/^In .*/, '')}${thrown.text.replace('java.lang.', '')}${thrown.hint ? `. ${thrown.hint}` : ''}` : null })
+      trace.push({ method, url, body: options?.body ?? options?.rawBody, headers: options?.headers, came: res.headers, status: res.status, reply: res.body, quoted: res.quoted, doubles: res.doubles, spot: spotOf(thrown ?? res.handled, sources) ?? undefined, thrown: thrown ? `${sources.find(thrown.line).where.replace(/^In .*/, '')}${thrown.text.replace('java.lang.', '')}${thrown.hint ? `. ${thrown.hint}` : ''}` : null })
       return res
     } catch (e) {
       if (e instanceof Stuck || e instanceof Later) throw e

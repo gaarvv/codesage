@@ -60,7 +60,8 @@ export const realRequest = (port, name, jvm = null) => async (method, url, { bod
   if (/json/.test(r.headers.get('content-type') ?? '')) value = JSON.parse(text)
   const ms = performance.now() - began
   const sql = jvm ? (await jvm.start('sql')).split('\t').filter(Boolean) : []
-  return { status: r.status, body: value, headers: Object.fromEntries(r.headers), ms, sql, queries: sql.length }
+  const home = text => text.replaceAll(`http://localhost:${port}`, 'http://localhost:8080') // where ours lives
+  return { status: r.status, body: value, headers: { ...Object.fromEntries([...r.headers].map(([k, v]) => [k, home(v)])), ...(r.headers.getSetCookie().length && { 'set-cookie': r.headers.getSetCookie().join('\n') }) }, ms, sql, queries: sql.length }
 }
 // Security closes every door by itself as soon as it's there, so it's left out where a program doesn't use it.
 export const NO_SECURITY = `--spring.autoconfigure.exclude=${['web.servlet.ServletWebSecurityAutoConfiguration', 'web.servlet.SecurityFilterAutoConfiguration', 'UserDetailsServiceAutoConfiguration'].map(c => `org.springframework.boot.security.autoconfigure.${c}`).join(',')}`

@@ -35,6 +35,7 @@ export const ABOVE = {
   ArrayList: ['List'], CopyOnWriteArrayList: ['List'], Stack: ['List'], LinkedList: ['List', 'Deque'], List: ['Collection'], ArrayDeque: ['Deque'], Deque: ['Queue'], PriorityQueue: ['Queue'], Queue: ['Collection'],
   HashSet: ['Set'], LinkedHashSet: ['HashSet'], TreeSet: ['SortedSet'], NavigableSet: ['SortedSet'], SortedSet: ['Set'], EnumSet: ['Set'], KeySetView: ['Set'], Set: ['Collection'], Collection: ['Iterable'], Iterable: [],
   HashMap: ['Map'], LinkedHashMap: ['HashMap'], TreeMap: ['SortedMap'], NavigableMap: ['SortedMap'], SortedMap: ['Map'], ConcurrentHashMap: ['ConcurrentMap'], ConcurrentMap: ['Map'], EnumMap: ['Map'], Map: [],
+  SecretKeySpec: ['SecretKey'], SecretKey: [],
   ReentrantLock: ['Lock'], Lock: [], ReentrantReadWriteLock: ['ReadWriteLock'], ReadWriteLock: [], Semaphore: [],
   CompletableFuture: ['Future'], Future: [], ExecutorService: ['Executor'], Executor: [], CountDownLatch: [], ThreadLocal: [], Thread: [], TimeUnit: [],
   ByteArrayInputStream: ['InputStream'], BufferedInputStream: ['InputStream'], InputStream: [], ByteArrayOutputStream: ['OutputStream'], BufferedOutputStream: ['OutputStream'], OutputStream: [],
@@ -97,7 +98,7 @@ const GIVES = Object.fromEntries(Object.entries({
   Future: '0 get resultNow; boolean isDone isCancelled cancel', CompletableFuture: '0 join getNow; boolean isCompletedExceptionally complete completeExceptionally; CompletableFuture<0> exceptionally whenComplete orTimeout completeOnTimeout; CompletableFuture<Void> thenAccept thenRun',
   ExecutorService: 'boolean isShutdown isTerminated awaitTermination; void execute shutdown close', CountDownLatch: 'long getCount; void countDown', TimeUnit: 'long toMillis toSeconds toMinutes toNanos',
   InputStream: 'int read available; byte[] readNBytes readAllBytes; long skip; void close', OutputStream: 'void write flush close', ByteArrayOutputStream: 'byte[] toByteArray; int size; String toString; void write writeBytes writeTo reset flush close',
-  Mac: 'byte[] doFinal', MessageDigest: 'byte[] digest', Encoder: 'String encodeToString; Encoder withoutPadding', Decoder: 'byte[] decode', HexFormat: 'String formatHex; byte[] parseHex',
+  Mac: 'byte[] doFinal', SecretKeySpec: 'String getAlgorithm getFormat; byte[] getEncoded', ByteBuffer: 'ByteBuffer put putLong putInt putShort flip rewind; long getLong; int getInt remaining position capacity limit; short getShort; boolean hasRemaining; byte[] array', SecureRandom: 'int nextInt; boolean nextBoolean; void nextBytes', MessageDigest: 'byte[] digest', Encoder: 'String encodeToString; Encoder withoutPadding', Decoder: 'byte[] decode', HexFormat: 'String formatHex; byte[] parseHex',
   Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter', Clock: 'Instant instant; long millis',
 }).map(([name, text]) => [name, read(text)]))
 const STATIC = Object.fromEntries(Object.entries({
@@ -106,7 +107,7 @@ const STATIC = Object.fromEntries(Object.entries({
   String: 'String valueOf format join', System: 'long currentTimeMillis nanoTime; String lineSeparator', Objects: 'boolean equals isNull nonNull; int hash hashCode compare; String toString',
   Math: 'double sqrt pow floor ceil random log log10 exp hypot sin cos tan asin acos atan atan2 cbrt toRadians toDegrees; int toIntExact', IntStream: 'IntStream range rangeClosed of iterate generate', Arrays: 'String toString; boolean equals', Collections: 'int frequency',
   Thread: 'Thread currentThread startVirtualThread; ThreadBuilder ofVirtual ofPlatform; void sleep', Executors: 'ExecutorService newFixedThreadPool newSingleThreadExecutor newCachedThreadPool newVirtualThreadPerTaskExecutor', CompletableFuture: 'CompletableFuture<Void> runAsync allOf',
-  Mac: 'Mac getInstance', MessageDigest: 'MessageDigest getInstance; boolean isEqual', Base64: 'Encoder getEncoder getUrlEncoder; Decoder getDecoder getUrlDecoder', HexFormat: 'HexFormat of',
+  Mac: 'Mac getInstance', ByteBuffer: 'ByteBuffer allocate wrap', MessageDigest: 'MessageDigest getInstance; boolean isEqual', Base64: 'Encoder getEncoder getUrlEncoder; Decoder getDecoder getUrlDecoder', HexFormat: 'HexFormat of',
   LocalTime: 'LocalTime now of parse', LocalDate: 'LocalDate now of parse', LocalDateTime: 'LocalDateTime now of parse', Instant: 'Instant now ofEpochSecond parse', Duration: 'Duration ofSeconds ofMinutes ofHours ofDays ofMillis between', Clock: 'Clock systemUTC systemDefaultZone fixed',
 }).map(([name, text]) => [name, read(text)]))
 

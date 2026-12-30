@@ -24,7 +24,7 @@ function Input({ step: s }) {
 
 function Output({ step: s, label }) {
   if (s.rows) return <DataTable table={{ ...s.rows, total: s.rows.total ?? 0 }} caption={label} />
-  if (s.status !== undefined) return <><p className="io-status">Status <b>{s.status}</b></p>{s.out ? <pre>{s.out}</pre> : <p className="io-words">an empty reply</p>}</>
+  if (s.status !== undefined) return <><p className="io-status">Status <b>{s.status}</b></p>{s.came?.map(words => <p className="io-words" key={words}>{words}</p>)}{s.out ? <pre>{s.out}</pre> : <p className="io-words">an empty reply</p>}</>
   return s.out === undefined ? <p className="io-words">no error</p> : <pre>{s.out}</pre>
 }
 

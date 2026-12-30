@@ -4,7 +4,7 @@ import { sha1 } from '@noble/hashes/legacy.js'
 import { sha256, sha512 } from '@noble/hashes/sha2.js'
 import { JArray, Native } from './values.js'
 
-export const CRYPTO_TYPES = ['Mac', 'SecretKeySpec', 'MessageDigest', 'Base64', 'HexFormat', 'StandardCharsets', 'Encoder', 'Decoder']
+export const CRYPTO_TYPES = ['Mac', 'SecretKey', 'SecretKeySpec', 'SecureRandom', 'ByteBuffer', 'MessageDigest', 'Base64', 'HexFormat', 'StandardCharsets', 'Encoder', 'Decoder']
 const HASHES = { 'SHA-1': sha1, 'SHA-256': sha256, 'SHA-512': sha512 }
 
 export function installCrypto(rt) {
@@ -56,10 +56,37 @@ export function installCrypto(rt) {
     formatHex: (_, a) => [...raw(a)].map(b => b.toString(16).padStart(2, '0')).join(''),
   }
 
+  // ---- Numbers as bytes ----
+  const size = { Long: 8, Int: 4, Short: 2 }
+  const buffer = data => new Native('ByteBuffer', { data, at: 0, end: data.length })
+  /** Where the next bytes go or come from, unless a place is given. */
+  const place = (b, length, at, wrong) => { if (at !== undefined) { if (at < 0 || at + length > b.end) raise('IndexOutOfBoundsException', null); return at } if (b.at + length > b.end) raise(wrong, null); b.at += length; return b.at - length }
+  const view = b => new DataView(b.data.buffer, b.data.byteOffset)
+  rt.extraStatics.ByteBuffer = { allocate: n => buffer(new Uint8Array(n)), wrap: a => buffer(raw(a)) }
+  rt.extraMethods.ByteBuffer = {
+    put: (b, v) => { const bits = v instanceof JArray ? raw(v) : [v]; const at = place(b, bits.length, undefined, 'BufferOverflowException'); b.data.set(bits, at); return b },
+    get: (b, v) => { if (!(v instanceof JArray)) return (b.data[place(b, 1, v, 'BufferUnderflowException')] << 24) >> 24; const at = place(b, v.items.length, undefined, 'BufferUnderflowException'); v.items.forEach((_, i) => { v.items[i] = (b.data[at + i] << 24) >> 24 }); return b },
+    putLong: (b, ...v) => { view(b).setBigInt64(place(b, size.Long, v.length > 1 ? v[0] : undefined, 'BufferOverflowException'), BigInt(v.at(-1))); return b }, getLong: (b, at) => rt.long(view(b).getBigInt64(place(b, size.Long, at, 'BufferUnderflowException'))),
+    putInt: (b, ...v) => { view(b).setInt32(place(b, size.Int, v.length > 1 ? v[0] : undefined, 'BufferOverflowException'), v.at(-1)); return b }, getInt: (b, at) => view(b).getInt32(place(b, size.Int, at, 'BufferUnderflowException')),
+    putShort: (b, v) => { view(b).setInt16(place(b, size.Short, undefined, 'BufferOverflowException'), v); return b }, getShort: (b, at) => view(b).getInt16(place(b, size.Short, at, 'BufferUnderflowException')),
+    array: b => bytes(b.data), flip: b => { b.end = b.at; b.at = 0; return b }, rewind: b => { b.at = 0; return b }, remaining: b => b.end - b.at, hasRemaining: b => b.at < b.end, position: b => b.at, capacity: b => b.data.length, limit: b => b.end,
+  }
+
+  // ---- Chance that nobody can foresee ----
+  const chance = (from, to) => { if (from >= to) raise('IllegalArgumentException', from === 0 ? 'bound must be positive' : 'bound must be greater than origin'); return from + Math.floor((crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32) * (to - from)) }
+  rt.extraConstruct.SecureRandom = () => new Native('SecureRandom')
+  rt.extraMethods.SecureRandom = {
+    nextBytes: (_, a) => { const some = crypto.getRandomValues(new Uint8Array(a.items.length)); a.items.forEach((_, i) => { a.items[i] = (some[i] << 24) >> 24 }) },
+    nextInt: (_, a, b) => (a === undefined ? crypto.getRandomValues(new Int32Array(1))[0] : b === undefined ? chance(0, a) : chance(a, b)), nextBoolean: () => chance(0, 2) === 1,
+  }
+  rt.also.SecureRandom = ['Random']
+  rt.also.SecretKeySpec = ['SecretKey', 'Key']
+
   // ---- Hashes and signatures ----
   const unknown = (name, what) => raise('NoSuchAlgorithmException', what === 'Mac' ? `Algorithm ${name} not available` : `${name} MessageDigest not available`)
   rt.extraConstruct.SecretKeySpec = (key, name) => (key.items.length ? new Native('SecretKeySpec', { key: raw(key), name }) : raise('IllegalArgumentException', 'Empty key'))
   rt.extraStatics.Mac = { getInstance: name => { const m = /^HmacSHA(1|256|512)$/i.exec(name); return m ? new Native('Mac', { hash: HASHES[`SHA-${m[1]}`], key: null, parts: [] }) : unknown(name, 'Mac') } }
+  rt.extraMethods.SecretKeySpec = { getAlgorithm: k => k.name, getEncoded: k => bytes(k.key), getFormat: () => 'RAW' }
   rt.extraMethods.Mac = {
     init: (m, key) => { m.key = key.key; m.parts = [] },
     update: (m, a) => { m.parts.push(raw(a)) },

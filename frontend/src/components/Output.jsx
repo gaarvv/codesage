@@ -1,7 +1,7 @@
 import { lazy, Suspense, use, useMemo } from 'react'
 import { lastPart } from '../services/talk.js'
 import { Rich } from './Bits.jsx'
-import { compact } from './compact.js'
+import { cameWith, compact, sentWith } from './compact.js'
 import { Spots } from './fault.js'
 import { Check, Chevron, Cross, Pause } from './Icons.jsx'
 import { marks, offRows } from './marks.js'
@@ -42,7 +42,9 @@ const reply = v => (v === undefined || v === null || v === '' ? 'an empty reply'
 const Asked = ({ of: t }) => (
   <>
     <span><b>{t.method}</b> {t.url}{t.body !== undefined && <> with {typeof t.body === 'string' ? t.body : compact(t.body)}</>}</span>
+    {sentWith(t.headers).map(words => <span className="trace-with" key={words}>{words}</span>)}
     {t.status !== undefined && <span data-tone={t.status >= 400 ? 'bad' : 'good'}><b>{t.status}</b> {reply(t.reply)}</span>}
+    {cameWith(t.came, t.status).map(words => <span className="trace-with" key={words}>{words}</span>)}
     {t.thrown && <span className="trace-why">{t.thrown}</span>}
   </>
 )
