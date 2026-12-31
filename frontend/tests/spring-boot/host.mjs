@@ -41,7 +41,9 @@ export async function compile() {
 
 /** Starts a Java process. The first `next()` resolves once it's ready, and `start(…words)` gives back its answer. */
 export function host(classpath) {
-  const java = spawn('java', ['-XX:TieredStopAtLevel=1', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstdin.encoding=UTF-8', '-cp', classpath, 'host.Host'], { stdio: ['pipe', 'pipe', 'ignore'] })
+  // Hundreds of apps start in this one program, one after the other. Java's 48 MB for compiled code aren't enough for that,
+  // and then apps fail to start with "Out of space in CodeCache".
+  const java = spawn('java', ['-XX:TieredStopAtLevel=1', '-XX:ReservedCodeCacheSize=512m', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstdin.encoding=UTF-8', '-cp', classpath, 'host.Host'], { stdio: ['pipe', 'pipe', 'ignore'] })
   process.on('exit', () => java.kill()) // The apps in it would keep it running for ever.
   const waiting = []
   const lines = []

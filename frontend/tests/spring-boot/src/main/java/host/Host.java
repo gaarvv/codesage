@@ -27,6 +27,13 @@ public class Host {
     @Override public String inspect(String sql) { HEARD.add(sql); return sql; }
   }
 
+  /** What's behind an exception, for the report. It's not compared. */
+  private static String root(Throwable e) {
+    Throwable last = e;
+    while (last.getCause() != null && last.getCause() != last) last = last.getCause();
+    return last == e ? "" : "\nCaused by: " + last;
+  }
+
   public static void main(String[] args) throws Exception {
     ConfigurableApplicationContext app = null;
     int count = 0;
@@ -63,7 +70,7 @@ public class Host {
             @Override public void executionFinished(TestIdentifier id, TestExecutionResult result) {
               if (!id.isTest() && result.getThrowable().isEmpty()) return;
               String home = id.getUniqueId().replaceAll(".*\\[class:[^\\]]*\\.([^\\].]*)\\].*", "$1");
-              told.add(home + "\u0001" + id.getDisplayName() + "\u0001" + result.getStatus() + "\u0001" + result.getThrowable().map(e -> e.getClass().getSimpleName() + ": " + e.getMessage()).orElse(""));
+              told.add(home + "\u0001" + id.getDisplayName() + "\u0001" + result.getStatus() + "\u0001" + result.getThrowable().map(e -> e.getClass().getSimpleName() + ": " + e.getMessage() + root(e)).orElse(""));
             }
           });
           for (String own : List.of(words).subList(2, words.length)) System.clearProperty(own.substring(0, own.indexOf('=')));

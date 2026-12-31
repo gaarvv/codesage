@@ -11,7 +11,8 @@ const inOrder = list => list.sort((a, b) => (a.join() < b.join() ? -1 : 1))
 /** What the command `tests` of Host.java answered, as [test, how it ended, its words]. */
 export const realResults = said => inOrder(said.slice(6).split('\u0002').filter(Boolean).map(one => {
   const [home, name, state, why = ''] = one.split('\u0001')
-  return [`${home} ${name}`, { SUCCESSFUL: 'passes', FAILED: 'fails' }[state] ?? 'is skipped', state === 'FAILED' ? worded(why.replaceAll('\u0003', '\n')) : '']
+  const whole = why.replaceAll('\u0003', '\n')
+  return [`${home} ${name}`, { SUCCESSFUL: 'passes', FAILED: 'fails' }[state] ?? 'is skipped', state === 'FAILED' ? worded(whole) : '', whole.match(/^Caused by: .*/gm)?.at(-1) ?? '']
 }))
 const ourResults = code => inOrder(startApp(code.replaceAll('org.springframework.http.', '')).runTests().map(r => [`${r.home} ${r.title ?? r.name}`, r.skipped ? 'is skipped' : r.ok ? 'passes' : 'fails', r.ok || r.skipped ? '' : worded(`${r.error.obj.cls.name}: ${r.error.obj.message ?? null}`)]))
 
@@ -26,7 +27,7 @@ export function differences({ code, loose = [] }, real) {
     if (at >= 0) { left.splice(at, 1); continue }
     const mine = left.findIndex(o => o[0] === one[0])
     const other = mine >= 0 ? left.splice(mine, 1)[0] : ['', 'isn’t there', '']
-    out.push(`${one[0]}\n    real: ${one[1]} ${inside(one[2])}\n    ours: ${other[1]} ${inside(other[2])}`)
+    out.push(`${one[0]}\n    real: ${one[1]} ${inside(one[2])}${one[3] && `\n          ${one[3]}`}\n    ours: ${other[1]} ${inside(other[2])}`)
   }
   return [...out, ...left.map(([name]) => `only ours has ${name}`)]
 }
