@@ -15,10 +15,12 @@ export function createPool(rt, settings) {
   const most = setting('maximum-pool-size', 10)
   const patience = setting('connection-timeout', 30_000)
   let used = 0
+  const lock = { type: 'Semaphore', ofPool: true, most, get permits() { return most - used } } // as java/turns.js sees it
 
   /** @param begins whether a transaction wants it, or a single question */
   function take(begins) {
-    if (used < most) { used++; return }
+    if (used < most) { used++; rt.turns?.holds(lock); return }
+    rt.turns?.without(lock)
     if (rt.wakes !== undefined && rt.wakes < rt.now() + patience) throw new Later()
     rt.pass(patience)
     const said = `HikariPool-1 - Connection is not available, request timed out after ${patience}ms (total=${most}, active=${most}, idle=0, waiting=0)`
@@ -27,5 +29,5 @@ export function createPool(rt, settings) {
     const hint = `All ${most} connections to the database are taken. Look for whoever keeps one while waiting for something else.`
     rt.throwObject(begins ? rt.makeException('CannotCreateTransactionException', 'Could not open JPA EntityManager for transaction', { cause, hint }) : rt.makeException('DataAccessResourceFailureException', full, { cause, hint }))
   }
-  return { take, give: () => { used-- }, get used() { return used } }
+  return { take, give: () => { used--; rt.turns?.gives(lock) }, get used() { return used } }
 }

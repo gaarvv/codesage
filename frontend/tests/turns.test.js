@@ -150,6 +150,14 @@ describe('Java', () => {
     expect(await java(code('synchronized '), readers)).toMatchObject({ ok: true })
     expect(await java(code('').replace('private int', 'private volatile int'), readers)).toMatchObject({ ok: true })
   })
+  it('lets somebody prepare an object before others can see it', async () => {
+    const both = t => t.together({ start: t2 => t2.make('Board'), callers: [['Ann', b => b.pin()], ['Ben', b => b.readAll()]], judge: () => {} })
+    const board = (pin, lock = 'synchronized ') => `class Note {\n  int seen;\n  Note(int seen) { this.seen = seen; }\n}\nclass Board {\n  private final List<Note> notes = new ArrayList<>();\n${pin}\n  private synchronized void add(Note n) { notes.add(n); }\n  ${lock}int readAll() { return notes.stream().mapToInt(n -> n.seen).sum(); }\n}`
+    expect(await java(board('  void pin() { Note n = new Note(1); n.seen = 2; add(n); }'), both)).toMatchObject({ ok: true })
+    // Once it hangs on the board, everybody can see it.
+    expect((await java(board('  void pin() { Note n = new Note(1); add(n); n.seen = 2; }'), both)).message).toMatch(/^Ann changes seen/)
+    expect((await java(board('  void pin() { Note n = new Note(1); add(n); }', ''), both)).message).toMatch(/can both be in the same ArrayList at once/)
+  })
   it('lets readers in together, but not with a writer', async () => {
     const both = t => t.together({ start: t2 => t2.make('Counter'), callers: [['Ann', c => c.add()], ['Ben', c => c.read()]], judge: () => {} })
     const code = lock => counter(`  private int n;\n  private final ReadWriteLock lock = new ReentrantReadWriteLock();\n  void add() { lock.${lock}().lock(); try { n++; } finally { lock.${lock}().unlock(); } }\n  int read() { lock.readLock().lock(); try { return n; } finally { lock.readLock().unlock(); } }`)

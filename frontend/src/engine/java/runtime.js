@@ -486,6 +486,7 @@ export function createRuntime(program) {
   }
   const layOut = obj => { for (const c of chain(obj.cls)) for (const name of Object.keys(c.native ? {} : spotsOf(c))) obj.f[spotsOf(c)[name].key] = blank(spotsOf(c)[name].decl.type) }
   function finish(obj, args, line, env) {
+    rt.turns?.made(obj)
     layOut(obj)
     build(obj, obj.cls, args, line, env)
     obj.ready = true

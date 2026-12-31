@@ -13,5 +13,6 @@ import production from './production.js'
 import background from './background.js'
 import services from './services.js'
 import events from './events.js'
+import launch from './launch.js'
 
-export const spring = { originals, modules: [m1, m2, objects, m3, m4, memory, m5, m6, m7, m8, production, background, services, events] }
+export const spring = { originals, modules: [m1, m2, objects, m3, m4, memory, m5, m6, m7, m8, production, background, services, events, launch] }

@@ -31,6 +31,8 @@ function follow(rt, stop, guest) {
   const sets = new Map() // the map inside a set -> what the set is called
   const nested = [] // who took a lock while having others: { who, to, line, held }
   const tries = [0, 0]
+  const makers = new Map() // a new object -> who made it, and how often they had given back a lock by then
+  const given = [0, 0] // how often each caller has given back a lock
   let done = 0 // steps of the second caller
   const seen = { line: null, stuck: null, dead: null }
 
@@ -60,7 +62,11 @@ function follow(rt, stop, guest) {
   function wait(lock) {
     if (who) seen.stuck = { line: rt.line, wants: lock, slow: seen.slowly }
     // The first one needs what the second has. If that one waits for the first, it's over for both.
-    else if (seen.stuck?.wants && isWaitedFor(seen.stuck.wants)) seen.dead = [rt.line, seen.stuck.line]
+    else if (seen.stuck?.wants && isWaitedFor(seen.stuck.wants)) {
+      seen.dead = [rt.line, seen.stuck.line]
+      // Who's short of a connection, if it isn't about two locks: the first one, or the second?
+      seen.short = lock?.ofPool ? 0 : seen.stuck.wants.ofPool ? 1 : null
+    }
     gone = true
     throw new Stuck()
   }
@@ -72,8 +78,10 @@ function follow(rt, stop, guest) {
     else if (name === 'set' && args[0] === false && stateOf(target).by[who]) stateOf(target).by[who]--
   }
 
+  /** Nobody else can know an object before its maker has let them into something. That’s what the others are checked for. */
+  const isPrivate = object => { const m = makers.get(object); return m?.who === who && m.given === given[who] }
   function use(object, key, write, plain) {
-    if (!plain || object.ready === false) return
+    if (!plain || object.ready === false || isPrivate(object)) return
     if (!uses.has(object)) uses.set(object, new Map())
     const all = uses.get(object)
     if (!all.has(key)) all.set(key, [])
@@ -91,6 +99,7 @@ function follow(rt, stop, guest) {
       if (!all.has(key)) all.set(key, { entry: true })
       return all.get(key)
     },
+    made(object) { makers.set(object, { who, given: given[who] }) },
     at(object, key, write, decl) { step(); use(object, key, write, !decl?.mods?.has('volatile')) },
     call(target, kind, name, args) {
       if (REDIS.test(kind)) return void (name.startsWith('opsFor') || step())
@@ -112,10 +121,15 @@ function follow(rt, stop, guest) {
       take(lock, places)
       return true
     },
+    /** The connections to the database work like a lock as well: whoever finds none has to wait until the other one is done. */
+    holds: pool => take(pool),
+    gives(pool) { if (!gone) { const { by } = stateOf(pool); by[by[who] ? who : 1 - who]-- } },
+    without(pool) { if (stateOf(pool).by[1 - who] > 0) wait(pool) },
     tryEnter(lock, places) { step(); if (isTaken(lock, places)) { if (++tries[who] > TRIES) wait(lock); return false } take(lock, places); return true },
     /** Anybody may give back a place of a Semaphore, also somebody else's. */
     leave(lock, places = 1) {
       if (gone) return
+      given[who]++
       const has = stateOf(lock)[lock.reads ? 'shared' : 'by']
       const mine = Math.min(places, has[who])
       has[who] -= mine
@@ -181,7 +195,8 @@ export const javaTurns = ({ fresh, where, trace }) => async ({ start, callers, j
     const { seen } = turns
     const fail = message => { trace.push(...own); throw Object.assign(new Error(message), { settled: true }) }
     const story = stop < 0 ? say.inTurn(a, b) : say.between(a, b, where(seen.line))
-    if (seen.dead) fail(say.stuck(a, b, ...seen.dead.map(where)))
+    if (seen.dead && seen.short === 1) fail(say.circle(b, a, ...seen.dead.toReversed().map(where)))
+    if (seen.dead) fail(say[seen.short === 0 ? 'circle' : 'stuck'](a, b, ...seen.dead.map(where)))
     if (seen.stuck?.slow) fail(say.shutOut(a, b, where(seen.line)))
     if (stop < 0 && seen.stuck && seen.kept === undefined) fail(`${b}’s call never ends (${where(seen.stuck.line)}). ${say.HOW} ${story}`)
     if (seen.kept !== undefined && (stop < 0 || !seen.stuck)) fail(`${say.kept(seen.kept ? b : a, 'Unlock in a finally block.')} ${say.HOW} ${story}`)

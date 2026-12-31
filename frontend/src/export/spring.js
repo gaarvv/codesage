@@ -22,7 +22,7 @@ export const PACKAGES = {
   'java.time.temporal': 'ChronoUnit UnsupportedTemporalTypeException',
   'java.time.zone': 'ZoneRulesException',
   'java.util': 'UUID Base64 HexFormat Collection List Set Map Optional ArrayList LinkedList HashSet LinkedHashSet TreeSet HashMap LinkedHashMap TreeMap Arrays Collections Comparator Objects NoSuchElementException Iterator Queue Deque ArrayDeque PriorityQueue Stack SortedMap NavigableMap SortedSet NavigableSet EnumMap EnumSet AbstractMap Random OptionalInt OptionalLong OptionalDouble ConcurrentModificationException EmptyStackException',
-  'java.util.concurrent': 'CancellationException CompletableFuture CompletionException ConcurrentHashMap ConcurrentMap ConcurrentSkipListMap CountDownLatch CopyOnWriteArrayList Callable ExecutionException Executor ExecutorService Executors Future RejectedExecutionException Semaphore ThreadLocalRandom TimeUnit TimeoutException',
+  'java.util.concurrent': 'CancellationException CompletableFuture CompletionException ConcurrentHashMap ConcurrentMap ConcurrentSkipListMap CountDownLatch CopyOnWriteArrayList CyclicBarrier Callable ExecutionException Executor ExecutorService Executors Future RejectedExecutionException Semaphore ThreadLocalRandom TimeUnit TimeoutException',
   'java.util.concurrent.atomic': 'AtomicLong AtomicInteger AtomicBoolean AtomicReference LongAdder',
   'java.util.concurrent.locks': 'Lock ReadWriteLock ReentrantLock ReentrantReadWriteLock',
   'java.util.function': 'Function BiFunction Supplier Consumer BiConsumer Predicate BiPredicate UnaryOperator BinaryOperator BooleanSupplier IntSupplier LongSupplier DoubleSupplier IntPredicate IntFunction IntUnaryOperator IntBinaryOperator IntConsumer LongFunction LongUnaryOperator LongBinaryOperator DoubleUnaryOperator DoubleBinaryOperator DoubleFunction ToIntFunction ToLongFunction ToDoubleFunction ToIntBiFunction ToLongBiFunction ToDoubleBiFunction IntToLongFunction IntToDoubleFunction ObjIntConsumer',
@@ -44,7 +44,7 @@ export const PACKAGES = {
   'org.apache.kafka.common.header.internals': 'RecordHeader RecordHeaders',
   'org.apache.kafka.common.serialization': 'StringSerializer StringDeserializer ByteArraySerializer',
   'org.springframework.boot.kafka.autoconfigure': 'DefaultKafkaProducerFactoryCustomizer DefaultKafkaConsumerFactoryCustomizer',
-  'org.junit.jupiter.api': 'Test BeforeEach AfterEach BeforeAll AfterAll DisplayName Disabled Nested Tag RepeatedTest RepetitionInfo TestInfo Assertions',
+  'org.junit.jupiter.api': 'Test BeforeEach AfterEach BeforeAll AfterAll DisplayName Disabled Nested Tag RepeatedTest RepetitionInfo TestInfo Timeout Assertions',
   'org.junit.jupiter.api.io': 'TempDir',
   'org.junit.jupiter.api.extension': 'ExtendWith ParameterResolutionException',
   'org.junit.jupiter.params': 'ParameterizedTest',
@@ -86,7 +86,7 @@ export const PACKAGES = {
   'org.springframework.security.test.context.support': 'WithAnonymousUser WithMockUser',
   'org.springframework.security.test.web.servlet.request': 'SecurityMockMvcRequestPostProcessors',
   'org.springframework.test.annotation': 'DirtiesContext',
-  'org.springframework.test.context': 'ActiveProfiles TestPropertySource',
+  'org.springframework.test.context': 'ActiveProfiles DynamicPropertyRegistry DynamicPropertySource TestPropertySource',
   'org.springframework.test.context.bean.override.mockito': 'MockitoBean MockitoSpyBean',
   'org.springframework.test.web.servlet': 'MockMvc MvcResult ResultActions ResultMatcher',
   'org.springframework.test.web.servlet.request': 'MockHttpServletRequestBuilder MockMvcRequestBuilders',
@@ -111,7 +111,7 @@ export const PACKAGES = {
   'org.springframework.context.annotation': 'Bean Configuration Import Primary Profile Scope Lazy',
   'org.springframework.core.annotation': 'Order',
   'org.springframework.core.env': 'Environment',
-  'org.springframework.dao': 'DataAccessException DataAccessResourceFailureException DataIntegrityViolationException EmptyResultDataAccessException IncorrectResultSizeDataAccessException InvalidDataAccessApiUsageException CannotAcquireLockException ConcurrencyFailureException OptimisticLockingFailureException PessimisticLockingFailureException QueryTimeoutException',
+  'org.springframework.dao': 'DataAccessException DataAccessResourceFailureException DataIntegrityViolationException EmptyResultDataAccessException IncorrectResultSizeDataAccessException InvalidDataAccessApiUsageException InvalidDataAccessResourceUsageException CannotAcquireLockException ConcurrencyFailureException OptimisticLockingFailureException PessimisticLockingFailureException QueryTimeoutException',
   'org.springframework.data.redis': 'RedisConnectionFailureException RedisSystemException',
   'org.springframework.data.redis.core': 'StringRedisTemplate ValueOperations HashOperations ListOperations SetOperations ZSetOperations DefaultTypedTuple',
   'org.springframework.data.redis.core.ZSetOperations': 'TypedTuple',
@@ -218,7 +218,7 @@ const FROM = new Map(Object.entries(CALLS).flatMap(([home, names]) => names.map(
 /** Such calls in a test, without the ones to methods of its own. */
 function borrowed(plain) {
   const called = [...new Set([...plain.matchAll(/(?<![.\w@])([a-z]\w*)(?=\s*\()/g)].map(m => m[1]))].filter(n => FROM.has(n))
-  const isOwn = n => new RegExp(`(?<=[\\w>\\]])(?<!\\b(?:return|else|throw|new|yield))\\s+${n}\\s*\\(`).test(plain)
+  const isOwn = n => new RegExp(`(?<=[\\w>\\]])(?<!->|\\b(?:return|else|throw|new|yield))\\s+${n}\\s*\\(`).test(plain)
   return called.filter(n => !isOwn(n)).map(n => `static ${FROM.get(n)}.${n}`)
 }
 const isTestFile = (name, plain) => /@(Parameterized|Repeated)?Test\b/.test(plain) || /Tests?\.java$/.test(name)

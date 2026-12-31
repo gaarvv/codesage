@@ -15,7 +15,7 @@ import { redisTools } from './redis/tools.js'
 import { keepLines, listener } from './sse.js'
 import { createSources, exceptThrown, extras, forSuite, inOrder, look, MISFIT, spotIn, spotOf } from './sources.js'
 import { startServices } from './spring/services.js'
-import { castOf } from './world/make.js'
+import { addresses, castOf, homeOf } from './world/make.js'
 import { createWorld } from './world/world.js'
 import { complaintIn, playIn, sceneOf } from './world/scene.js'
 
@@ -208,19 +208,10 @@ export async function grade({ level, code, files, beat = () => {} }) {
     let world
     const trace = []
     try {
-      if (level.services && !test.suite) {
-        world = await openWorld(level, all, test)
-        app = world
-        const tell = e => explain(e, all).message
-        await test.run(sceneOf({ world, level, trace, words: e => uncaught(all, e), spot: e => spotOf(e, all), objectsOf: made => javaObjects(made.app.rt, tell), redis: made => made.app.redis.template }))
-        said ??= { ok: true, logs: app.logs }
-        return { name, group, ok: true, trace }
-      }
-      if (test.suite) return { name, group, ok: true, own: runSuite(test, level.services ? { ...all, list: all.list.filter(f => f.name.startsWith(`${level.services[0]}/`)) } : all) }
-      if (test.refuses || (test.settings && !level.checks)) trace.push(begins(test.settings))
-      if (test.refuses) { trace[0].gave = refusing(test, all); return { name, group, ok: true, trace } }
-      const fresh = steps => { // every check gets a fresh app and a fresh database
-        const made = startApp(all.list, { settings: test.settings, page: level.page, redis: createRedis(), ...(test.at && { world: createWorld({ start: Date.parse(test.at) }) }) })
+      // Every check gets a fresh app and a fresh database. Among several services, it's the learner's one, on its own.
+      const alone = level.services && homeOf(level)
+      const fresh = steps => {
+        const made = startApp(alone ? all.list.filter(f => f.name.startsWith(`${alone}/`)) : all.list, { settings: { ...(alone && addresses(level.services)), ...test.settings }, page: level.page, redis: createRedis(), ...(test.at && { world: createWorld({ start: Date.parse(test.at) }) }) })
         const { request } = client(made, all, steps)
         const tell = e => explain(e, all).message
         const driver = javaObjects(made.rt, tell)
@@ -228,9 +219,20 @@ export async function grade({ level, code, files, beat = () => {} }) {
         own.called(made.redis.template, 'redis')
         return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, listen: listener(request, steps), forward: waits(made, steps), meanwhile: meanwhile({ rt: made.rt, send: request }), assert, logs: made.logs, stop: made.stop, ...own, redis: redisTools(made.redis.server, async () => made.redis.template) } }
       }
+      const twice = { fresh: () => fresh([]), where: all.place, trace }
+      if (level.services && !test.suite) {
+        world = await openWorld(level, all, test)
+        app = world
+        const tell = e => explain(e, all).message
+        await test.run({ ...sceneOf({ world, level, trace, words: e => uncaught(all, e), spot: e => spotOf(e, all), objectsOf: made => javaObjects(made.app.rt, tell), redis: made => made.app.redis.template }), together: javaTurns(twice) })
+        said ??= { ok: true, logs: app.logs }
+        return { name, group, ok: true, trace }
+      }
+      if (test.suite) return { name, group, ok: true, own: runSuite(test, level.services ? { ...all, list: all.list.filter(f => f.name.startsWith(`${level.services[0]}/`)) } : all) }
+      if (test.refuses || (test.settings && !level.checks)) trace.push(begins(test.settings))
+      if (test.refuses) { trace[0].gave = refusing(test, all); return { name, group, ok: true, trace } }
       const main = fresh(trace)
       app = main.app
-      const twice = { fresh: () => fresh([]), where: all.place, trace }
       await test.run({ ...main.t, together: javaTurns(twice), atOnce: atOnce(twice) })
       said ??= { ok: true, logs: app.logs }
       return { name, group, ok: true, trace }

@@ -28,7 +28,17 @@ export function createStore(rt, mapping, settings) {
   let turns = null // follows two requests at the same moment, see crowd.js
   const pool = createPool(rt, settings)
 
-  const ask = sql => { connect(); turns?.step(); said.push(sql); if (loud) rt.log('log', `Hibernate: ${sql}`) }
+  /** What an entity expects, but no script has made. The app starts anyway, and falls over with the first question about it. */
+  const missing = [] // { table, column }, or without a column, if there's no such table
+  function without(sql) {
+    const lost = missing.find(m => new RegExp(`\\b${m.table}\\b`).test(sql) && (!m.column || new RegExp(`[.(,]${m.column}\\b`).test(sql)))
+    if (!lost) return
+    const [name, code, hint] = lost.column
+      ? [`Column "${(new RegExp(`\\b\\w+\\.${lost.column}\\b`).exec(sql)?.[0] ?? lost.column).toUpperCase()}"`, '42122-252', `The table ${lost.table} has: ${schema.get(lost.table).columns.map(c => c.name).join(', ')}.`]
+      : [`Table "${lost.table.toUpperCase()}"`, '42102-252', `No script makes a table called ${lost.table}.`]
+    rt.raise('InvalidDataAccessResourceUsageException', `Could not prepare statement [${name} not found; SQL statement:\n${sql} [${code}]] [${sql}]; SQL [${sql}]`, hint)
+  }
+  const ask = sql => { connect(); turns?.step(); said.push(sql); if (loud) rt.log('log', `Hibernate: ${sql}`); if (missing.length) without(sql) }
   const table = cls => { if (!tables.has(cls.name)) tables.set(cls.name, { cls, rows: new Map(), next: 1, rest: new Map() }); return tables.get(cls.name) }
   const handle = (cls, id) => `${cls.name}:${rt.key(id)}`
   /** Classes that share one table, such as an old and a new version of the same thing. Each sees the columns that it knows. */
@@ -601,6 +611,10 @@ export function createStore(rt, mapping, settings) {
       scripts = applied
       for (const cls of classes) if (made.has(describe(cls).table)) takeRows(cls, made.get(describe(cls).table))
       const mode = settings['spring.jpa.hibernate.ddl-auto'] ?? 'none'
+      for (const { table: name, columns } of classes.map(describe)) {
+        if (!made.has(name)) missing.push({ table: name })
+        else missing.push(...columns.filter(f => !made.get(name).columns.some(c => c.name === f.column)).map(f => ({ table: name, column: f.column })))
+      }
       if (mode === 'validate') classes.forEach(validate)
       else classes.forEach(cls => { try { validate(cls) } catch (e) { rt.log('hint', `${e.message}. Set spring.jpa.hibernate.ddl-auto=validate, and the app won’t even start like this.`) } })
       return

@@ -36,6 +36,7 @@ export const together = {
   waited: (a, b, line, wait) => `${a} was at ${line} when ${b} came. ${b} had to wait (${wait}) until ${a} was done, and went on from there.`,
   rows: (a, b, lineA, lineB) => `Nobody can move any more. ${a} has one row and waits for a second one (${lineA}). ${b} has that one, and waits for ${a}’s (${lineB}). Always take the rows in the same order, whoever asks.`,
   stuck: (a, b, lineA, lineB) => `Nobody can move any more. ${a} has one lock and waits for a second one (${lineA}). ${b} has that one, and waits for ${a}’s (${lineB}). Always take the locks in the same order, whoever asks.`,
+  circle: (a, b, lineA, lineB) => `Nobody can move any more. ${a} has a lock and waits for a connection to the database (${lineA}). ${b} has the last connection, and waits for that lock (${lineB}). Ask the database before you take the lock, or after you’ve given it back.`,
   crossed: (a, b, lineA, lineB) => `${a} and ${b} can get stuck for good. Both need the same two locks, but each of them begins with the other one (${lineA === lineB ? lineA : `${lineA} and ${lineB}`}). Always take the locks in the same order, whoever asks.`,
   kept: (who, fix) => `${who} is done, but never gave the lock back, so nobody gets in any more. ${fix}`,
   shutOut: (a, b, line) => `${b} can’t get in, because ${a} keeps the lock while waiting for something slow (${line}). Give the lock back before that, and take it again afterwards.`,

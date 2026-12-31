@@ -85,7 +85,7 @@ export const EXCEPTIONS = {
   GeneralSecurityException: 'Exception', NoSuchAlgorithmException: 'GeneralSecurityException', InvalidKeyException: 'GeneralSecurityException',
   BeansException: 'RuntimeException', NoSuchBeanDefinitionException: 'BeansException', NoUniqueBeanDefinitionException: 'NoSuchBeanDefinitionException',
   ResponseStatusException: 'RuntimeException', MissingApiVersionException: 'ResponseStatusException', InvalidApiVersionException: 'ResponseStatusException', NotAcceptableApiVersionException: 'InvalidApiVersionException',
-  NoResourceFoundException: 'ServletException', HttpRequestMethodNotSupportedException: 'ServletException', DataAccessException: 'RuntimeException', DataIntegrityViolationException: 'DataAccessException',
+  NoResourceFoundException: 'ServletException', HttpRequestMethodNotSupportedException: 'ServletException', DataAccessException: 'RuntimeException', DataIntegrityViolationException: 'DataAccessException', InvalidDataAccessResourceUsageException: 'DataAccessException',
   MethodArgumentNotValidException: 'Exception', HttpMessageNotReadableException: 'RuntimeException',
   HttpMediaTypeNotSupportedException: 'ServletException', MethodArgumentTypeMismatchException: 'RuntimeException', MissingServletRequestParameterException: 'Exception', HandlerMethodValidationException: 'ResponseStatusException',
   ServletException: 'Exception', ValidationException: 'RuntimeException', ConstraintDefinitionException: 'ValidationException', UnexpectedTypeException: 'ConstraintDeclarationException', ConstraintDeclarationException: 'ValidationException',

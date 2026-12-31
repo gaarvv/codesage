@@ -3,7 +3,8 @@
 /** A question for the rows of one entity, put together bit by bit. */
 export function questionFor(describe, cls) {
   const letters = {}
-  const short = word => { const c = word[0].toLowerCase(); letters[c] = (letters[c] ?? 0) + 1; return `${c}${letters[c]}_0` }
+  /** OldBooking is called ob1_0, and the next one ob2_0. */
+  const short = word => { const c = [...word].filter((l, i, all) => /[a-z]/i.test(l) && (i === 0 || (/[A-Z]/.test(l) && !/[A-Z]/.test(all[i - 1])))).join('').toLowerCase(); letters[c] = (letters[c] ?? 0) + 1; return `${c}${letters[c]}_0` }
   const of = describe(cls)
   const root = { of, as: short(cls.name), fetched: {} }
   const joins = []
