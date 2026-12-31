@@ -1,13 +1,13 @@
 // Runs an example that needs other services around it. `exampleIn` says which:
 // { file, given, peers: { name: routes }, slow: { name: ms }, lose: { name: count } }. Lines like
-// `// POST /orders {"dish": "Soup"}` are sent as requests once it's up.
+// `// POST /orders {"dish": "Soup"}` are sent as requests once it's up, and `// WAIT 2s` lets some time pass.
 import { openDatabase } from '../../src/engine/node/pg.js'
 import { startServices as startNode } from '../../src/engine/node/services.js'
 import { createSources } from '../../src/engine/sources.js'
 import { startServices as startSpring } from '../../src/engine/spring/services.js'
 import { worldTools } from '../../src/engine/world/tools.js'
 
-const REQUEST = /^\s*\/\/\s*(GET|POST|PUT|PATCH|DELETE)\s+(\/\S*)[ \t]*(.*)$/gm
+const REQUEST = /^\s*\/\/\s*(GET|POST|PUT|PATCH|DELETE|WAIT)\s+(\/\S*|\d+s)[ \t]*(.*)$/gm
 
 /** Gives back what it printed, and the answers to the requests. */
 export async function runExample({ language, kind, example, exampleIn: { file, given = [], peers = {}, slow = {}, lose = {}, database } }) {
@@ -26,7 +26,7 @@ export async function runExample({ language, kind, example, exampleIn: { file, g
   const { app, program } = world.find(home).app
   if (/static void main/.test(example)) await world.run(() => app.main())
   else if (program && rest[0] !== 'app.js') { await world.run(() => program.load(rest.join('/'))); await world.forward(20_000) }
-  for (const [, method, url, body] of example.matchAll(REQUEST)) await t.http(method, url, body ? { rawBody: body } : {})
+  for (const [, method, url, body] of example.matchAll(REQUEST)) if (method === 'WAIT') await t.forward(parseInt(url) * 1000); else await t.http(method, url, body ? { rawBody: body } : {})
   await t.settle()
   world.hear?.forEach(f => f())
   const { logs, talk } = world

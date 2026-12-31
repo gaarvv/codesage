@@ -633,6 +633,9 @@ ${controller(`
   @PostMapping("/bill") Bill bill(@RequestBody Bill bill) { return bill; }
   @PostMapping("/tab") Tab tab(@RequestBody Tab tab) { return tab; }`)}`,
     requests: [...[{ number: 1, cents: 5 }, { number: 1, total: 6, tisch: '4' }, { number: 1, sum: 7, table: '5', tip: 2 }, { number: 1, other: 8 }].map(b => ['POST', '/bill', b]), ...[{ name: 'a', total: 6 }, { name: 'b', cents: 7 }, { name: 'c' }].map(b => ['POST', '/tab', b])] },
+  { name: 'a query that names a record without its package', fails: true, code: `${ONLY_BOOK}
+record Pages(String author, long pages) {}
+interface BookRepository extends JpaRepository<Book, Long> { @Query("SELECT NEW Pages(b.author, SUM(b.pages)) FROM Book b GROUP BY b.author") List<Pages> pages(); }` },
   { name: 'a query about a field that is not there', fails: true, code: `${ONLY_BOOK}
 interface Books extends JpaRepository<Book, Long> { @Query("SELECT b FROM Book b WHERE b.size > 3") List<Book> big(); }` },
   { name: 'a transaction that somebody spoilt', code: `@Entity class Code { @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id; @Column(unique = true, nullable = false) private String name; protected Code() {} Code(String name) { this.name = name; } public Long getId() { return id; } public String getName() { return name; } }

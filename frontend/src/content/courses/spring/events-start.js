@@ -21,13 +21,26 @@ class KafkaSetup {
   }
 }
 `
+/** For those who also pass on events as they are, as text. */
+const TEXTS = SETUP.replace(/\}\n$/, `
+  /** Records go out as JSON. What is text already goes out as it is, and isn't packed a second time. */
+  @Bean
+  DefaultKafkaProducerFactoryCustomizer texts() {
+    var byType = new DelegatingByTypeSerializer(Map.of(
+        String.class, new StringSerializer(),
+        byte[].class, new ByteArraySerializer(),
+        Object.class, new JacksonJsonSerializer<>()), true);
+    return factory -> ((DefaultKafkaProducerFactory<Object, Object>) factory).setValueSerializer(byType);
+  }
+}
+`)
 /** The files that every service with Kafka starts with. */
-export const kafkaFiles = (service, more = '') => [file(`${service}/KafkaSetup.java`, SETUP), file(`${service}/application.properties`, `${more}${SETTINGS}`)]
+export const kafkaFiles = (service, more = '', { texts = false } = {}) => [file(`${service}/KafkaSetup.java`, texts ? TEXTS : SETUP), file(`${service}/application.properties`, `${more}${SETTINGS}`)]
 /** What was said in a topic: [key, value], the oldest first. */
 export const said = async (t, topic) => (await t.events(topic)).map(e => [e.key, e.value])
 
 const ORDER = (table, plates, cents) => ({ table, plates, cents, phone: '555-0117' })
-const settled = t => t.settle()
+export const settled = t => t.settle()
 /** Tells the diner about orders: [17, 'Pancakes', 'Coffee']. */
 const orders = (...all) => async t => { for (const [number, ...plates] of all) await t.tell('orders', number, { number, table: '4', plates, cents: 900 }) }
 const rail = (...want) => ['GET /rail', { that: ({ body }) => (JSON.stringify([...body].sort()) === JSON.stringify(want) ? null : `On the rail: ${body.length ? body.join(' | ') : 'nothing'}. It should be: ${want.length ? want.join(' | ') : 'nothing'}.`) }]

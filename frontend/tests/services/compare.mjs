@@ -118,7 +118,7 @@ async function allJava() {
   for (const job of jobs.java) job.homes = Object.fromEntries(job.names.map(name => {
     const files = Object.entries(filesOf(name, job.files)).map(([file, code]) => ({ name: file, code }))
     const text = JSON.stringify(files)
-    if (!packages.has(text)) { packages.set(text, { name: `${name.replaceAll('-', '')}${packages.size + 1}`, settings: files.filter(f => f.name.endsWith('.properties')).flatMap(f => f.code.split('\n').filter(l => /^[\w.]/.test(l))) }); packages.get(text).settings = packages.get(text).settings.map(l => l.replace('=PACKAGE.', `=${packages.get(text).name}.`)); write(packages.get(text).name, files) }
+    if (!packages.has(text)) { packages.set(text, { name: `${name.replaceAll('-', '')}${packages.size + 1}`, settings: files.filter(f => f.name.endsWith('.properties')).flatMap(f => f.code.split('\n').filter(l => /^[\w.]/.test(l))) }); packages.get(text).settings = packages.get(text).settings.map(l => l.replace(/=(PACKAGE|com\.example\.\w+)\./, `=${packages.get(text).name}.`)); write(packages.get(text).name, files) }
     return [name, packages.get(text)]
   }))
   console.log(`Compiling ${packages.size} Java services…`)

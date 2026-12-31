@@ -306,7 +306,12 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
   let what = null
   let made = null
   if (chosen) {
-    if (took('new')) { made = need('name', 'the name of a record').text.split('.').at(-1); need('(') }
+    if (took('new')) {
+      const name = need('name', 'the name of a record').text
+      made = name.split('.').at(-1)
+      if (made === name) wrong(`Could not resolve class '${name}' named for instantiation`, `Leave out NEW ${name}(…), and only choose the values. Spring puts them into the record that the method returns. With NEW, it would have to be the whole name, like com.example.${name}.`)
+      need('(')
+    }
     what = []
     do what.push(choice()); while (took(','))
     if (made) need(')')
