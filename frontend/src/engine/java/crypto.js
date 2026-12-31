@@ -4,7 +4,7 @@ import { sha1 } from '@noble/hashes/legacy.js'
 import { sha256, sha512 } from '@noble/hashes/sha2.js'
 import { JArray, Native } from './values.js'
 
-export const CRYPTO_TYPES = ['Mac', 'SecretKey', 'SecretKeySpec', 'SecureRandom', 'ByteBuffer', 'MessageDigest', 'Base64', 'HexFormat', 'StandardCharsets', 'Encoder', 'Decoder']
+export const CRYPTO_TYPES = ['Mac', 'SecretKey', 'SecretKeySpec', 'SecureRandom', 'ByteBuffer', 'MessageDigest', 'CRC32', 'Base64', 'HexFormat', 'StandardCharsets', 'Encoder', 'Decoder']
 const HASHES = { 'SHA-1': sha1, 'SHA-256': sha256, 'SHA-512': sha512 }
 
 export function installCrypto(rt) {
@@ -58,7 +58,8 @@ export function installCrypto(rt) {
 
   // ---- Numbers as bytes ----
   const size = { Long: 8, Int: 4, Short: 2 }
-  const buffer = data => new Native('ByteBuffer', { data, at: 0, end: data.length })
+  /** Two buffers are equal if the bytes are that are still to come. */
+  const buffer = data => Object.defineProperty(new Native('ByteBuffer', { data, at: 0, end: data.length }), 'same', { get() { return `bytes ${this.data.subarray(this.at, this.end).join()}` } })
   /** Where the next bytes go or come from, unless a place is given. */
   const place = (b, length, at, wrong) => { if (at !== undefined) { if (at < 0 || at + length > b.end) raise('IndexOutOfBoundsException', null); return at } if (b.at + length > b.end) raise(wrong, null); b.at += length; return b.at - length }
   const view = b => new DataView(b.data.buffer, b.data.byteOffset)
@@ -70,6 +71,20 @@ export function installCrypto(rt) {
     putInt: (b, ...v) => { view(b).setInt32(place(b, size.Int, v.length > 1 ? v[0] : undefined, 'BufferOverflowException'), v.at(-1)); return b }, getInt: (b, at) => view(b).getInt32(place(b, size.Int, at, 'BufferUnderflowException')),
     putShort: (b, v) => { view(b).setInt16(place(b, size.Short, undefined, 'BufferOverflowException'), v); return b }, getShort: (b, at) => view(b).getInt16(place(b, size.Short, at, 'BufferUnderflowException')),
     array: b => bytes(b.data), flip: b => { b.end = b.at; b.at = 0; return b }, rewind: b => { b.at = 0; return b }, remaining: b => b.end - b.at, hasRemaining: b => b.at < b.end, position: b => b.at, capacity: b => b.data.length, limit: b => b.end,
+  }
+
+  // ---- Checksums ----
+  const table = Uint32Array.from({ length: 256 }, (_, n) => { for (let i = 0; i < 8; i++) n = n & 1 ? (n >>> 1) ^ 0xedb88320 : n >>> 1; return n >>> 0 })
+  rt.extraConstruct.CRC32 = () => new Native('CRC32', { sum: 0xffffffff })
+  const add = (c, list) => { let { sum } = c; for (const b of list) sum = table[(sum ^ b) & 255] ^ (sum >>> 8); c.sum = sum }
+  rt.extraMethods.CRC32 = {
+    update: (c, v, from, length) => {
+      if (typeof v === 'number') return add(c, [v])
+      if (v instanceof Native) { add(c, v.data.subarray(v.at, v.end)); v.at = v.end; return undefined }
+      if (from < 0 || length < 0 || from + length > v.items.length) raise('ArrayIndexOutOfBoundsException', `Range [${from}, ${from} + ${length}) out of bounds for length ${v.items.length}`)
+      return add(c, from === undefined ? v.items : v.items.slice(from, from + length))
+    },
+    getValue: c => (c.sum ^ 0xffffffff) >>> 0, reset: c => { c.sum = 0xffffffff },
   }
 
   // ---- Chance that nobody can foresee ----

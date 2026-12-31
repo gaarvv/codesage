@@ -1,4 +1,37 @@
 {
+ "waiting with a limit, and who may call": [
+  "true true",
+  "IllegalMonitorStateException: current thread is not owner",
+  "IllegalMonitorStateException: current thread is not owner",
+  "IllegalMonitorStateException: current thread is not owner",
+  "IllegalArgumentException: timeout value is negative",
+  "done"
+ ],
+ "lines, buffers as keys, and a map for several threads": [
+  "0 [a, b] 3 [x, y] 1",
+  "2 2 false true",
+  "{a=1, b=2, c=3} a b {b=2, c=3} {a=1}",
+  "{a=1, c=3, d=4} 4",
+  "NullPointerException: null",
+  "NullPointerException: null"
+ ],
+ "checksums": [
+  "0",
+  "3421780262 cbf43926 -873187034",
+  "18870095",
+  "891568578",
+  "true 0",
+  "ArrayIndexOutOfBoundsException: Range [1, 1 + 5) out of bounds for length 2"
+ ],
+ "numbers in a buffer": [
+  "17 13 30 30",
+  "-2 1234567890123 -56 77 2",
+  "ab false",
+  "BufferUnderflowException: null",
+  "BufferUnderflowException: null",
+  "258 [-1, -1, -1, -1]",
+  "BufferOverflowException: null"
+ ],
  "a class looks at itself": [
   "Loud false true true true true true int[] true",
   "true false true true false",

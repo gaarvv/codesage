@@ -102,7 +102,7 @@ export const MORE_IMPORTS = [
   [/\bAuthorizationFilter\b/, ['org.springframework.security.web.access.intercept.AuthorizationFilter']],
   [/@Json(Alias|Ignore|Property)\b/, ['JsonAlias', 'JsonIgnore', 'JsonProperty'].map(n => `com.fasterxml.jackson.annotation.${n}`)],
   [/\b(JsonMapper|ObjectMapper|JacksonException)\b/, ['tools.jackson.core.JacksonException', 'tools.jackson.databind.ObjectMapper', 'tools.jackson.databind.json.JsonMapper']],
-  [/\bByteBuffer\b/, ['java.nio.ByteBuffer']],
+  [/\bByteBuffer\b/, ['java.nio.ByteBuffer']], [/\bCRC32\b/, ['java.util.zip.CRC32']], [/\bConcurrentSkipListMap\b/, ['java.util.concurrent.ConcurrentSkipListMap']],
   [/\bLazyInitializationException\b/, ['org.hibernate.LazyInitializationException']],
   [/\bJpaSystemException\b/, ['org.springframework.orm.jpa.JpaSystemException']],
   [/\bObjectOptimisticLockingFailureException\b/, ['org.springframework.orm.ObjectOptimisticLockingFailureException']],

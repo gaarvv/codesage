@@ -9,6 +9,9 @@ import { called, didYouMean, EXCEPTIONS, showType } from './values.js'
 const PRIMITIVES = new Set(['int', 'long', 'double', 'float', 'boolean', 'char', 'byte', 'short', 'void', 'var'])
 const LEVELS = ['private', 'package', 'protected', 'public']
 /** What Object has, and nobody may change. */
+/** Every object has a wait(), and it can be interrupted. */
+const isWait = (n, given) => n.name === 'wait' && given.length < 2
+const INTERRUPTED = [{ name: 'InterruptedException', args: [], dims: 0 }]
 const OBJECT_KEEPS = ['getClass()', 'notify()', 'notifyAll()', 'wait()', 'wait(long)', 'wait(long,int)']
 const JOBS = { toString: ['String', 0], equals: ['boolean', 1], hashCode: ['int', 0] } // what every object can do
 const isJob = name => Object.hasOwn(JOBS, name)
@@ -295,9 +298,11 @@ export function check(program, known) {
       }
       const known = inTests?.gives(null, n.name, given, n, fail)
       if (known !== undefined) return known
+      if (isWait(n, given)) { if (isStatic) fail('wait() belongs to an object, so a static method can’t call it', n.line); announce(INTERRUPTED, 'wait()', n.line) }
       return isJob(n.name) ? type(JOBS[n.name][0]) : n.name === 'name' ? type('String') : n.name === 'ordinal' ? type('int') : null
     }
     function callOn(t, n, given) {
+      if (isWait(n, given) && !t.isClass && !(classes.get(t.name) && methodsOf(t, 'wait').length)) { announce(INTERRUPTED, 'wait()', n.line); return type('void') }
       const target = classes.get(t.name)
       const special = !target && inTests?.gives(t.name, n.name, given, n, fail)
       if (special) return special
@@ -400,7 +405,7 @@ export function check(program, known) {
           return swapped(hit.f.type, on.isClass ? null : types.viewed(on, hit.home))
         }
         case 'call': {
-          if (!n.on && !methods.has(n.name) && !openEnded && !['this', 'super', 'getClass', 'hashCode', 'toString', 'equals', 'name', 'ordinal', 'values', 'valueOf'].includes(n.name) && !known.calls?.has(n.name) && !inTests?.calls.has(n.name)) fail(`There is no method called ${n.name}() here`, n.line, typeNames.has(n.name) ? `To create one, write new ${n.name}( … ).` : didYouMean(n.name, [...methods, ...(inTests?.calls ?? [])]))
+          if (!n.on && !methods.has(n.name) && !openEnded && !['this', 'super', 'getClass', 'hashCode', 'toString', 'equals', 'name', 'ordinal', 'values', 'valueOf', 'wait', 'notify', 'notifyAll'].includes(n.name) && !known.calls?.has(n.name) && !inTests?.calls.has(n.name)) fail(`There is no method called ${n.name}() here`, n.line, typeNames.has(n.name) ? `To create one, write new ${n.name}( … ).` : didYouMean(n.name, [...methods, ...(inTests?.calls ?? [])]))
           const on = n.on && expr(n.on, env)
           const given = n.args.map(a => expr(a, env))
           if (!n.on) return ownCall(n, given)
@@ -758,4 +763,4 @@ export function check(program, known) {
 }
 
 /** Classes of the library that a class can extend, or that can be made on the spot. */
-const LIBRARY_CLASSES = new Set(['Object', 'Thread', 'ArrayList', 'LinkedList', 'ArrayDeque', 'PriorityQueue', 'HashMap', 'LinkedHashMap', 'TreeMap', 'HashSet', 'LinkedHashSet', 'TreeSet', 'Stack', 'ConcurrentHashMap', 'InputStream', 'OutputStream', 'Clock'])
+const LIBRARY_CLASSES = new Set(['Object', 'Thread', 'ArrayList', 'LinkedList', 'ArrayDeque', 'PriorityQueue', 'HashMap', 'LinkedHashMap', 'TreeMap', 'ConcurrentSkipListMap', 'HashSet', 'LinkedHashSet', 'TreeSet', 'Stack', 'ConcurrentHashMap', 'InputStream', 'OutputStream', 'Clock'])

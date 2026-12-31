@@ -1,7 +1,7 @@
 // The slice of Java's standard library that the lessons use.
 import { STREAM_TYPES } from './streams.js'
 import { THREAD_TYPES } from './threads.js'
-import { Chr, ClassRef, Dbl, exact, JArray, JEntry, JList, JMap, JOptional, JSet, JStream, JObj, JView, LONG_MAX, Native, num, typeName } from './values.js'
+import { Chr, ClassRef, Dbl, exact, JArray, JEntry, JList, JMap, JOptional, JSet, JStream, JObj, JView, LONG_MAX, Native, num, SHARED, typeName } from './values.js'
 import { JavaError } from './parser.js'
 import { REFLECT_TYPES } from './reflect.js'
 import { UNITS } from './steps.js'
@@ -74,7 +74,7 @@ export function createLibrary(rt) {
     return undefined
   }
   function add(m, k, v) {
-    if (v === null && m.type === 'ConcurrentHashMap') raise('NullPointerException', null, 'A ConcurrentHashMap can’t hold null.')
+    if (v === null && SHARED.has(m.type)) raise('NullPointerException', null, `A ${m.type} can’t hold null.`)
     const e = new JEntry(k, v)
     e.at = asks(m, k) ? `#${(m.added = (m.added ?? 0) + 1)}` : slot(m, k)
     if (m.order === 'hash') {
@@ -94,7 +94,7 @@ export function createLibrary(rt) {
     canChange(m)
     const e = find(m, k)
     if (!e) { add(m, k, v); return null }
-    if (v === null && m.type === 'ConcurrentHashMap') raise('NullPointerException')
+    if (v === null && SHARED.has(m.type)) raise('NullPointerException')
     const was = e.value
     e.value = v
     used(m, e)
@@ -161,7 +161,7 @@ export function createLibrary(rt) {
     if (v instanceof JSet || v instanceof JView) {
       const m = v.map
       const all = mapEntries(m)
-      const calm = m.type === 'ConcurrentHashMap'
+      const calm = SHARED.has(m.type)
       let [i, mod] = [0, m.mod]
       const skip = () => { while (calm && i < all.length && m.data.get(all[i].at) !== all[i]) i++ }
       return {
@@ -210,7 +210,7 @@ export function createLibrary(rt) {
     *map(m) {
       const mod = m.mod
       for (const e of mapEntries(m)) { yield [e.key, e.value]; if (m.order === 'sorted' && m.mod !== mod) changed() }
-      if (m.type !== 'ConcurrentHashMap' && m.mod !== mod) changed()
+      if (!SHARED.has(m.type) && m.mod !== mod) changed()
     },
     *stream(s) { for (const v of take(s)) yield [v] },
     of: c => (c instanceof JMap ? rounds.map(c) : c instanceof JStream ? rounds.stream(c) : c instanceof JList || c instanceof JSet || c instanceof JView ? rounds.collection(c) : null),
@@ -318,7 +318,7 @@ export function createLibrary(rt) {
     return v
   }
   /** Runs a function that must not change the map itself. */
-  const undisturbed = (m, action) => { const mod = m.mod; const v = action(); if (m.mod !== mod && !(rt.turns && m.type === 'ConcurrentHashMap')) changed(); return v }
+  const undisturbed = (m, action) => { const mod = m.mod; const v = action(); if (m.mod !== mod && !(rt.turns && SHARED.has(m.type))) changed(); return v }
   const mapTable = {
     size: m => m.data.size, isEmpty: m => m.data.size === 0,
     get: (m, k) => used(m, find(m, k))?.value ?? null,
@@ -522,7 +522,7 @@ export function createLibrary(rt) {
       substring: (s, a, b = s.length) => (a < 0 || b > s.length || a > b ? text(`begin ${a}, end ${b}, length ${s.length}`) : s.slice(a, b)),
       charAt: (s, i) => (i < 0 || i >= s.length ? text(`Index ${i} out of bounds for length ${s.length}`) : new Chr(s[i])),
       split: (s, x, most) => { const parts = s.split(pattern(x)); if (most > 0 && parts.length > most) { let rest = s; for (let i = 0; i < most - 1; i++) rest = rest.replace(pattern(x), '\0').split('\0').slice(1).join('\0'); return array([...parts.slice(0, most - 1), rest], 'String') } if (!most) while (parts.length > 1 && parts.at(-1) === '') parts.pop(); return array(parts, 'String') },
-      formatted: (s, ...a) => format(s, a), compareTo: (s, x) => gap(s, x), compareToIgnoreCase: (s, x) => gap(s.toLowerCase(), x.toLowerCase()), lines: s => new JStream(s.split('\n')),
+      formatted: (s, ...a) => format(s, a), compareTo: (s, x) => gap(s, x), compareToIgnoreCase: (s, x) => gap(s.toLowerCase(), x.toLowerCase()), lines: s => new JStream(s === '' ? [] : s.replace(/(\r\n|\r|\n)$/, '').split(/\r\n|\r|\n/)),
       chars: s => new JStream([...s].map(c => c.charCodeAt(0)), 'int'), toCharArray: s => array([...s].map(c => new Chr(c)), 'char'), codePointAt: (s, i) => s.codePointAt(i), getBytes: s => rt.bytesOf(s),
     },
     number: {
@@ -670,7 +670,15 @@ export function createLibrary(rt) {
       toUpperCase: c => new Chr(c.v.toUpperCase()), toLowerCase: c => new Chr(c.v.toLowerCase()), getNumericValue: c => (/\d/.test(c.v) ? Number(c.v) : /[a-z]/i.test(c.v) ? c.v.toLowerCase().charCodeAt(0) - 87 : -1), toString: c => str(c), valueOf: c => c, compare: (a, b) => num(a) - num(b),
     },
     LoggerFactory: { getLogger: () => new Native('Logger') },
-    System: { currentTimeMillis: () => rt.now(), nanoTime: () => rt.now() * 1e6, lineSeparator: () => '\n', identityHashCode: v => rt.identity(v) },
+    System: {
+      arraycopy: (from, a, to, b, n) => {
+        const wrong = (which, last, length) => raise('ArrayIndexOutOfBoundsException', `arraycopy: last ${which} index ${last} out of bounds for length ${length}`)
+        if (a < 0 || b < 0 || n < 0) raise('ArrayIndexOutOfBoundsException')
+        if (a + n > from.items.length) wrong('source', a + n, from.items.length)
+        if (b + n > to.items.length) wrong('destination', b + n, to.items.length)
+        from.items.slice(a, a + n).forEach((v, i) => { to.items[b + i] = v })
+      },
+      currentTimeMillis: () => rt.now(), nanoTime: () => rt.now() * 1e6, lineSeparator: () => '\n', identityHashCode: v => rt.identity(v) },
     Thread: { sleep: ms => { rt.turns?.pause(num(ms)); rt.whileWaiting?.(num(ms)); rt.pass(num(ms)) }, currentThread: () => new Native('Thread') }, ThreadLocalRandom: { current: () => construct.Random() },
   }
   statics.IntStream.of = (...a) => new JStream(a.length === 1 && a[0] instanceof JArray ? a[0].items : a, 'int')
@@ -698,7 +706,7 @@ export function createLibrary(rt) {
     ArrayList: listFrom('ArrayList'), LinkedList: listFrom('LinkedList'), CopyOnWriteArrayList: listFrom('CopyOnWriteArrayList'), ArrayDeque: listFrom('ArrayDeque'), Stack: () => list([], 'Stack'),
     PriorityQueue: (...a) => { const c = a.at(-1); const l = Object.assign(list([], 'PriorityQueue'), { by: null }); const from = bare(c); if (from instanceof JList || from instanceof JSet || from instanceof JView) { l.items = [...itemsOf(from)]; l.by = from.by ?? from.map?.by ?? null; heapify(l) } else if (c && typeof c !== 'number') l.by = c; return l },
     HashSet: setFrom('hash', 'HashSet'), LinkedHashSet: setFrom('linked', 'LinkedHashSet'), TreeSet: setFrom('sorted', 'TreeSet'),
-    HashMap: mapFrom('hash', 'HashMap'), LinkedHashMap: mapFrom('linked', 'LinkedHashMap'), ConcurrentHashMap: mapFrom('hash', 'ConcurrentHashMap'), TreeMap: mapFrom('sorted', 'TreeMap'), EnumMap: mapFrom('sorted', 'EnumMap'),
+    HashMap: mapFrom('hash', 'HashMap'), LinkedHashMap: mapFrom('linked', 'LinkedHashMap'), ConcurrentHashMap: mapFrom('hash', 'ConcurrentHashMap'), TreeMap: mapFrom('sorted', 'TreeMap'), ConcurrentSkipListMap: mapFrom('sorted', 'ConcurrentSkipListMap'), EnumMap: mapFrom('sorted', 'EnumMap'),
     AtomicLong: (v = 0) => new Native('AtomicLong', { value: v }), AtomicInteger: (v = 0) => new Native('AtomicInteger', { value: v }), AtomicBoolean: (v = false) => new Native('AtomicBoolean', { value: v }), AtomicReference: (v = null) => new Native('AtomicReference', { value: v }), LongAdder: () => new Native('LongAdder', { value: 0 }),
     ReentrantLock: () => new Native('ReentrantLock', { holds: 0 }), Semaphore: n => new Native('Semaphore', { permits: num(n), most: num(n) }), ReentrantReadWriteLock: () => { const pair = new Native('ReentrantReadWriteLock'); return Object.assign(pair, { read: new Native('ReentrantLock', { holds: 0, pair, reads: true }), write: new Native('ReentrantLock', { holds: 0, pair }) }) },
     StringBuilder: (v = '') => new Native('StringBuilder', { text: typeof v === 'number' ? '' : str(v) }), String: (v = '') => (v instanceof JArray ? v.items.map(str).join('') : str(v)), Object: () => new JObj({ name: 'Object', kind: 'class', supers: [], methods: [], fields: [], annotations: [], mods: new Set(), nested: [] }),
@@ -739,7 +747,7 @@ const IDENTITY = new Set(['ArrayDeque', 'PriorityQueue']) // these two are only 
 /** Which table a declared type may use. A List made of a LinkedList still only does what a List does. */
 export const TABLES = {
   String: 'String', List: 'List', ArrayList: 'List', CopyOnWriteArrayList: 'List', LinkedList: 'LinkedList', Stack: 'Stack', Queue: 'Queue', PriorityQueue: 'PriorityQueue', Deque: 'Deque', ArrayDeque: 'Deque', Collection: 'Collection',
-  Set: 'Set', HashSet: 'Set', LinkedHashSet: 'LinkedSet', EnumSet: 'Set', TreeSet: 'SortedSet', SortedSet: 'SortedSet', NavigableSet: 'SortedSet', Map: 'Map', HashMap: 'Map', LinkedHashMap: 'LinkedMap', ConcurrentHashMap: 'Map', ConcurrentMap: 'Map', EnumMap: 'Map', TreeMap: 'SortedMap', SortedMap: 'SortedMap', NavigableMap: 'SortedMap',
+  Set: 'Set', HashSet: 'Set', LinkedHashSet: 'LinkedSet', EnumSet: 'Set', TreeSet: 'SortedSet', SortedSet: 'SortedSet', NavigableSet: 'SortedSet', Map: 'Map', HashMap: 'Map', LinkedHashMap: 'LinkedMap', ConcurrentHashMap: 'Map', ConcurrentMap: 'Map', EnumMap: 'Map', TreeMap: 'SortedMap', ConcurrentSkipListMap: 'SortedMap', SortedMap: 'SortedMap', NavigableMap: 'SortedMap',
   Iterator: 'Iterator', Entry: 'Entry', Optional: 'Optional', OptionalInt: 'OptionalNumber', OptionalLong: 'OptionalNumber', OptionalDouble: 'OptionalNumber', Stream: 'Stream', IntStream: 'NumberStream', LongStream: 'NumberStream', DoubleStream: 'NumberStream',
   AtomicInteger: 'AtomicInteger', AtomicLong: 'AtomicLong', AtomicBoolean: 'AtomicBoolean', AtomicReference: 'AtomicReference', LongAdder: 'LongAdder', Lock: 'ReentrantLock', ReentrantLock: 'ReentrantLock', ReadWriteLock: 'ReadWriteLock', ReentrantReadWriteLock: 'ReadWriteLock', Semaphore: 'Semaphore', StringBuilder: 'StringBuilder', Random: 'Random',
 }

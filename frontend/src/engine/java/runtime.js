@@ -8,7 +8,7 @@ import { installSteps } from './steps.js'
 import { installThreads, THREAD_TYPES } from './threads.js'
 import { installTime, TIME_TYPES } from './time.js'
 import { ABOVE, FACES, under } from './types.js'
-import { called, Chr, ClassRef, Dbl, didYouMean, exact, EXCEPTIONS, isNumber, JArray, JEntry, JList, JMap, JObj, JOptional, JSet, JStream, JView, LONG_MAX, Native, num, showType, Thrown, typeName } from './values.js'
+import { called, Chr, ClassRef, Dbl, didYouMean, exact, EXCEPTIONS, isNumber, JArray, JEntry, JList, JMap, JObj, JOptional, JSet, JStream, JView, LONG_MAX, Native, num, SHARED, showType, Thrown, typeName } from './values.js'
 
 const SMALL = { int: 32, Integer: 32, short: 16, Short: 16, byte: 8, Byte: 8 }
 const WHOLE = new Set([...Object.keys(SMALL), 'long', 'Long'])
@@ -385,10 +385,36 @@ export function createRuntime(program) {
   const scope = (parent, over = {}) => ({ vars: new Map(), parent, self: parent?.self ?? null, cls: parent?.cls ?? null, outer: parent?.outer ?? null, ...over })
   const inside = (self, cls) => scope(null, { self, cls, outer: self?.around?.get(cls) ?? null })
   /** Only one caller at a time gets past a lock. `rt.turns` plays several callers through. */
+  const keys = [] // the locks that somebody is inside of: { lock, thread }
   function alone(lock, go) {
-    if (!rt.turns) return go()
-    rt.turns.enter(lock)
-    try { return go() } finally { rt.turns.leave(lock) }
+    rt.turns?.enter(lock)
+    keys.push({ lock, thread: rt.thread() })
+    try { return go() } finally { keys.pop(); rt.turns?.leave(lock) }
+  }
+  /** wait() and notifyAll(): whoever waits gives the lock back, until somebody calls, or until time is up. */
+  const waiting = new Map() // the lock -> all who wait
+  const SIGNALS = new Set(['wait', 'notify', 'notifyAll'])
+  function signal(lock, name, args) {
+    if (args.length > (name === 'wait' ? 1 : 0) || (args.length && typeof args[0] !== 'number')) return NO
+    if (!keys.some(k => k.lock === lock && k.thread === rt.thread())) throwObject(makeException('IllegalMonitorStateException', 'current thread is not owner', { hint: `Only whoever has the lock may call ${name}(). Put it into a synchronized method, or into synchronized (…) { … } with the same object.` }))
+    const all = waiting.get(lock) ?? []
+    if (name !== 'wait') { for (const w of name === 'notify' ? all.slice(0, 1) : [...all]) { w.called = true; all.splice(all.indexOf(w), 1) } return undefined }
+    if (args[0] < 0) raise('IllegalArgumentException', 'timeout value is negative')
+    const limit = args[0] || undefined
+    const me = { called: false }
+    const { line } = rt
+    waiting.set(lock, all)
+    all.push(me)
+    const times = rt.turns?.letGo(lock)
+    rt.turns?.pause(0)
+    if (!me.called) rt.whileWaiting?.(limit ?? Infinity)
+    if (!me.called && rt.waitUntil) rt.waitUntil(() => me.called, limit)
+    else if (!me.called && limit) rt.pass(limit)
+    if (!me.called) all.splice(all.indexOf(me), 1)
+    rt.line = line
+    if (!me.called && !limit) throw new JavaError('This waits for a notifyAll() that never comes', line, 'Whoever changes something that others wait for has to call notifyAll() afterwards, with the same lock.')
+    if (times) rt.turns.enter(lock, times)
+    return undefined
   }
 
   let depth = 0
@@ -548,7 +574,7 @@ export function createRuntime(program) {
     if (rt.turns) rt.turns.call(target, kind, name, args)
     const extra = name === 'remove' && args.length === 1 && node?.byValue !== undefined && ['List', 'LinkedList', 'Stack'].includes(kind) ? [node.byValue] : []
     const run = () => tableOf(kind)[name](target, ...args, ...extra)
-    return rt.turns && target.type === 'ConcurrentHashMap' && BY_KEY.has(name) ? alone(rt.turns.entry(target, library.slot(target, args[0])), run) : run()
+    return rt.turns && SHARED.has(target.type) && BY_KEY.has(name) ? alone(rt.turns.entry(target, library.slot(target, args[0])), run) : run()
   }
   /** Methods an object has without anybody writing them. */
   function builtIn(target, name, args, node) {
@@ -586,6 +612,7 @@ export function createRuntime(program) {
     if (name === 'equals' && args.length === 1) return equals(target, args[0])
     if (name === 'toString' && !args.length) return str(target)
     if (name === 'hashCode' && !args.length) return rt.hash(target)
+    if (SIGNALS.has(name)) return signal(target, name, args)
     if (name === 'getClass' && !args.length) return target.home ? homed(refOf(typeName(target), target.cls), target.home) : refOf(typeName(target), target.cls ?? null)
     return NO
   }

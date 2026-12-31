@@ -38,6 +38,60 @@ class Square extends Shape { double area() { return 4; } }`
 const tried = body => `try { ${body} } catch (ReflectiveOperationException e) { say(e.getClass().getSimpleName(), e.getMessage(), e.getCause()); } catch (RuntimeException e) { say(e.getClass().getSimpleName(), e.getMessage()); }`
 
 export const JAVA = [
+  java('waiting with a limit, and who may call', `
+    Object lock = new Object();
+    long began = System.currentTimeMillis();
+    synchronized (lock) { lock.wait(120); }
+    long took = System.currentTimeMillis() - began;
+    say(took >= 119, took < 1000);
+    fails(() -> lock.notifyAll());
+    fails(() -> lock.notify());
+    fails(() -> { try { lock.wait(5); } catch (InterruptedException e) { throw new IllegalStateException(e); } });
+    synchronized (this) { notify(); notifyAll(); fails(() -> { try { wait(-1); } catch (InterruptedException e) { throw new IllegalStateException(e); } }); }
+    synchronized (lock) { synchronized (this) { lock.notifyAll(); } }
+    say("done");`),
+  java('lines, buffers as keys, and a map for several threads', `
+    say("".lines().count(), "a\\nb\\n".lines().toList(), "a\\n\\nb".lines().count(), "x\\r\\ny".lines().toList(), "\\n".lines().count());
+    Map<ByteBuffer, Integer> seen = new HashMap<>();
+    seen.put(ByteBuffer.wrap("ab".getBytes()), 1);
+    seen.put(ByteBuffer.wrap("ab".getBytes()), 2);
+    seen.put(ByteBuffer.wrap("abc".getBytes()), 3);
+    say(seen.size(), seen.get(ByteBuffer.wrap("ab".getBytes())), seen.containsKey(ByteBuffer.wrap("b".getBytes())), ByteBuffer.wrap("ab".getBytes()).equals(ByteBuffer.wrap("ab".getBytes())));
+    ConcurrentSkipListMap<String, Integer> sorted = new ConcurrentSkipListMap<>(Map.of("b", 2, "a", 1, "c", 3));
+    say(sorted, sorted.firstKey(), sorted.floorKey("bb"), sorted.tailMap("b"), sorted.headMap("b"));
+    for (String k : sorted.keySet()) { if (k.equals("a")) sorted.remove("b"); }
+    say(sorted, sorted.computeIfAbsent("d", k -> 4));
+    fails(() -> sorted.put("x", null));
+    fails(() -> sorted.put(null, 1));`),
+  java('checksums', `
+    CRC32 sum = new CRC32();
+    say(sum.getValue());
+    sum.update("123456789".getBytes(StandardCharsets.UTF_8));
+    say(sum.getValue(), Long.toHexString(sum.getValue()), (int) sum.getValue());
+    sum.update(65);
+    say(sum.getValue());
+    sum.reset();
+    sum.update("xabcx".getBytes(), 1, 3);
+    say(sum.getValue());
+    CRC32 other = new CRC32();
+    ByteBuffer three = ByteBuffer.wrap("abc".getBytes());
+    other.update(three);
+    say(other.getValue() == sum.getValue(), three.remaining());
+    CRC32 bad = new CRC32();
+    fails(() -> bad.update(new byte[2], 1, 5));`),
+  java('numbers in a buffer', `
+    ByteBuffer b = ByteBuffer.allocate(30);
+    b.putInt(-2).putLong(1234567890123L).put((byte) 200).putShort((short) 77).put("ab".getBytes());
+    say(b.position(), b.remaining(), b.limit(), b.capacity());
+    b.flip();
+    say(b.getInt(), b.getLong(), b.get(), b.getShort(), b.remaining());
+    byte[] two = new byte[2];
+    b.get(two);
+    say(new String(two), b.hasRemaining());
+    fails(() -> b.get());
+    fails(() -> b.getInt());
+    say(ByteBuffer.wrap(new byte[]{0, 0, 1, 2}).getInt(), Arrays.toString(ByteBuffer.allocate(4).putInt(-1).array()));
+    fails(() -> ByteBuffer.allocate(3).putInt(1));`),
   java('a class looks at itself', `
     Class<?> loud = Loud.class;
     say(loud.getSimpleName(), loud.isInterface(), Speaker.class.isInterface(), Card.class.isRecord(), Mood.class.isEnum(), Secret.class.isAnnotation(), int.class.isPrimitive(), int[].class.getSimpleName(), Loud[].class.isArray());

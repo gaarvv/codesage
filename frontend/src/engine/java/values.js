@@ -15,6 +15,9 @@ export class JEntry { constructor(key, value) { this.key = key; this.value = val
  * Maps find things by Java equality, so they file entries under a text key. `order` is
  * linked (as they were added), hash (as a real HashMap would show them) or sorted, then `by` can hold a comparator.
  */
+/** Maps that several threads may use at the same time. */
+export const SHARED = new Set(['ConcurrentHashMap', 'ConcurrentSkipListMap'])
+
 export class JMap {
   constructor(order = 'linked', type = 'Map', fixed = false) { this.data = new Map(); this.order = order; this.type = type; this.fixed = fixed; this.mod = 0; this.room = 16; this.by = null }
 }

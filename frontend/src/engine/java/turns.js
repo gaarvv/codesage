@@ -3,7 +3,7 @@
 // step, each time in a fresh program. That finds what goes wrong between looking and
 // doing. What no order shows, but real threads can still break, is found by looking
 // which locks were held: two callers who use the same thing must have one in common.
-import { JList, JMap, JSet, JView, Native } from './values.js'
+import { JList, JMap, JSet, JView, Native, SHARED } from './values.js'
 import { outcome, PATIENCE, together as say, verdict } from '../turns.js'
 
 /** Stops a caller for good. No catch or finally of the learner's code gets to see it. */
@@ -18,7 +18,7 @@ const ATOMIC = /^Atomic|^LongAdder$/
 const REDIS = /^(StringRedisTemplate|(Value|Hash|List|Set|ZSet)Operations)$/
 /** A view of a map, or a part of a list, is that map or list. */
 const whole = v => (v instanceof JView || v instanceof JSet ? v.map : v instanceof JList && v.whole ? whole(v.whole) : v)
-const isPlain = v => (v instanceof JMap ? v.type !== 'ConcurrentHashMap' : v instanceof JList ? v.type !== 'CopyOnWriteArrayList' : v instanceof Native && v.type === 'StringBuilder') && !v.guarded && !v.fixed
+const isPlain = v => (v instanceof JMap ? !SHARED.has(v.type) : v instanceof JList ? v.type !== 'CopyOnWriteArrayList' : v instanceof Native && v.type === 'StringBuilder') && !v.guarded && !v.fixed
 
 /** Follows both callers. `stop` is the step of the first one at which `guest` runs the second. */
 function follow(rt, stop, guest) {
@@ -121,6 +121,8 @@ function follow(rt, stop, guest) {
       has[who] -= mine
       has[1 - who] = Math.max(0, has[1 - who] - (places - mine))
     },
+    /** Whoever waits for a signal gives the lock back completely. This says how often it was taken. */
+    letGo(lock) { const s = stateOf(lock); const times = s.by[who]; s.by[who] = 0; return times },
     pause(ms) {
       if (who || came || steps++ !== stop) return
       seen.slowly = ms >= SLOW
