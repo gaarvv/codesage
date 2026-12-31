@@ -15,6 +15,7 @@ p { margin: 0; }
 button:hover:not(:disabled) { background: #153d4e; }
 button.quiet:hover:not(:disabled) { background: #e3ecee; }
 [hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dim { color: var(--dim); }
 
 /* The sign above the belt, as in every airport. */
@@ -72,27 +73,27 @@ li button { flex: none; padding: .3rem .7rem; }
 .scan { background: var(--scan); } .load { background: var(--load); } .gate { background: var(--gate); } .sweep { background: var(--sweep); } .other { background: #59656b; }
 
 /* The board with the flaps. */
-.board { grid-column: 1 / -1; padding: .95rem 1.05rem 1.05rem; background: #20282c; color: #f3f5f2; }
+.board { grid-column: 1 / -1; min-width: 0; padding: .95rem 1.05rem 1.05rem; background: #20282c; color: #f3f5f2; }
 .board .dim { color: #b9c4c7; }
-.board .scroll { overflow-x: auto; }
+
 .board table { width: 100%; margin: .5rem 0 .8rem; border-collapse: separate; border-spacing: 0 .3rem; }
 .board th { padding: 0 .6rem; color: #b9c4c7; font-weight: 400; text-align: left; }
-.board td { padding: .35rem .6rem; background: linear-gradient(#353f44 50%, #2d363a 50%); color: var(--sign); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.board td:last-child { width: 1%; background: none; padding-right: 0; }
+.board tbody td { padding: .35rem .6rem; background: linear-gradient(#353f44 50%, #2d363a 50%); color: var(--sign); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.board tbody td:last-child:not(:first-child) { width: 1%; background: none; padding-right: 0; }
 .board td button { padding: .2rem .6rem; background: transparent; color: #f3f5f2; box-shadow: inset 0 0 0 1px #8d9a9f; font-weight: 500; }
 .board button { background: var(--sign); color: var(--ink); }
 .board button:hover:not(:disabled) { background: #ffd65f; color: var(--ink); }
 .board :focus-visible { outline-color: var(--sign); }
 form { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
 form label { display: grid; gap: .15rem; font-size: .92rem; }
-form input { width: 10.5rem; max-width: 100%; }
+form input { width: 10.5rem; max-width: 100%; color: var(--ink); }
 
 .all { padding: 1rem 1.25rem 0; }
 summary { cursor: pointer; color: var(--main); font-weight: 600; }
 .all table { width: 100%; margin-top: .5rem; border-collapse: collapse; background: var(--paper); font-variant-numeric: tabular-nums; }
 .all th, .all td { padding: .35rem .6rem; border-bottom: 1px solid var(--line); text-align: left; font-weight: 400; vertical-align: top; }
 .all thead th { color: var(--dim); }
-.scroll { overflow-x: auto; }
+.scroll { position: relative; overflow-x: auto; }
 
 @media (max-width: 40rem) {
   .sign { padding: .7rem .85rem; gap: .7rem; } .sign svg { width: 2.6rem; height: 2.6rem; } h1 { font-size: 1.7rem; } .sign p { font-size: .95rem; line-height: 1.35; }
@@ -132,7 +133,7 @@ summary { cursor: pointer; color: var(--main); font-weight: 600; }
     <section class="room lost"><h2>Lost property</h2><ul id="lost"></ul></section>
     <section class="board">
       <h2>Timetable</h2>
-      <div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">When</th><th scope="col">Next time</th><th scope="col"><span class="dim">&nbsp;</span></th></tr></thead><tbody id="repeats"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th scope="col">What</th><th scope="col">When</th><th scope="col">Next time</th><td></td></tr></thead><tbody id="repeats"></tbody></table></div>
       <form id="plan">
         <label>Name<input id="name" required value="Sweep the hall"></label>
         <label>Minute, hour, day, month, weekday<input id="cron" required value="* * * * *" spellcheck="false" autocomplete="off"></label>
@@ -141,7 +142,7 @@ summary { cursor: pointer; color: var(--main); font-weight: 600; }
     </section>
     <section class="room" style="grid-column: 1 / -1"><h2>Done</h2><ul id="done"></ul></section>
   </div>
-  <details class="all"><summary>All jobs in a table</summary><div class="scroll"><table>
+  <details class="all"><summary>All jobs in a table</summary><div class="scroll" tabindex="0" role="region" aria-label="All jobs"><table>
     <thead><tr><th scope="col">Job</th><th scope="col">What</th><th scope="col">State</th><th scope="col">Tries</th><th scope="col">Porter</th><th scope="col">Last error</th></tr></thead><tbody id="table"></tbody></table></div>
   </details>
 </main>
@@ -204,7 +205,7 @@ const handsOf = name => {
 
 // ---- The suitcases ----
 const suitcase = job => {
-  const it = el('button', { type: 'button', class: 'case' }, picture('<svg viewBox="0 0 50 40" aria-hidden="true"><path d="M17 9V5a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v4" fill="none" stroke="#1c2529" stroke-width="3"/><rect y="8" width="50" height="32" rx="5" fill="var(--' + kind(job) + ', #59656b)"/><path d="M9 8v32M41 8v32" stroke="#fff" stroke-opacity=".32" stroke-width="3"/></svg>'), el('b', {}, String(job.id)), el('em', { hidden: '' }))
+  const it = el('button', { type: 'button', class: 'case' }, picture('<svg viewBox="0 0 50 40" aria-hidden="true"><path d="M17 9V5a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v4" fill="none" stroke="#1c2529" stroke-width="3"/><rect y="8" width="50" height="32" rx="5" fill="var(--' + kind(job) + ', #59656b)"/><path d="M9 8v32M41 8v32" stroke="#fff" stroke-opacity=".32" stroke-width="3"/></svg>'), el('span', { class: 'sr' }, 'Job '), el('b', {}, String(job.id)), el('span', { class: 'sr' }), el('em', { hidden: '' }))
   it.onclick = () => { chosen = chosen === job.id ? null : job.id; draw() }
   $('cases').append(it)
   return { it, x: null, y: null }
@@ -257,13 +258,14 @@ function draw() {
   for (const [id, one] of cases) {
     if (!here.has(id) && !one.gone) { one.gone = true; one.it.classList.add('gone'); one.it.disabled = true; setTimeout(() => { if (cases.get(id) === one) cases.delete(id); one.it.remove() }, calm ? 0 : 700) }
     const job = hall.belt.find(j => j.id === id)
-    if (job) { one.it.setAttribute('aria-label', 'Job ' + id + ', ' + what(job) + ', ' + (job.state === 'RUNNING' ? 'done by ' + job.porter : 'waiting')); one.it.setAttribute('aria-pressed', String(chosen === id)); one.it.classList.toggle('chosen', chosen === id) }
+    if (job) { one.it.querySelector('b + .sr').textContent = ', ' + what(job) + (job.state === 'RUNNING' ? ', in the hands of ' + job.porter : ', waiting') + ' '; one.it.setAttribute('aria-pressed', String(chosen === id)); one.it.classList.toggle('chosen', chosen === id) }
   }
   $('empty').hidden = here.size > 0
   const rest = waiting.length - Math.min(waiting.length, MOST)
   $('more').hidden = !rest
   $('more').textContent = 'and ' + rest + ' more'
 
+  for (const job of hall.belt) if (job.state === 'RUNNING' && !NAMES.includes(job.porter)) { NAMES.push(job.porter); hire() } // From another copy of the app.
   NAMES.forEach(name => {
     const jobs = hall.belt.filter(job => job.state === 'RUNNING' && job.porter === name)
     const now = jobs.at(-1)
@@ -277,13 +279,13 @@ function draw() {
 
   fill('blocked', hall.belt.filter(job => job.state === 'BLOCKED').map(job => row(job, what(job), 'waits for ' + job.after.filter(id => hall.belt.some(j => j.id === id)).join(', '))), 'Nobody has to wait for anybody.')
   fill('lost', hall.belt.filter(job => job.state === 'LOST').map(job => {
-    const button = el('button', { class: 'quiet', 'aria-label': 'Put job ' + job.id + ' back' }, 'Put back')
+    const button = el('button', { class: 'quiet' }, 'Put back', el('span', { class: 'sr' }, ' job ' + job.id))
     button.onclick = () => tell(() => call('POST', '/jobs/' + job.id + '/back'))
     return row(job, what(job), job.lastError + ' (after ' + job.attempt + (job.attempt === 1 ? ' try)' : ' tries)'), button)
   }), 'Nothing here. That’s how it should be.')
-  fill('done', hall.done.map(job => row(job, job.result || what(job), 'by ' + job.porter + (job.attempt > 1 ? ', at attempt ' + job.attempt : ''))), 'Nothing yet.')
+  fill('done', hall.done.map(job => row(job, what(job), (job.result && job.result !== job.payload ? job.result + ', ' : '') + 'by ' + job.porter + (job.attempt > 1 ? ', at attempt ' + job.attempt : ''))), 'Nothing yet.')
   $('repeats').replaceChildren(...(hall.repeats.length ? hall.repeats.map(it => {
-    const button = el('button', { type: 'button', 'aria-label': 'Take ' + it.name + ' off the board' }, 'Take off')
+    const button = el('button', { type: 'button' }, 'Take off', el('span', { class: 'sr' }, ' ' + it.name))
     button.onclick = () => tell(() => call('DELETE', '/repeats/' + it.id))
     return el('tr', {}, el('td', {}, it.name), el('td', {}, it.cron), el('td', {}, clock(it.nextAt)), el('td', {}, button))
   }) : [el('tr', {}, el('td', { colspan: 4 }, 'Nothing planned'))]))
@@ -317,7 +319,8 @@ async function look() {
   asking = false
 }
 
-$('porters').replaceChildren(...NAMES.map((name, i) => el('div', { class: 'porter', 'data-name': name }, picture('<svg viewBox="0 0 48 64" aria-hidden="true"><path d="M8 64V44a16 16 0 0 1 32 0v20Z" fill="#1d5166"/><path d="M24 30v34" stroke="#ffc72c" stroke-width="3"/><circle cx="24" cy="18" r="11" fill="' + ['#8d5a3b', '#e9bd97', '#c98f63'][i] + '"/><path d="M12 15a12 12 0 0 1 24 0Z" fill="#1c2529"/><path d="M12 15h28v3H12Z" fill="#ffc72c"/></svg>'), el('strong', {}, name), el('span', { class: 'dim' }, 'waits'))))
+const hire = () => $('porters').replaceChildren(...NAMES.map((name, i) => el('div', { class: 'porter', 'data-name': name }, picture('<svg viewBox="0 0 48 64" aria-hidden="true"><path d="M8 64V44a16 16 0 0 1 32 0v20Z" fill="#1d5166"/><path d="M24 30v34" stroke="#ffc72c" stroke-width="3"/><circle cx="24" cy="18" r="11" fill="' + ['#8d5a3b', '#e9bd97', '#c98f63'][i % 3] + '"/><path d="M12 15a12 12 0 0 1 24 0Z" fill="#1c2529"/><path d="M12 15h28v3H12Z" fill="#ffc72c"/></svg>'), el('strong', {}, name), el('span', { class: 'dim' }, 'waits'))))
+hire()
 
 let flights = 0
 let suitcases = 0

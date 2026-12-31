@@ -355,124 +355,6 @@ class ReminderServiceTest {
     takeaway: 'If something is hard to test, it’s usually because it makes its own helpers. Let it ask for them in the constructor.',
   },
 
-  'spring-cache': {
-    mode: 'write',
-    story: 'The big board in the hall asks every second how many tickets were sold. Each time, the archive reads ten years of sales. The archive is not amused.',
-    learn: [
-      'If an answer takes long and rarely changes, remember it. That’s a **cache**.',
-      '`@Cacheable("prices")` above a method: the first call runs it, and later calls with the same parameters get the remembered answer. The method doesn’t run at all.',
-      'When the data changes, the old answer is wrong. `@CacheEvict(value = "prices", allEntries = true)` above the method that changes it throws the answers away.',
-      'It has to be switched on once, with `@EnableCaching` on a `@Configuration` class.',
-    ],
-    example: `@Configuration
-@EnableCaching
-class CacheConfig {}
-
-@Service
-class WeatherService {
-  private int asked = 0;
-
-  @Cacheable("weather")
-  public String forecast(String city) {
-    asked++;
-    return "Sunny in " + city + ", asked " + asked + " times";
-  }
-
-  @CacheEvict(value = "weather", allEntries = true)
-  public void newDay() {}
-}`,
-    visual: travel(['request', 'the cache', 'forecast()'],
-      [[9, 10], 1, 'Calder?', 'Somebody asks for Calder. The cache is empty.'],
-      [[11, 12], 2, 'Sunny in Calder', 'So the method runs, and does the slow work.'],
-      [9, 1, 'Calder → Sunny', 'Spring keeps the answer under `Calder`, and hands it out.'],
-      [9, 1, 'Calder → Sunny', 'The next one asks for Calder. The method isn’t called, the answer is already there.', { tone: 'good' }],
-      [[15, 16], 1, 'empty', '`newDay()` empties the cache. Yesterday’s weather helps nobody.'],
-    ),
-    task: 'Switch caching on. `sold` should ask the archive only once per city, and `sell` must throw the remembered answers away, so that nobody sees an old number.',
-    starter: `@Service
-class SalesService {
-  private final Archive archive;
-
-  SalesService(Archive archive) {
-    this.archive = archive;
-  }
-
-  public int sold(String city) {
-    return archive.count(city);
-  }
-
-  public void sell(String city) {
-    archive.add(city);
-  }
-}
-`,
-    solution: `@Configuration
-@EnableCaching
-class CacheConfig {}
-
-@Service
-class SalesService {
-  private final Archive archive;
-
-  SalesService(Archive archive) {
-    this.archive = archive;
-  }
-
-  @Cacheable("sold")
-  public int sold(String city) {
-    return archive.count(city);
-  }
-
-  @CacheEvict(value = "sold", allEntries = true)
-  public void sell(String city) {
-    archive.add(city);
-  }
-}
-`,
-    given: [file('Archive.java', `/** Very thorough, and very slow. */
-@Component
-class Archive {
-  private final List<String> sales = new ArrayList<>(List.of("Calder", "Westry", "Calder"));
-  private int searches = 0;
-
-  int count(String city) {
-    searches++;
-    return (int) sales.stream().filter(s -> s.equals(city)).count();
-  }
-
-  void add(String city) { sales.add(city); }
-
-  int searches() { return searches; }
-}
-
-@RestController
-class Board {
-  private final SalesService sales;
-  private final Archive archive;
-
-  Board(SalesService sales, Archive archive) {
-    this.sales = sales;
-    this.archive = archive;
-  }
-
-  @GetMapping("/sold/{city}")
-  int sold(@PathVariable String city) { return sales.sold(city); }
-
-  @PostMapping("/sales")
-  void sell(@RequestParam String city) { sales.sell(city); }
-
-  @GetMapping("/searches")
-  int searches() { return archive.searches(); }
-}
-`)],
-    tests: [
-      asks('Asking three times searches once', ['GET /sold/Calder', { body: 2 }], ['GET /sold/Calder', { body: 2 }], ['GET /sold/Calder', { body: 2 }], ['GET /searches', { body: 1 }]),
-      asks('Each city has its own answer', ['GET /sold/Calder', { body: 2 }], ['GET /sold/Westry', { body: 1 }], ['GET /searches', { body: 2 }]),
-      asks('After a sale the number is right', ['GET /sold/Calder', { body: 2 }], ['POST /sales?city=Calder', {}], ['GET /sold/Calder', { body: 3 }]),
-    ],
-    hints: ['One small class switches it on: `@Configuration @EnableCaching class CacheConfig {}`.', 'Above `sold`: `@Cacheable("sold")`.', 'Above `sell`: `@CacheEvict(value = "sold", allEntries = true)`.'],
-    takeaway: 'Remembering is easy. Knowing when to forget is the hard part, so cache only what you know how to throw away.',
-  },
 }
 
 const LUGGAGE = `class LuggageRules {
@@ -559,6 +441,37 @@ class UmbrellaController {
   }
 }
 `
+
+const STAYS = `@Entity
+class Stay {
+  @Id
+  @GeneratedValue
+  private Long id;
+  private int hut;
+  private String guest;
+  private LocalDate arrival;
+  private LocalDate departure;
+
+  protected Stay() {}
+
+  Stay(int hut, String guest, LocalDate arrival, LocalDate departure) {
+    this.hut = hut;
+    this.guest = guest;
+    this.arrival = arrival;
+    this.departure = departure;
+  }
+
+  String getGuest() { return guest; }
+}
+
+interface StayRepository extends JpaRepository<Stay, Long> {
+
+  /** Who sleeps in this hut on one of the nights from arrival to departure? */
+  @Query("select s from Stay s where s.hut = :hut and s.arrival < :departure and s.departure > :arrival")
+  List<Stay> inTheWay(int hut, LocalDate arrival, LocalDate departure);
+}
+`
+
 const test = {
   questions: [
     ask('A rule says: free for children under 6. Which ages are most worth testing?', ['5 and 6', '1 and 60', '3 and 4', '6 and 60'], 'Mistakes like `<=` in place of `<` only show right at the edge.'),
@@ -573,8 +486,6 @@ const test = {
     ask('A test passes in the morning and fails at night. What’s the likely cause?', ['The code reads the real time', 'JUnit is tired', 'The database is slower at night', 'The test has no name'], 'Pass in a `Clock`, and use `Clock.fixed` in the test.'),
     ask('What’s good about writing the test **before** the code?', ['You’ve seen it fail, so you know that it can', 'The code runs faster then', 'You need no other tests', 'JUnit demands it'], 'A test that has never been red may be checking nothing at all. And you’ve decided what the code should do before you’re in love with your solution.'),
     ask('In a `@DataJpaTest`, the first test saves three trips. How many does the second one find?', ['None: after each test, everything is rolled back', 'Three', 'It depends on the names of the tests', 'It can’t start before the table is dropped'], 'Each test runs in a transaction that’s never committed. That way, no test depends on what another one has left behind.'),
-    ask('What happens on the second call with the same city?', ['The method doesn’t run, and the remembered answer comes back', 'The method runs again', 'It throws, as the answer exists already', 'It waits until the first is done'], 'That’s the point of a cache: do the slow work once.', '@Cacheable("weather")\npublic String forecast(String city) { … }'),
-    ask('A price is changed, but the app keeps showing the old one. What’s the likely cause?', ['A cache wasn’t emptied when the price changed', 'The database forgot it', 'The browser needs a new password', 'Prices can only change once a day'], 'Whoever changes the data has to evict the cached answer.'),
   ],
   tasks: [
     { name: 'Heavy luggage', file: 'LuggageRulesTest.java', task: 'Write tests for `LuggageRules.fee`. A table with one row for each case is enough. Up to 20 kilos are free, then it’s 3 for each kilo more, and over 50 is refused. We’ll plant four mistakes for your tests to find.', starter: `class LuggageRulesTest {
@@ -687,79 +598,45 @@ class UmbrellaControllerTest {
   }
 }
 `, given: [file('Umbrellas.java', UMBRELLAS)], tests: [passes('Your tests pass on the right code'), catches('They notice another address', { 'Umbrellas.java': UMBRELLAS.replace('/{id}/rent"', '/{id}"') }), catches('They notice when a taken umbrella is a 404', { 'Umbrellas.java': UMBRELLAS.replace('HttpStatus.CONFLICT', 'HttpStatus.NOT_FOUND') }), catches('They notice when 0 days are fine', { 'Umbrellas.java': UMBRELLAS.replace('@Positive ', '') }), catches('They notice when the price has another name', { 'Umbrellas.java': UMBRELLAS.replaceAll('int cents', 'int price') }), catches('They notice when it’s a week if nobody says more', { 'Umbrellas.java': UMBRELLAS.replace('defaultValue = "1"', 'defaultValue = "7"') })] },
-    { name: 'Remember the rates', task: '`RateService.rate` asks a slow bank every time. Remember its answers for each currency. `update` must throw them away, so that nobody sees an old rate.', starter: `@Service
-class RateService {
-  private final SlowBank bank;
+    { name: 'The hut on the mountain', file: 'StayRepositoryTest.java', task: 'Write tests for the query `inTheWay`, against a real database. It finds everybody who already sleeps in a hut on one of these nights. Whoever leaves in the morning isn’t in the way of somebody who arrives in the evening. We’ll plant five mistakes in the query for your tests to find.', starter: `@DataJpaTest
+class StayRepositoryTest {
+  @Autowired private StayRepository stays;
+  @Autowired private TestEntityManager db;
 
-  RateService(SlowBank bank) {
-    this.bank = bank;
+  private static LocalDate june(int day) {
+    return LocalDate.of(2027, 6, day);
   }
 
-  public int rate(String currency) {
-    return bank.ask(currency);
+}
+`, solution: `@DataJpaTest
+class StayRepositoryTest {
+  @Autowired private StayRepository stays;
+  @Autowired private TestEntityManager db;
+
+  private static LocalDate june(int day) {
+    return LocalDate.of(2027, 6, day);
   }
 
-  public void update(String currency, int rate) {
-    bank.set(currency, rate);
+  /** Ada sleeps in hut 2 from the 10th to the 14th. Who's in the way of somebody who wants it from here to there? */
+  private List<Stay> inTheWay(int from, int to) {
+    db.persist(new Stay(2, "Ada", june(10), june(14)));
+    db.persist(new Stay(3, "Bo", june(1), june(30)));
+    return stays.inTheWay(2, june(from), june(to));
+  }
+
+  @ParameterizedTest
+  @CsvSource({"11, 13", "8, 11", "13, 20", "8, 20", "10, 14"})
+  void adaIsInTheWay(int from, int to) {
+    assertThat(inTheWay(from, to)).extracting(Stay::getGuest).containsExactly("Ada");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"14, 16", "5, 10", "20, 22"})
+  void nobodyIsInTheWay(int from, int to) {
+    assertThat(inTheWay(from, to)).isEmpty();
   }
 }
-`, solution: `@Configuration
-@EnableCaching
-class CacheConfig {}
-
-@Service
-class RateService {
-  private final SlowBank bank;
-
-  RateService(SlowBank bank) {
-    this.bank = bank;
-  }
-
-  @Cacheable("rates")
-  public int rate(String currency) {
-    return bank.ask(currency);
-  }
-
-  @CacheEvict(value = "rates", allEntries = true)
-  public void update(String currency, int rate) {
-    bank.set(currency, rate);
-  }
-}
-`, given: [file('SlowBank.java', `@Component
-class SlowBank {
-  private final Map<String, Integer> rates = new HashMap<>(Map.of("CAL", 12, "WES", 7));
-  private int calls = 0;
-
-  int ask(String currency) {
-    calls++;
-    return rates.get(currency);
-  }
-
-  void set(String currency, int rate) { rates.put(currency, rate); }
-
-  int calls() { return calls; }
-}
-
-@RestController
-class RateController {
-  private final RateService rates;
-  private final SlowBank bank;
-
-  RateController(RateService rates, SlowBank bank) {
-    this.rates = rates;
-    this.bank = bank;
-  }
-
-  @GetMapping("/rates/{currency}")
-  int rate(@PathVariable String currency) { return rates.rate(currency); }
-
-  @PutMapping("/rates/{currency}")
-  void update(@PathVariable String currency, @RequestParam int rate) { rates.update(currency, rate); }
-
-  @GetMapping("/calls")
-  int calls() { return bank.calls(); }
-}
-`)], tests: [asks('The bank is asked once', ['GET /rates/CAL', { body: 12 }], ['GET /rates/CAL', { body: 12 }], ['GET /calls', { body: 1 }]), asks('Each currency has its own rate', ['GET /rates/CAL', { body: 12 }], ['GET /rates/WES', { body: 7 }], ['GET /rates/CAL', { body: 12 }]), asks('A new rate is seen at once', ['GET /rates/CAL', { body: 12 }], ['PUT /rates/CAL?rate=13', {}], ['GET /rates/CAL', { body: 13 }], ['GET /calls', { body: 2 }])] },
+`, given: [file('Stays.java', STAYS)], tests: [passes('Your tests pass on the right code'), catches('They notice when the other huts count as well', { 'Stays.java': STAYS.replace('s.hut = :hut', 's.hut >= :hut') }), catches('They notice when nobody may arrive on the day that others leave', { 'Stays.java': STAYS.replace('s.departure > :arrival', 's.departure >= :arrival') }), catches('They notice when nobody may leave on the day that others arrive', { 'Stays.java': STAYS.replace('s.arrival < :departure', 's.arrival <= :departure') }), catches('They notice when only guests count who arrive in these days', { 'Stays.java': STAYS.replace('s.departure > :arrival', 's.arrival >= :arrival') }), catches('They notice when only guests count who leave in these days', { 'Stays.java': STAYS.replace('s.arrival < :departure', 's.departure <= :departure') })] },
   ],
 }
 

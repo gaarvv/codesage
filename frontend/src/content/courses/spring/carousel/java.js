@@ -286,11 +286,12 @@ class Shift {
   private final Set<String> busy = ConcurrentHashMap.newKeySet();
   private volatile boolean open = true;
 
-  Shift(Porters porters, Timetable timetable, ThreadPoolTaskExecutor hall, CarouselSettings settings) {
+  Shift(Porters porters, Timetable timetable, ThreadPoolTaskExecutor hall, CarouselSettings settings,
+        @Value("\${carousel.names:Ada,Ben,Cleo,Dan,Eve,Finn,Gil,Hana}") String names) {
     this.porters = porters;
     this.timetable = timetable;
     this.hall = hall;
-    this.names = Stream.of("Ada", "Ben", "Cleo", "Dan", "Eve", "Finn", "Gil", "Hana").limit(settings.porters()).toList();
+    this.names = Stream.of(names.split(",")).limit(settings.porters()).toList();
   }
 
   /** Whatever got stuck somewhere gets going again here, at the latest. */
@@ -479,7 +480,10 @@ record Tag(Long id, String type, String payload, int priority, State state, Inst
 
 record Count(State state, long jobs) {}
 
-record Hall(Instant now, List<Count> counts, List<Tag> belt, List<Tag> done, List<Repeat> repeats, boolean fog, int bananas) {}
+/** One line on the board with the timetable. */
+record Plan(Long id, String name, String cron, String zone, Instant nextAt) {}
+
+record Hall(Instant now, List<Count> counts, List<Tag> belt, List<Tag> done, List<Plan> repeats, boolean fog, int bananas) {}
 
 /** The questions of the page. They only read. */
 interface Overview extends JpaRepository<Job, Long> {
@@ -518,7 +522,7 @@ class CarouselController {
   @GetMapping("/hall")
   Hall hall() {
     return new Hall(watch.now(), overview.counts(), tags(overview.findTop40ByStateNotOrderById(State.DONE)),
-        tags(overview.findTop8ByStateOrderByFinishedAtDescIdDesc(State.DONE)), repeats.findAll(Sort.by("name")), trouble.fog, trouble.banana.get());
+        tags(overview.findTop8ByStateOrderByFinishedAtDescIdDesc(State.DONE)), repeats.findAll(Sort.by("name")).stream().map(CarouselController::plan).toList(), trouble.fog, trouble.banana.get());
   }
 
   @GetMapping("/jobs/{id}")
@@ -556,10 +560,14 @@ class CarouselController {
 
   @PostMapping("/repeats")
   @ResponseStatus(HttpStatus.CREATED)
-  Repeat repeat(@RequestBody NewRepeat it) {
+  Plan repeat(@RequestBody NewRepeat it) {
     handlers.find(it.type());
     Instant first = Cron.read(it.cron()).next(watch.now().atZone(ZoneId.of(it.zone()))).toInstant();
-    return repeats.save(new Repeat(it.name(), it.cron(), it.zone(), it.type(), it.payload(), first));
+    return plan(repeats.save(new Repeat(it.name(), it.cron(), it.zone(), it.type(), it.payload(), first)));
+  }
+
+  private static Plan plan(Repeat repeat) {
+    return new Plan(repeat.getId(), repeat.getName(), repeat.getCron(), repeat.getZone(), repeat.getNextAt());
   }
 
   @DeleteMapping("/repeats/{id}")
@@ -1150,7 +1158,7 @@ class Backoff {
  * 0-59    0-23    1-31    1-12    MON-SUN or 1-7, and 0 is Sunday as well
  *
  * Each part can be a star (always), a number (8), a range (1-5), a list (1,15), or every nth of it (a star or a range, then /15).
- * All five have to fit.
+ * All five have to fit, as in Spring. (The cron of Unix is content with one of day and weekday, if you set both.)
  */
 class Cron {
 

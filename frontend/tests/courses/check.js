@@ -167,6 +167,7 @@ function checkItems(line, course, wanted, fits = () => true) {
       // Files that a build tells you to delete are listed in `drops`.
       expect(Object.keys(start).filter(f => !(f in build.solution))).toEqual(build.drops ?? [])
       expect(build.hints).toHaveLength(3)
+      expect(typeof build.intro, 'the page takes the intro as one text').toBe('string')
       expect(build.steps.length).toBeGreaterThan(1)
       expect(new Set(build.checks.map(c => c.group)).has('works')).toBe(true)
       expect(new Set(build.checks.map(c => c.name)).size).toBe(build.checks.length)

@@ -1,7 +1,7 @@
 // A method that can stop in the middle and go on later. Elsewhere a method runs to its end in one go, and
 // sleeping only moves the clock. Work in the background has to be able to wait, so that others get their
 // turn meanwhile and see what's done so far. Only what may sleep is run in steps; the rest runs as always.
-import { ClassRef, JObj, Native, num, Thrown } from './values.js'
+import { ClassRef, JObj, JOptional, Native, num, Thrown } from './values.js'
 import { JavaError } from './parser.js'
 
 const UNITS = { NANOSECONDS: 1e-6, MICROSECONDS: 1e-3, MILLISECONDS: 1, SECONDS: 1000, MINUTES: 60_000, HOURS: 3_600_000, DAYS: 86_400_000 }
@@ -17,6 +17,8 @@ const mayTake = node => isSleep(node) || (node.t === 'call' && Boolean(node.on) 
 
 /** Where the values are that a piece of code puts together, in the order in which Java works them out. */
 const INSIDE = { binary: ['left', 'right'], unary: ['value'], cast: ['value'], instanceof: ['value'], field: ['on'], index: ['on', 'at'], new: ['args'], newArray: ['items'] }
+/** work(job), and this::work as well: whoever gets that will call it. */
+const calling = node => node.t === 'call' || node.t === 'methodRef'
 /** A value that's there already, as code. */
 const held = value => ({ t: 'literal', value })
 
@@ -37,7 +39,7 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
     for (const cls of rt.classes.values()) for (const m of cls.methods ?? []) if (m.body) {
       const parts = [...partsOf(m.body)]
       if (parts.some(mayTake)) sleepers.add(m.name)
-      calls.set(m, new Set(parts.filter(p => p.t === 'call').map(p => p.name)))
+      calls.set(m, new Set(parts.filter(calling).map(p => p.name)))
       // A lambda goes by the name of the method that it stands for, and that could be any of these.
       if (parts.some(p => p.t === 'lambda' && [...partsOf(p.body)].some(mayTake))) for (const face of rt.classes.values()) if (face.kind === 'interface') for (const f of face.methods) if (!f.body) sleepers.add(f.name)
     }
@@ -46,7 +48,7 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
   const known = new WeakMap()
   function mayWait(node) {
     if (!sleepers) lookAround()
-    if (!known.has(node)) known.set(node, [...partsOf(node)].some(p => mayTake(p) || (p.t === 'call' && sleepers.has(p.name))))
+    if (!known.has(node)) known.set(node, [...partsOf(node)].some(p => mayTake(p) || (calling(p) && sleepers.has(p.name))))
     return known.get(node)
   }
 
@@ -96,6 +98,11 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
       const options = visible(on.cls, name, env.cls).filter(m => m.body && m.mods.has('static'))
       return options.length ? yield* method(null, pick(options, args, name, line, node.meant), args, line) : callWith(node, on, args, env)
     }
+    if (args.length && args.every(a => a?.code)) {
+      if (on instanceof JOptional && Object.hasOwn(perhaps, name)) return yield* perhaps[name](on, ...args)
+      const all = name === 'forEach' ? rt.library.rounds.of(on) : null
+      if (all) { for (const a of all) yield* call(args[0], a); return undefined }
+    }
     if (node.on) {
       const options = on instanceof JObj ? visible(on.cls, name, env.cls) : []
       if (!options.length) return callWith(node, on, args, env)
@@ -104,6 +111,15 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
     }
     const own = findOwn(node, args, env)
     return own ? yield* method(own.self, own.method, args, line) : callWith(node, on, args, env)
+  }
+
+  /** first.ifPresent(this::work): what an Optional does with what you give it. */
+  const perhaps = {
+    *ifPresent(o, f) { if (o.value !== null) yield* call(f, [o.value]) },
+    *ifPresentOrElse(o, f, g) { yield* o.value !== null ? call(f, [o.value]) : call(g) },
+    *map(o, f) { return o.value === null ? o : new JOptional((yield* call(f, [o.value])) ?? null) },
+    *flatMap(o, f) { return o.value === null ? o : yield* call(f, [o.value]) },
+    *orElseGet(o, f) { return o.value ?? (yield* call(f)) },
   }
 
   function* choice(node, env) {

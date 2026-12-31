@@ -290,4 +290,25 @@ record Price(String of, int is) { }
   @GetMapping("/get") String get() { Cache c = caches.getCache("long"); return c.get("zz", () -> "made now") + " " + c.get("zz", String.class) + " " + c.getName() + " " + (caches.getCache("fourth") == null) + " " + c.putIfAbsent("zz", "other").get() + " " + c.evictIfPresent("zz") + " " + c.evictIfPresent("zz"); } }`, [['GET', '/one'], ['GET', '/two'], ['GET', '/one'], after(600), ['GET', '/one'], ['GET', '/two'], ['POST', '/put/99'], ['GET', '/two'], ['POST', '/made/7'], ['GET', '/made'], ['POST', '/made/-1'], ['GET', '/made'], ['GET', '/named'], ['GET', '/named'], ['GET', '/third'], ['GET', '/lost'], ['GET', '/both'], after(600), ['GET', '/both'], ['GET', '/get']]),
   program('the app stops', `
 @Component class Ears { private static final List<String> SEEN = new CopyOnWriteArrayList<>(); private final Diary diary; Ears(Diary diary) { this.diary = diary; } @EventListener void up(ContextRefreshedEvent e) { diary.add("refreshed"); } @EventListener({ApplicationReadyEvent.class, ApplicationStartedEvent.class}) @Async void on() { diary.add("up"); } }`, [after(200), diary]),
+  program('others get a turn while work goes on inside of a forEach', `
+@Configuration class Pools { @Bean ThreadPoolTaskExecutor hall() { ThreadPoolTaskExecutor p = new ThreadPoolTaskExecutor(); p.setCorePoolSize(2); return p; } }
+@Service class Work { private final Diary diary; private final ThreadPoolTaskExecutor hall; private final List<String> list = new ArrayList<>(List.of("a", "b")); Work(Diary diary, ThreadPoolTaskExecutor hall) { this.diary = diary; this.hall = hall; }
+  private String slow(String what) { diary.add(what + " begins"); try { Thread.sleep(200); } catch (InterruptedException e) { diary.add("interrupted"); } diary.add(what + " ends"); return what.toUpperCase(); }
+  private void work(String what) { slow(what); } private void nobody() { slow("nobody"); }
+  void other() { hall.execute(() -> diary.add("somebody else")); }
+  void run(String how) { Optional<String> one = Optional.of("one"); Optional<String> none = Optional.empty();
+    switch (how) {
+      case "present" -> hall.execute(() -> one.ifPresent(this::work));
+      case "either" -> hall.execute(() -> one.ifPresentOrElse(this::work, this::nobody));
+      case "neither" -> hall.execute(() -> none.ifPresentOrElse(this::work, this::nobody));
+      case "map" -> hall.execute(() -> diary.add(one.map(this::slow).orElse("?")));
+      case "get" -> hall.execute(() -> diary.add(none.map(this::slow).orElseGet(() -> slow("another"))));
+      case "flat" -> hall.execute(() -> diary.add(one.flatMap(o -> Optional.of(slow(o + "!"))).get()));
+      case "list" -> hall.execute(() -> List.of("a", "b").forEach(this::work));
+      case "set" -> hall.execute(() -> new LinkedHashSet<>(List.of("c", "d")).forEach(x -> work(x)));
+      case "entries" -> hall.execute(() -> new TreeMap<>(Map.of("a", 1, "b", 2)).forEach((k, v) -> work(k + v)));
+      case "stream" -> hall.execute(() -> Stream.of("a", "b", "c").filter(x -> !x.equals("b")).forEach(this::work));
+      default -> hall.execute(() -> { try { list.forEach(x -> { slow(x); list.add("more"); }); } catch (ConcurrentModificationException e) { diary.add("changed, " + list.size()); } });
+    } } }
+@RestController class Web { private final Work work; Web(Work work) { this.work = work; } @PostMapping("/run/{how}") void run(@PathVariable String how) { work.run(how); } @PostMapping("/other") void other() { work.other(); } }`, ['present', 'either', 'neither', 'map', 'get', 'flat', 'list', 'set', 'entries', 'stream', 'changed'].flatMap(how => [['POST', `/run/${how}`], after(100), ['POST', '/other'], after(500), diary])),
 ]

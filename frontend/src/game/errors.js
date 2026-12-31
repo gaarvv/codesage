@@ -22,6 +22,6 @@ export function findErrors(all, asked) {
   return all.flatMap(c => c.errors.map(e => ({ ...e, stop: c.stop, module: c.module, solved: c.solved }))).filter(e => {
     const name = plain(e.name)
     const text = plain(`${e.name} ${e.says} ${e.means} ${e.fix}`)
-    return query.includes(name) || name.split(' ').some(w => /(exception|error)$/.test(w) && query.includes(w)) || words.every(w => text.includes(w))
+    return query.includes(name) || name.split(' ').some(w => /[a-z](exception|error)$/.test(w) && query.includes(w)) || words.every(w => text.includes(w))
   })
 }

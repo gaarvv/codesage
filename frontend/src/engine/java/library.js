@@ -200,14 +200,25 @@ export function createLibrary(rt) {
     return out.length > 0
   }
   const has = (c, v) => (c instanceof JSet ? Boolean(find(c.map, v)) : itemsOf(c).some(x => equals(x, v)))
+  /** What forEach goes through, one by one. In steps.js, others may get a turn after each of them. */
+  const rounds = {
+    *collection(c) {
+      const mod = c.mod
+      for (const v of [...itemsOf(c)]) { yield [v]; if (c instanceof JList && c.mod !== mod && c.type !== 'CopyOnWriteArrayList') changed() }
+    },
+    *map(m) {
+      const mod = m.mod
+      for (const e of mapEntries(m)) { yield [e.key, e.value]; if (m.order === 'sorted' && m.mod !== mod) changed() }
+      if (m.type !== 'ConcurrentHashMap' && m.mod !== mod) changed()
+    },
+    *stream(s) { for (const v of take(s)) yield [v] },
+    of: c => (c instanceof JMap ? rounds.map(c) : c instanceof JStream ? rounds.stream(c) : c instanceof JList || c instanceof JSet || c instanceof JView ? rounds.collection(c) : null),
+  }
   const collection = {
     size: c => (c instanceof JList ? c.items.length : c.map.data.size),
     isEmpty: c => collection.size(c) === 0,
     stream: c => new JStream(itemsOf(c)), parallelStream: c => collection.stream(c),
-    forEach: (c, f) => {
-      const mod = c.mod
-      for (const v of [...itemsOf(c)]) { fn(f)(v); if (c instanceof JList && c.mod !== mod && c.type !== 'CopyOnWriteArrayList') changed() }
-    },
+    forEach: (c, f) => { for (const a of rounds.collection(c)) fn(f)(...a) },
     contains: has,
     containsAll: (c, other) => itemsOf(other).every(v => has(c, v)),
     toArray: c => array([...itemsOf(c)]),
@@ -323,7 +334,7 @@ export function createLibrary(rt) {
     remove: (m, k, ...a) => { canChange(m); const e = find(m, k); if (a.length) { if (!e || !equals(e.value, a[0])) return false; drop(m, e); return true } if (e) drop(m, e); return e?.value ?? null },
     clear: m => { canChange(m); m.data.clear(); m.mod++ },
     keySet: m => new JSet(m, 'Set', true), values: m => new JView(m, 'values'), entrySet: m => new JView(m, 'entries'),
-    forEach: (m, f) => { const mod = m.mod; mapEntries(m).forEach(e => { fn(f)(e.key, e.value); if (m.order === 'sorted' && m.mod !== mod) changed() }); if (m.type !== 'ConcurrentHashMap' && m.mod !== mod) changed() },
+    forEach: (m, f) => { for (const a of rounds.map(m)) fn(f)(...a) },
   }
   const keyOf = e => (e ? e.key : null)
   const copyOf = e => (e ? new JEntry(e.key, e.value) : null)
@@ -413,7 +424,7 @@ export function createLibrary(rt) {
     peek: (s, f) => flow(s, function* (items) { for (const v of items) { fn(f)(v); yield v } }),
     takeWhile: (s, f) => flow(s, function* (items) { for (const v of items) { if (!fn(f)(v)) return; yield v } }),
     dropWhile: (s, f) => flow(s, function* (items) { let on = false; for (const v of items) { on ||= !fn(f)(v); if (on) yield v } }),
-    forEach: (s, f) => { for (const v of take(s)) fn(f)(v) }, forEachOrdered: (s, f) => anyStream.forEach(s, f), count: s => all(s).length, toArray: s => array(all(s), s.kind ?? 'Object'), iterator: s => collection.iterator(new JArray(all(s))),
+    forEach: (s, f) => { for (const a of rounds.stream(s)) fn(f)(...a) }, forEachOrdered: (s, f) => anyStream.forEach(s, f), count: s => all(s).length, toArray: s => array(all(s), s.kind ?? 'Object'), iterator: s => collection.iterator(new JArray(all(s))),
     anyMatch: (s, f) => { for (const v of take(s)) if (fn(f)(v)) return true; return false }, allMatch: (s, f) => { for (const v of take(s)) if (!fn(f)(v)) return false; return true }, noneMatch: (s, f) => !anyStream.anyMatch(s, f),
     findFirst: s => { for (const v of take(s)) return opt(v, s.kind); return opt(null, s.kind) }, findAny: s => anyStream.findFirst(s),
     reduce: (s, ...a) => { const items = all(s); return a.length === 1 ? opt(items.length ? items.reduce((x, y) => fn(a[0])(x, y)) : null, s.kind) : items.reduce((x, y) => fn(a[1])(x, y), a[0]) },
@@ -712,7 +723,7 @@ export function createLibrary(rt) {
   }
   const hint = (kind, name) => HINTS[`${kind.replace('Linked', '')}.${name}`] ?? null
   if (rt.raise) Object.assign(rt, { hash, walk })
-  return { methods, statics, constants, construct, lambdaMethods, kindOf, itemsOf, mapEntries, makeMap: entries => makeMap(entries), bare, hint, iterator, slot, ClassRef, JavaError }
+  return { methods, statics, constants, construct, lambdaMethods, kindOf, itemsOf, mapEntries, makeMap: entries => makeMap(entries), bare, hint, iterator, rounds, slot, ClassRef, JavaError }
 }
 const IDENTITY = new Set(['ArrayDeque', 'PriorityQueue']) // these two are only equal to themselves
 

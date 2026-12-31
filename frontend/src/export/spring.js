@@ -14,6 +14,7 @@ export const PACKAGES = {
   'java.net': 'ConnectException URI',
   'java.net.http': 'HttpTimeoutException',
   'java.nio.charset': 'StandardCharsets',
+  'java.nio.file': 'Path',
   'java.security': 'Principal MessageDigest SecureRandom GeneralSecurityException NoSuchAlgorithmException InvalidKeyException',
   'java.time': 'LocalDate LocalTime LocalDateTime Instant Duration Clock ZoneId ZoneOffset ZonedDateTime OffsetDateTime DayOfWeek DateTimeException',
   'java.time.format': 'DateTimeParseException',
@@ -36,6 +37,7 @@ export const PACKAGES = {
   'jakarta.servlet.http': 'Cookie HttpServletRequest HttpServletResponse',
   'org.apache.kafka.clients.consumer': 'ConsumerRecord',
   'org.junit.jupiter.api': 'Test BeforeEach AfterEach BeforeAll AfterAll DisplayName Disabled Nested Tag RepeatedTest RepetitionInfo TestInfo Assertions',
+  'org.junit.jupiter.api.io': 'TempDir',
   'org.junit.jupiter.api.extension': 'ExtendWith ParameterResolutionException',
   'org.junit.jupiter.params': 'ParameterizedTest',
   'org.junit.jupiter.params.provider': 'ValueSource CsvSource NullSource EmptySource NullAndEmptySource EnumSource MethodSource Arguments',
@@ -64,6 +66,7 @@ export const PACKAGES = {
   'org.springframework.boot.autoconfigure': 'SpringBootApplication',
   'org.springframework.boot.context.properties': 'ConfigurationProperties ConfigurationPropertiesScan EnableConfigurationProperties',
   'org.springframework.boot.context.properties.bind': 'DefaultValue',
+  'org.springframework.boot.builder': 'SpringApplicationBuilder',
   'org.springframework.boot.data.jpa.test.autoconfigure': 'DataJpaTest',
   'org.springframework.boot.health.contributor': 'AbstractHealthIndicator Health HealthIndicator Status',
   'org.springframework.boot.jpa.test.autoconfigure': 'TestEntityManager',
@@ -89,7 +92,7 @@ export const PACKAGES = {
   'org.springframework.cache.annotation': 'EnableCaching Cacheable CacheEvict CachePut CacheConfig Caching',
   'org.springframework.cache.caffeine': 'CaffeineCacheManager',
   'org.springframework.cache.concurrent': 'ConcurrentMapCacheManager',
-  'org.springframework.context': 'ApplicationContext ApplicationEvent ApplicationEventPublisher ApplicationListener',
+  'org.springframework.context': 'ApplicationContext ApplicationEvent ApplicationEventPublisher ApplicationListener ConfigurableApplicationContext',
   'org.springframework.context.event': 'ContextClosedEvent ContextRefreshedEvent EventListener',
   'org.springframework.core.retry': 'RetryException RetryPolicy RetryTemplate',
   'org.springframework.core.task': 'AsyncTaskExecutor SimpleAsyncTaskExecutor TaskDecorator TaskExecutor TaskRejectedException',
@@ -385,7 +388,8 @@ export function springFiles({ all, project, page, home, service }) {
   for (const [name, text] of Object.entries(all).filter(([name]) => name.endsWith('.yaml'))) out[name] = `${text.trim()}\n`
   if (page) out['src/main/resources/static/index.html'] = page
   for (const [name, text] of scripts) out[`src/main/resources/db/migration/${name.split('/').pop()}`] = `${text.trimEnd()}\n`
-  return { files: { 'pom.xml': pom(Object.values(out).join('\n'), project, service, scripts.length > 0), ...out }, java, settings, redis }
+  const postgres = service || Object.values(out).some(text => text.includes('jdbc:postgresql:'))
+  return { files: { 'pom.xml': pom(Object.values(out).join('\n'), project, postgres, scripts.length > 0), ...out }, java, settings, redis }
 }
 
 /**

@@ -2,6 +2,8 @@
 // questions at once, work that nobody waits for, timetables, second tries, and a night on which nothing moves.
 import { asks, telling } from '../../checks.js'
 import { film, travel } from '../../film.js'
+import build from './carousel/build.js'
+import test from './background-test.js'
 import { file, logged } from './parts.js'
 
 /** The answer must be there in time. A real server needs a little longer than ours, so there’s some room. */
@@ -1985,4 +1987,4 @@ class HallController {
   },
 }
 
-export default { lessons }
+export default { lessons, build, test }

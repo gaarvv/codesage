@@ -27,6 +27,7 @@ describe('the error book', () => {
   it('finds it by a whole line out of a log', () => {
     expect(names('java.lang.NullPointerException: Cannot invoke "java.lang.Integer.intValue()" because …')).toContain('NullPointerException')
     expect(names('2026-03-12T08:04:51.233Z ERROR 1 --- [nio-8080-exec-6] o.a.c.c.C.: Handler dispatch failed: java.lang.StackOverflowError')).toEqual(['StackOverflowError'])
+    expect(names('2026-03-28T02:00:00.004+01:00 ERROR 1 --- [   scheduling-1] o.s.s.s.TaskUtils$LoggingErrorHandler : Unexpected error occurred in scheduled task')).toEqual(['Unexpected error occurred in scheduled task'])
   })
   it('finds nothing for nothing', () => {
     expect(names('')).toEqual([])
