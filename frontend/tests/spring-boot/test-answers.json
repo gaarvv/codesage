@@ -219,4 +219,14 @@
 ["KindsTest unasked()","passes",""],
 ["KindsTest unknownMock()","fails","ArgumentsAreDifferent:\nArgument(s) are different! Wanted:\nfares.of(\"Calder\");\n-> at …\nActual invocations have different arguments:\nfares.of(\"Rye\");\n-> at …"],
 ["KindsTest wholeJson()","fails","AssertionError: n\nExpected: 6\n     got: 5"],
-["NamedTest name()","fails","ArgumentsAreDifferent:\nArgument(s) are different! Wanted:\nFares#0.of(\"Calder\");\n-> at …\nActual invocations have different arguments:\nFares#0.of(\"Rye\");\n-> at …"]]}
+["NamedTest name()","fails","ArgumentsAreDifferent:\nArgument(s) are different! Wanted:\nFares#0.of(\"Calder\");\n-> at …\nActual invocations have different arguments:\nFares#0.of(\"Rye\");\n-> at …"]],"settings and profiles in tests":[["GivenTest starts()","passes",""],
+["HandMadeTest counts()","passes",""],
+["HandMadeTest missing()","fails","MeterNotFoundException: Unable to find a meter that matches all the requirements at once. Here's what was found:\n   FAIL: No meter with name 'boats' was found.\n   FAIL: No meters with type counter were found."],
+["PlainTest fake()","passes",""],
+["PlainTest none()","passes",""],
+["PlainTest real()","fails","AssertionFailedError: expected: <real> but was: <fake>"],
+["ProdTest one()","passes",""],
+["ProdTest real()","passes",""],
+["SliceTest starts()","fails","IllegalStateException: Failed to load ApplicationContext for [SliceTest]"],
+["TwoTest real()","passes",""],
+["TwoTest two()","passes",""]]}

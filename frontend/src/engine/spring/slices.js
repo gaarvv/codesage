@@ -3,7 +3,7 @@
 import { JavaError } from '../java/parser.js'
 import { called, Native, Thrown } from '../java/values.js'
 
-export const SLICE_ANNOTATIONS = ['SpringBootTest', 'WebMvcTest', 'DataJpaTest', 'AutoConfigureMockMvc', 'MockitoBean', 'MockitoSpyBean', 'Import', 'TestConfiguration', 'WithMockUser', 'WithAnonymousUser', 'TestPropertySource', 'DirtiesContext']
+export const SLICE_ANNOTATIONS = ['ActiveProfiles', 'SpringBootTest', 'WebMvcTest', 'DataJpaTest', 'AutoConfigureMockMvc', 'MockitoBean', 'MockitoSpyBean', 'Import', 'TestConfiguration', 'WithMockUser', 'WithAnonymousUser', 'TestPropertySource', 'DirtiesContext']
 export const SLICE_TYPES = ['TestEntityManager']
 const KINDS = { SpringBootTest: 'whole', WebMvcTest: 'web', DataJpaTest: 'data' }
 const FULL = { MockMvc: 'org.springframework.test.web.servlet.MockMvc', TestEntityManager: 'org.springframework.boot.jpa.test.autoconfigure.TestEntityManager' }
@@ -21,6 +21,8 @@ export function createContexts(rt, { constant, readSettings, junit, start }) {
     if (!kind) return null
     const classes = (a, ...keys) => (a ? keys.flatMap(k => listed(a.args[k])) : []).map(v => v.name)
     const texts = a => listed(a?.args.properties).map(constant).join('\n')
+    const profiles = find('ActiveProfiles')
+    const active = listed(profiles?.args.value ?? profiles?.args.profiles).map(constant)
     const inside = c => [c, ...c.nested.filter(n => mark(n, 'Nested')).flatMap(inside)]
     const mocks = [...family, ...inside(cls).slice(1)].flatMap(c => c.fields).filter(f => mark(f, 'MockitoBean', 'MockitoSpyBean')).map(f => {
       const a = mark(f, 'MockitoBean', 'MockitoSpyBean')
@@ -29,12 +31,12 @@ export function createContexts(rt, { constant, readSettings, junit, start }) {
     return {
       kind: KINDS[kind.name], mvc: kind.name === 'WebMvcTest' || Boolean(find('AutoConfigureMockMvc')), controllers: classes(kind, 'value', 'controllers'), mocks,
       imports: [...family.flatMap(c => classes(mark(c, 'Import'), 'value')), ...family.flatMap(c => c.nested.filter(n => mark(n, 'TestConfiguration')).map(n => n.name))],
-      settings: readSettings(`${texts(kind)}\n${texts(find('TestPropertySource'))}`), forgets: kind.name === 'DataJpaTest' || Boolean(find('Transactional')), leaves: Boolean(find('DirtiesContext')),
+      settings: { ...readSettings(`${texts(kind)}\n${texts(find('TestPropertySource'))}`), ...(active.length && { 'spring.profiles.active': active.join() }) }, typed: family.flatMap(c => classes(mark(c, 'EnableConfigurationProperties'), 'value')), forgets: kind.name === 'DataJpaTest' || Boolean(find('Transactional')), leaves: Boolean(find('DirtiesContext')),
     }
   }
 
   const contexts = new Map()
-  const keyOf = ({ kind, mvc, controllers, mocks, imports, settings }) => JSON.stringify([kind, mvc, controllers, mocks.map(m => [m.type, m.name, m.spy]), imports, settings])
+  const keyOf = ({ kind, mvc, controllers, mocks, imports, settings, typed }) => JSON.stringify([kind, mvc, controllers, mocks.map(m => [m.type, m.name, m.spy]), imports, settings, typed])
   /** Tests that ask for the same share one. */
   function contextFor(slice) {
     const key = keyOf(slice)

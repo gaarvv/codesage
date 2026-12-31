@@ -83,6 +83,7 @@ function byBrackets() {
 
 /** Code with `step` spaces for every level. The number of lines stays the same. */
 export function reindent(code, step, kind) {
+  if (kind === 'docker' || kind === 'settings') return code // These have no levels.
   const levelOf = kind === 'sql' ? byColumn() : byBrackets()
   let note = null // how far in a comment over several lines stands
   return code.split('\n').map(line => {
@@ -103,7 +104,7 @@ const KINDS = { java: 'spring', js: 'node', json: 'node', sql: 'sql' }
 /** The same for all files of a project. In other kinds, like YAML, white space means something. */
 export const reindentFiles = (files, step) => Object.fromEntries(Object.entries(files).map(([name, code]) => { const kind = KINDS[name.split('.').at(-1)]; return [name, kind ? reindent(code, step, kind) : code] }))
 /** The language of what a learner writes here. In a Spring Boot course, that can be a script for the database. */
-export const writes = item => (item.file?.endsWith('.sql') ? 'sql' : item.kind)
+export const writes = item => (/\.sql$/.test(item.file) ? 'sql' : /(^|\/)Dockerfile$/.test(item.file) ? 'docker' : /\.properties$/.test(item.file) ? 'settings' : item.kind)
 /** A lesson, a build or a task with everything the learner begins with, or could have written, in this step. */
 export function inStep(item, step) {
   if (['traffic', 'interview'].includes(item.kind)) return item

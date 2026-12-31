@@ -51,13 +51,19 @@ export const PACKAGES = {
   'org.mockito.stubbing': 'OngoingStubbing',
   'org.aspectj.lang': 'JoinPoint ProceedingJoinPoint',
   'org.aspectj.lang.annotation': 'Aspect Around Before After AfterReturning AfterThrowing Pointcut',
-  'org.slf4j': 'Logger LoggerFactory',
+  'io.micrometer.core.instrument': 'Counter DistributionSummary Gauge MeterRegistry Tags Timer',
+  'io.micrometer.core.instrument.search': 'MeterNotFoundException',
+  'io.micrometer.core.instrument.simple': 'SimpleMeterRegistry',
+  'org.slf4j': 'Logger LoggerFactory MDC',
   'org.springframework.beans': 'BeansException',
   'org.springframework.beans.factory': 'ObjectProvider NoSuchBeanDefinitionException NoUniqueBeanDefinitionException UnsatisfiedDependencyException',
   'org.springframework.beans.factory.annotation': 'Autowired Qualifier Value',
-  'org.springframework.boot': 'CommandLineRunner',
+  'org.springframework.boot': 'CommandLineRunner SpringApplication',
   'org.springframework.boot.autoconfigure': 'SpringBootApplication',
+  'org.springframework.boot.context.properties': 'ConfigurationProperties ConfigurationPropertiesScan EnableConfigurationProperties',
+  'org.springframework.boot.context.properties.bind': 'DefaultValue',
   'org.springframework.boot.data.jpa.test.autoconfigure': 'DataJpaTest',
+  'org.springframework.boot.health.contributor': 'AbstractHealthIndicator Health HealthIndicator Status',
   'org.springframework.boot.jpa.test.autoconfigure': 'TestEntityManager',
   'org.springframework.boot.test.context': 'SpringBootTest TestConfiguration',
   'org.springframework.boot.test.context.SpringBootTest': 'WebEnvironment',
@@ -67,7 +73,7 @@ export const PACKAGES = {
   'org.springframework.security.test.context.support': 'WithAnonymousUser WithMockUser',
   'org.springframework.security.test.web.servlet.request': 'SecurityMockMvcRequestPostProcessors',
   'org.springframework.test.annotation': 'DirtiesContext',
-  'org.springframework.test.context': 'TestPropertySource',
+  'org.springframework.test.context': 'ActiveProfiles TestPropertySource',
   'org.springframework.test.context.bean.override.mockito': 'MockitoBean MockitoSpyBean',
   'org.springframework.test.web.servlet': 'MockMvc MvcResult ResultActions ResultMatcher',
   'org.springframework.test.web.servlet.request': 'MockHttpServletRequestBuilder MockMvcRequestBuilders',
@@ -75,8 +81,9 @@ export const PACKAGES = {
   'org.springframework.test.annotation.DirtiesContext': 'ClassMode',
   'org.springframework.test.web.servlet.client': 'RestTestClient',
   'org.springframework.cache.annotation': 'EnableCaching Cacheable CacheEvict CachePut',
-  'org.springframework.context.annotation': 'Bean Configuration Import Primary Scope Lazy',
+  'org.springframework.context.annotation': 'Bean Configuration Import Primary Profile Scope Lazy',
   'org.springframework.core.annotation': 'Order',
+  'org.springframework.core.env': 'Environment',
   'org.springframework.dao': 'DataAccessException DataAccessResourceFailureException DataIntegrityViolationException EmptyResultDataAccessException IncorrectResultSizeDataAccessException InvalidDataAccessApiUsageException CannotAcquireLockException ConcurrencyFailureException OptimisticLockingFailureException PessimisticLockingFailureException QueryTimeoutException',
   'org.springframework.data.redis': 'RedisConnectionFailureException RedisSystemException',
   'org.springframework.data.redis.core': 'StringRedisTemplate ValueOperations HashOperations ListOperations SetOperations ZSetOperations DefaultTypedTuple',
@@ -170,6 +177,11 @@ function borrowed(plain) {
 }
 const isTestFile = (name, plain) => /@(Parameterized|Repeated)?Test\b/.test(plain) || /Tests?\.java$/.test(name)
 
+/** application-prod.properties stays a file of its own, because it's only read where the profile prod is active. */
+export const FOR_PROFILE = /(?:^|\/)application-([\w-]+)\.properties$/
+/** Do these files have a class of their own that starts the app? */
+export const hasMain = text => /@SpringBootApplication\b/.test(words(text))
+
 /** The code without its texts and comments, so that a word in a message doesn't count. */
 const words = text => bare(text).replace(/"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+'/g, '""')
 export const declared = text => [...words(text).matchAll(/\b(?:class|interface|record|enum)\s+([A-Z]\w*)/g)].map(m => m[1])
@@ -222,6 +234,12 @@ export const dependencies = (all, postgres, scripts = false) => [
       <artifactId>postgresql</artifactId>
       <scope>runtime</scope>
     </dependency>` : ''}`,
+  /micrometer|boot\.health/.test(all) && starter('actuator'),
+  /micrometer/.test(all) && `    <dependency>
+      <groupId>io.micrometer</groupId>
+      <artifactId>micrometer-registry-prometheus</artifactId>
+      <scope>runtime</scope>
+    </dependency>`,
   scripts && starter('flyway'),
   /org\.aspectj/.test(all) && starter('aspectj'),
   /springframework\.security/.test(all) && starter('security'),
@@ -329,17 +347,19 @@ export function springFiles({ all, project, page, home, service }) {
     out[`src/${isTest ? 'test' : 'main'}/java/${home}/${name.split('/').pop()}`] = javaFile(name, text, own, home)
   }
   const written = Object.values(out).join('\n')
-  if (!own.has('Application')) out[`src/main/java/${home}/Application.java`] = APPLICATION(home)
+  if (!own.has('Application') && !hasMain(written)) out[`src/main/java/${home}/Application.java`] = APPLICATION(home)
   if (!own.has('ApplicationTest') && !(service && /@SpringBootTest\b/.test(written))) out[`src/test/java/${home}/ApplicationTest.java`] = STARTS(home, /springframework\.kafka/.test(written))
   const redis = /springframework\.data\.redis/.test(written)
   const settings = [
-    ...Object.entries(all).filter(([name]) => name.endsWith('.properties')).map(([, text]) => text.trim()),
+    ...Object.entries(all).filter(([name]) => name.endsWith('.properties') && !FOR_PROFILE.test(name)).map(([, text]) => text.trim()),
     redis && SETTINGS,
     // With Redis in the project, @Cacheable would use it as well.
     redis && /springframework\.cache/.test(written) && 'spring.cache.type=simple',
   ].filter(Boolean).join('\n')
   const stored = /jakarta\.persistence/.test(written)
   if (settings || stored) out['src/main/resources/application.properties'] = `${settings}\n${stored && !/spring\.datasource/.test(settings) ? (service ? ALONE : DATABASE) : ''}`.trimStart()
+  for (const [name, text] of Object.entries(all).filter(([name]) => FOR_PROFILE.test(name))) out[`src/main/resources/${name.split('/').pop()}`] = `${text.trim()}\n`
+  if (all.Dockerfile?.trim()) Object.assign(out, { Dockerfile: `${all.Dockerfile.trim()}\n`, '.dockerignore': 'target/\n.git/\n' })
   if (page) out['src/main/resources/static/index.html'] = page
   for (const [name, text] of scripts) out[`src/main/resources/db/migration/${name.split('/').pop()}`] = `${text.trimEnd()}\n`
   return { files: { 'pom.xml': pom(Object.values(out).join('\n'), project, service, scripts.length > 0), ...out }, java, settings, redis }

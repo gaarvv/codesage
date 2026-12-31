@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "cases": "node tests/cases/write.mjs",
+    "check:docker": "node tests/docker/compare.mjs",
     "check:spring": "node tests/spring-boot/compare.mjs",
     "check:node": "node tests/node/compare.mjs",
     "check:design": "node tests/design/compare.mjs",

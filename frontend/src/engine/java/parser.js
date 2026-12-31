@@ -649,7 +649,20 @@ export function parseAll(files) {
   const all = files.map(f => parse(f.code, f.line))
   const program = { imports: all.flatMap(a => a.imports), types: all.flatMap(a => a.types) }
   separate(program.types, all.flatMap(a => a.inner))
+  for (const [outer, made] of Object.entries(BUILDERS)) if (files.some(f => f.code.includes(`${outer}.Builder`)) && !program.types.some(c => c.name === outer)) partOf(program.types, outer, made)
   return program
+}
+/** Health.Builder and the like, which come from a library: they go by a name of their own in here. */
+const BUILDERS = { Health: 'HealthBuilder', RestClient: 'RestClientBuilder' }
+function partOf(types, outer, made) {
+  const seen = new Set()
+  const walk = n => {
+    if (!n || typeof n !== 'object' || seen.has(n)) return
+    seen.add(n)
+    if (n.within === outer && n.name === 'Builder' && 'dims' in n) Object.assign(n, { name: made, within: undefined })
+    for (const [k, v] of Object.entries(n)) if (k !== 'outer' && k !== 'owner') walk(v)
+  }
+  walk(types)
 }
 
 /**

@@ -2,7 +2,9 @@ package host;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
@@ -14,6 +16,8 @@ import org.junit.platform.launcher.core.LauncherFactory;
 import org.junit.platform.launcher.listeners.SummaryGeneratingListener;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.env.SystemEnvironmentPropertySource;
+import org.springframework.web.context.support.StandardServletEnvironment;
 
 /** Starts one of the generated apps, runs its JUnit tests, or works with its objects, when a comparison asks. */
 public class Host {
@@ -74,11 +78,20 @@ public class Host {
             // Redis is only there for the programs that ask for it. Without this, @Cacheable would use it too.
             "--spring.cache.type=simple", "--spring.data.redis.repositories.enabled=false", "--spring.data.redis.timeout=300ms"));
         // Spring would join two values for one name, so what's asked for takes the place of what's above.
+        Map<String, Object> machine = new HashMap<>();
         for (String own : List.of(words).subList(1, words.length)) {
+          if (own.startsWith("ENV:")) { machine.put(own.substring(4, own.indexOf('=')), own.substring(own.indexOf('=') + 1)); continue; }
           settings.removeIf(one -> one.startsWith(own.substring(0, own.indexOf('=') + 1)));
           settings.add(own);
         }
-        app = SpringApplication.run(Class.forName(words[0] + ".App"), settings.toArray(String[]::new));
+        SpringApplication one = new SpringApplication(Class.forName(words[0] + ".App"));
+        if (!machine.isEmpty()) {
+          // As if they were the variables of this machine.
+          var environment = new StandardServletEnvironment();
+          environment.getPropertySources().replace("systemEnvironment", new SystemEnvironmentPropertySource("systemEnvironment", machine));
+          one.setEnvironment(environment);
+        }
+        app = one.run(settings.toArray(String[]::new));
         System.out.println("HOST port " + app.getEnvironment().getProperty("local.server.port"));
       } catch (Throwable e) {
         Throwable root = e;

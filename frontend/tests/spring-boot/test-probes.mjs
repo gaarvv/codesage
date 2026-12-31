@@ -340,4 +340,16 @@ class MoreTest {
   @Test void notWritten() throws Exception { mvc.perform(delete("/kinds")).andExpect(status().isMethodNotAllowed()); }
 }
 @WebMvcTest(FareController.class) class NamedTest { @Autowired private MockMvc mvc; @MockitoBean private Fares fares; @Test void name() throws Exception { mvc.perform(get("/fares/Rye")); verify(fares).of("Calder"); } }` },
+  { name: 'settings and profiles in tests', code: `@Configuration @ConfigurationPropertiesScan class On {}
+@ConfigurationProperties("tram") record Tram(@DefaultValue("4") int fare, String town) {}
+interface Sender { String who(); }
+@Service @Profile("prod") class Real implements Sender { public String who() { return "real"; } }
+@Service @Profile("!prod") class Fake implements Sender { public String who() { return "fake"; } }
+@RestController class Web { private final Tram tram; private final Sender sender; Web(Tram tram, Sender sender) { this.tram = tram; this.sender = sender; } @GetMapping("/tram") String tram() { return tram.fare() + " " + sender.who(); } }
+@SpringBootTest class PlainTest { @Autowired Sender sender; @Autowired Tram tram; @Autowired Environment env; @Test void fake() { assertEquals("fake", sender.who()); assertEquals(4, tram.fare()); assertNull(tram.town()); } @Test void none() { assertEquals(0, env.getActiveProfiles().length); } @Test void real() { assertEquals("real", sender.who()); } }
+@SpringBootTest(properties = "tram.fare=9") @ActiveProfiles("prod") class ProdTest { @Autowired Sender sender; @Autowired Tram tram; @Autowired Environment env; @Test void real() { assertEquals("real", sender.who()); assertEquals(9, tram.fare()); } @Test void one() { assertArrayEquals(new String[] { "prod" }, env.getActiveProfiles()); } }
+@SpringBootTest @ActiveProfiles({"dev", "prod"}) class TwoTest { @Autowired Sender sender; @Autowired Environment env; @Test void real() { assertEquals("real", sender.who()); } @Test void two() { assertEquals(List.of("dev", "prod"), List.of(env.getActiveProfiles())); } }
+@WebMvcTest(Web.class) class SliceTest { @Autowired MockMvc mvc; @MockitoBean Sender sender; @Test void starts() {} }
+@WebMvcTest(Web.class) @EnableConfigurationProperties(Tram.class) class GivenTest { @Autowired MockMvc mvc; @MockitoBean Sender sender; @Test void starts() throws Exception { when(sender.who()).thenReturn("mock"); mvc.perform(get("/tram")).andExpect(content().string("4 mock")); } }
+class HandMadeTest { @Test void counts() { SimpleMeterRegistry numbers = new SimpleMeterRegistry(); numbers.counter("boats", "kind", "ferry").increment(); assertEquals(1, numbers.get("boats").tag("kind", "ferry").counter().count()); assertThat(numbers.get("boats").counter().count()).isEqualTo(1.0); } @Test void missing() { new SimpleMeterRegistry().get("boats").counter(); } }` },
 ]

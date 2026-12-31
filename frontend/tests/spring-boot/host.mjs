@@ -5,15 +5,18 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { IMPORTS, MORE_IMPORTS } from '../../src/engine/spring/names.js'
+import { readSettings } from '../../src/engine/spring/settings.js'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const generated = `${here}target/generated`
 
-export const isJava = f => !/\.(properties|sh|sql)$/.test(f.name)
+export const isJava = f => !/\.(properties|sh|sql|html|css|js)$|Dockerfile$/.test(f.name)
 /** Writes one program, in a package of its own. */
 export const write = (name, files, folder = generated) => {
   const code = files.filter(isJava).map(f => f.code).join('\n')
-  const imports = [...IMPORTS, ...MORE_IMPORTS.filter(([test]) => test.test(code)).flatMap(([, list]) => list)]
+  // A class of its own called Counter goes before the one of a library.
+  const own = new Set([...code.matchAll(/\b(?:class|interface|record|enum)\s+([A-Z]\w*)/g)].map(m => m[1]))
+  const imports = [...IMPORTS, ...MORE_IMPORTS.filter(([test]) => test.test(code)).flatMap(([, list]) => list)].filter(i => !own.has(i.split('.').pop()))
   mkdirSync(`${folder}/${name}`, { recursive: true })
   const scripts = files.filter(f => f.name.endsWith('.sql'))
   if (scripts.length) mkdirSync(`${folder}/${name}/migration`, { recursive: true })
@@ -46,6 +49,19 @@ export function host(classpath) {
   return { next, start: (...words) => { java.stdin.write(`${words.join('\t')}\n`); return next() }, stop: () => java.stdin.end(), kill: () => java.kill('SIGKILL') }
 }
 
+/** A name such as HARBOUR_BERTHS belongs to the machine, not to the app. */
+export const ofMachine = name => /^[A-Z][A-Z0-9_]*$/.test(name)
+/** Real files for the settings. They're only needed where the order counts, as it does with profiles. */
+export const fromFiles = (name, files, machine = {}) => {
+  const texts = files.filter(f => f.name.endsWith('.properties'))
+  if (!texts.some(f => /application-/.test(f.name)) && !Object.keys(machine).some(k => ofMachine(k))) return Object.assign({}, ...texts.map(f => readSettings(f.code)))
+  mkdirSync(`${generated}/${name}`, { recursive: true })
+  for (const f of texts) writeFileSync(`${generated}/${name}/${f.name.split('/').pop()}`, f.code)
+  return { 'spring.config.additional-location': `file:${generated}/${name}/` }
+}
+
+/** Nothing else runs beside these programs, so nobody should ask after it. */
+export const ALONE = ['redis', 'db'].map(n => [n, `management.health.${n}.enabled=false`])
 /** What an app needs to be told if it has migrations. */
 export const forScripts = (name, files) => (files.some(f => f.name.endsWith('.sql')) ? { 'spring.flyway.enabled': 'true', 'spring.flyway.locations': `filesystem:${generated}/${name}/migration`, 'spring.jpa.hibernate.ddl-auto': 'none' } : {})
 
@@ -57,11 +73,11 @@ export const realRequest = (port, name, jvm = null) => async (method, url, { bod
   const r = await fetch(`http://localhost:${port}${url}`, { method, body: sent, redirect: 'manual', headers: { ...(sent === undefined ? {} : { 'content-type': 'application/json' }), ...Object.fromEntries(Object.entries(headers ?? {}).map(([k, v]) => [k.toLowerCase(), v])) } })
   const text = (await r.text()).replaceAll(`${name}.`, '') // The learner's own code stands in no package.
   let value = text === '' ? undefined : text
-  if (/json/.test(r.headers.get('content-type') ?? '')) value = JSON.parse(text)
+  if (/json/.test(r.headers.get('content-type') ?? '')) value = JSON.parse(text.replaceAll(`http://localhost:${port}`, 'http://localhost:8080'))
   const ms = performance.now() - began
   const sql = jvm ? (await jvm.start('sql')).split('\t').filter(Boolean) : []
   const home = text => text.replaceAll(`http://localhost:${port}`, 'http://localhost:8080') // where ours lives
   return { status: r.status, body: value, headers: { ...Object.fromEntries([...r.headers].map(([k, v]) => [k, home(v)])), ...(r.headers.getSetCookie().length && { 'set-cookie': r.headers.getSetCookie().join('\n') }) }, ms, sql, queries: sql.length }
 }
 // Security closes every door by itself as soon as it's there, so it's left out where a program doesn't use it.
-export const NO_SECURITY = `--spring.autoconfigure.exclude=${['web.servlet.ServletWebSecurityAutoConfiguration', 'web.servlet.SecurityFilterAutoConfiguration', 'UserDetailsServiceAutoConfiguration'].map(c => `org.springframework.boot.security.autoconfigure.${c}`).join(',')}`
+export const NO_SECURITY = `--spring.autoconfigure.exclude=${['web.servlet.ServletWebSecurityAutoConfiguration', 'web.servlet.SecurityFilterAutoConfiguration', 'UserDetailsServiceAutoConfiguration', 'actuate.web.servlet.ManagementWebSecurityAutoConfiguration'].map(c => `org.springframework.boot.security.autoconfigure.${c}`).join(',')}`

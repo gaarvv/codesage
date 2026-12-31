@@ -3,7 +3,7 @@
 import { bare } from '../engine/sources.js'
 import { chapters } from '../game/errors.js'
 import { code } from './readme.js'
-import { APPLICATION, declared, dependencies, javaFile, PARENT } from './spring.js'
+import { APPLICATION, declared, dependencies, FOR_PROFILE, hasMain, javaFile, PARENT } from './spring.js'
 
 const plainText = text => text.replace(/’/g, '\'').replace(/[“”]/g, '"')
 const words = text => plainText(text).replace(/'/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean)
@@ -70,7 +70,11 @@ function testFile({ task, tests, again, name, given, today }) {
   const told = tests.filter(isTold)
   if (!told.length) return null
   const changes = told.some(t => t.trace.some(x => x.method !== 'GET'))
-  const settings = given.filter(g => g.name.endsWith('.properties')).flatMap(g => g.code.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')))
+  const linesOf = list => list.flatMap(g => g.code.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')))
+  const texts = given.filter(g => g.name.endsWith('.properties'))
+  const settings = linesOf(texts.filter(g => !FOR_PROFILE.test(g.name)))
+  /** What comes on top where a check starts the app with a profile. */
+  const ofProfiles = own => String(own['spring.profiles.active'] ?? '').split(',').flatMap(p => linesOf(texts.filter(g => FOR_PROFILE.exec(g.name)?.[1] === p.trim())))
   const used = new Set()
   const unique = wanted => { let n = wanted; for (let i = 2; used.has(n); i++) n = `${wanted}${i}`; used.add(n); return n }
   const settingsOf = t => (task.tests ?? []).find(x => x.name === t.name)?.settings
@@ -97,7 +101,7 @@ ${list.map(method).join('\n\n')}
   return [
     ...(usual.length ? [{ name: `${name}Test`, code: `/** Checks the answer to “${task.name}”, from the outside. */\n${body(`${name}Test`, usual, settings)}` }] : []),
     // A setting belongs to a whole class of tests.
-    ...special.map((t, i) => ({ name: `${name}Settings${i + 1}Test`, code: body(`${name}Settings${i + 1}Test`, [t], [...settings, ...Object.entries(settingsOf(t)).map(([k, v]) => `${k}=${v}`)]) })),
+    ...special.map((t, i) => ({ name: `${name}Settings${i + 1}Test`, code: body(`${name}Settings${i + 1}Test`, [t], [...settings, ...ofProfiles(settingsOf(t)), ...Object.entries(settingsOf(t)).map(([k, v]) => `${k}=${v}`)]) })),
   ]
 }
 
@@ -149,7 +153,7 @@ function answerFiles({ task, code: text, tests, again }, { folder, today, guarde
   const out = {}
   const put = (f, isTest) => { out[`${folder}/src/${isTest ? 'test' : 'main'}/java/${home}/${f.name.split('/').pop().replace(/(\.java)?$/, '.java')}`] = javaFile(`${f.name.replace(/\.java$/, '')}.java`, f.code, own, home) }
   for (const f of all) put(f, /@Test\b/.test(bare(f.code)))
-  if (!own.has('Application')) out[`${folder}/src/main/java/${home}/Application.java`] = APPLICATION(home)
+  if (!own.has('Application') && !all.some(f => hasMain(f.code))) out[`${folder}/src/main/java/${home}/Application.java`] = APPLICATION(home)
   for (const f of testFile({ task, tests, again, name, given: [...given, ...settings], today }) ?? []) put(f, true)
   return { files: out, home }
 }

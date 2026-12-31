@@ -2,7 +2,8 @@
 import { JavaError, parseAll } from '../java/parser.js'
 import { check } from '../java/check.js'
 import { createRuntime } from '../java/runtime.js'
-import { didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thrown } from '../java/values.js'
+import { Dbl, didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thrown } from '../java/values.js'
+import { createActuator, HEALTH_PRELUDE, HEALTH_TYPES, installHealth, WANTS_ACTUATOR } from './actuator.js'
 import { ASPECT_TYPES, installAspects } from './aspects.js'
 import { createDatabase, DATA_TYPES } from './data.js'
 import { isMigration } from './migrations.js'
@@ -13,11 +14,13 @@ import { installJunit, isTestClass } from './junit.js'
 import { installKafka, KAFKA_TYPES } from './kafka.js'
 import { installSecurity, SECURITY_TYPES } from './security.js'
 import { BEANS, KNOWN, REASON, STATUS, VERBS } from './names.js'
+import { installMetrics, METRIC_TYPES } from './metrics.js'
 import { installMocks } from './mockito.js'
 import { installMockMvc } from './mockmvc.js'
 import { installRedis, REDIS_TYPES } from './redis.js'
 import { installRest, REST_TYPES } from './rest.js'
 import { installRules, RULE_TYPES, RULES_PRELUDE } from './rules.js'
+import { createBinder, gather, readSettings, secondsOf, suitsProfile } from './settings.js'
 import { createContexts } from './slices.js'
 import { TEST_TYPES } from './tests.js'
 import { timersOf } from './timers.js'
@@ -36,7 +39,7 @@ const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadab
 const ENDS = { HIGHEST_PRECEDENCE: -2147483648, LOWEST_PRECEDENCE: 2147483647 }
 const placeIn = v => (v?.t === 'binary' && '+-'.includes(v.op) ? placeIn(v.left) + (v.op === '+' ? 1 : -1) * placeIn(v.right) : ENDS[constant(v)] ?? Number(constant(v) ?? Infinity))
 /** Types of the library that learners extend or implement. They come along, written in Java, when somebody uses them. */
-const PRELUDES = { ...RULES_PRELUDE, ...FILTERS_PRELUDE }
+const PRELUDES = { ...RULES_PRELUDE, ...FILTERS_PRELUDE, ...HEALTH_PRELUDE }
 function addLibrary(program, text) {
   for (const [name, code] of Object.entries(PRELUDES)) {
     if (!new RegExp(`\\b${name}\\b`).test(text) || program.types.some(t => t.name === name)) continue
@@ -88,6 +91,7 @@ function installHttp(rt) {
   rt.extraMethods.BodyBuilder = { body: (b, v) => entity(b.code, v, b.headers), build: b => entity(b.code, b.given ?? null, b.headers), header: (b, k, v) => builder(b.code, { ...b.headers, [k.toLowerCase()]: v }), contentType: (b, m) => builder(b.code, { ...b.headers, 'content-type': m.text }), headers: (b, h) => builder(b.code, { ...b.headers, ...h.list }), location: (b, uri) => builder(b.code, { ...b.headers, location: rt.str(uri) }) }
   rt.extraMethods.ResponseEntity = { getBody: e => e.body, getStatusCode: e => Object.values(status).find(s => s.code === e.code), getHeaders: e => new Native('HttpHeaders', { list: e.headers }) }
   installAddresses(rt)
+  rt.extraStatics.SpringApplication = { run: () => null } // It runs already.
   const problem = (code, detail = null) => {
     const p = new Native('ProblemDetail', { code, detail, title: REASON[code] ?? null, more: {} })
     p.json = () => ({ ...(p.at ? { type: rt.str(p.at) } : {}), ...(p.detail === null ? {} : { detail: p.detail }), status: p.code, title: p.title, ...(p.where ? { instance: rt.str(p.where) } : {}), ...p.more })
@@ -101,34 +105,36 @@ function installHttp(rt) {
   return { status, entity }
 }
 
-/** Reads a .properties file: one name=value on each line. */
-export const readSettings = text => Object.fromEntries(text.split('\n').map(l => l.trim()).filter(l => l && !/^[#!]/.test(l)).map(l => { const at = l.search(/[=:]/); return at < 0 ? [l, ''] : [l.slice(0, at).trim(), l.slice(at + 1).trim()] }))
-
+export { readSettings }
 /**
  * Starts the learner's application. Throws a JavaError if Spring would refuse to start.
  * `code` is text, or a list of { name, code } files. A .properties file holds settings,
- * and `settings` overrules it, like the settings of the machine it runs on. `redis` is a
+ * and `settings` overrules it, like the variables of the machine it runs on (see settings.js). `redis` is a
  * server from redis/server.js, if it's not one of its own. `world` is where it finds other services,
  * which know it as `name`, and `kept` is what was in its database before (see world/world.js).
  * With a `slice`, only the part of it starts that a test needs (see slices.js).
  */
-export function startApp(code, { settings = {}, page, redis: server, world = createWorld(), name: called = 'app', kept, slice = null } = {}) {
+export function startApp(code, { settings: given = {}, page, redis: server, world = createWorld(), name: called = 'app', kept, slice = null } = {}) {
   const files = typeof code === 'string' ? [{ name: 'App.java', code }] : code
-  const given = settings
   const java = []
+  const texts = []
   const scripts = []
   let line = 1
   for (const f of files) {
     line = f.from ?? line
-    if (f.name.endsWith('.properties')) settings = { ...readSettings(f.code), ...settings }
+    if (f.name.endsWith('.properties')) texts.push({ name: f.name, code: f.code, line })
     else if (isMigration(f.name)) scripts.push({ ...f, from: line })
-    else if (!/\.(html|css|js|sql|sh)$/.test(f.name)) java.push({ name: f.name, code: f.code, line })
+    else if (!/\.(html|css|js|sql|sh)$|Dockerfile$/.test(f.name)) java.push({ name: f.name, code: f.code, line })
     line += f.code.split('\n').length
   }
+  const told = gather(texts, given)
+  const settings = told.values
   /** A line of the whole program, as the line of a file. */
   const whereIs = at => { const f = java.findLast(j => j.line <= at); return `${files.length > 1 && f ? `${f.name}, ` : ''}line ${f ? at - f.line + 1 : at}` }
   const rt = createRuntime(programOf(java))
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, 'ObjectProvider'])
+  const notes = new Map() // what a thread remembers for its lines in the log
+  const wantsActuator = java.some(f => WANTS_ACTUATOR.test(f.code)) || texts.some(f => WANTS_ACTUATOR.test(f.code)) || Object.keys(given).some(k => k.startsWith('management.'))
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, 'ObjectProvider', 'Environment'])
   rt.now = () => world.now
   rt.pass = ms => { world.now += ms }
   rt.setTime = at => { world.now = at }
@@ -142,11 +148,15 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   installThat(rt)
   const mvcFor = installMockMvc(rt, security)
   const http = installHttp(rt)
+  installHealth(rt)
+  const metrics = installMetrics(rt, { settings: told, constantly: Object.fromEntries(told.keys().filter(([k]) => k.startsWith('management.metrics.tags.')).map(([k, written]) => [written.slice('management.metrics.tags.'.length), told.find(k)])) })
+  installNotes()
   installServlets(rt, security.me)
   rt.extraConstants.Ordered = ENDS
   const redis = installRedis(rt, server)
   const rest = installRest(rt, { world, name: called })
   const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown })
+  const bornAt = world.now
   const db = createDatabase(rt, settings)
   rt.inTransaction = () => db.inside
   const transactions = rt.transactions = installTransactions(rt, db)
@@ -161,7 +171,14 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (mark(c, 'RestController', 'Controller')) return !slice.controllers.length || slice.controllers.includes(c.name)
     return Boolean(mark(c, 'RestControllerAdvice', 'ControllerAdvice')) || rt.isA(c, 'Filter') || rt.isA(c, 'OncePerRequestFilter')
   }
-  const own = all.filter(isLive)
+  /** @Profile on a class or a @Bean method: is it part of this app, the way it was started? */
+  const inProfile = x => { const a = mark(x, 'Profile'); return !a || suitsProfile(constant(a.args.value), told.active, a.line ?? x.line) }
+  const own = all.filter(c => isLive(c) && inProfile(c))
+  rt.extraMethods.Environment = {
+    getProperty: (_, name, second, third) => { const v = told.look(name); const type = second?.name && typeof second !== 'string' ? second : null; const other = type ? third : second; return v === undefined ? other ?? null : type ? fromText(filledIn(v), { name: type.name, args: [], dims: 0 }) : filledIn(v) },
+    getRequiredProperty: (_, name) => (told.look(name) === undefined ? rt.raise('IllegalStateException', `Required key '${name}' not found`) : filledIn(told.look(name))),
+    getActiveProfiles: () => new JArray([...told.active]), getDefaultProfiles: () => new JArray(['default']), matchesProfiles: (_, ...texts) => suitsProfile(texts.flatMap(t => t.items ?? [t]), told.active),
+  }
   const rules = installRules(rt, { constant, make: cls => build(cls) })
 
   // A call from one bean to another passes through Spring, which is where @Transactional happens.
@@ -187,6 +204,7 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     return value
   }
   let wrap = null // what the aspects put around a call
+  if (told.active.length) rt.log('log', `The following ${told.active.length} profile${told.active.length > 1 ? 's are' : ' is'} active: ${told.active.map(p => `"${p}"`).join(', ')}`)
   rt.intercept = (obj, method, run, args) => {
     if (!obj.isBean || method.mods.has('private')) return run()
     return allowed(obj, method, args, () => (wrap ? wrap(obj, method, args, obj.isBean, values => inSpring(obj, method, values === args ? run : () => rt.invokeMethod(obj, method, values), values)) : inSpring(obj, method, run, args)))
@@ -224,8 +242,23 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   const sources = [
     ...own.filter(isBeanClass).map(c => ({ id: c.name, cls: c, make: () => build(c) })),
     ...own.filter(c => db.isRepository(c)).map(c => ({ id: c.name, cls: c, make: () => db.createRepository(c) })),
-    ...own.filter(isBeanClass).flatMap(c => c.methods.filter(m => mark(m, 'Bean')).map(m => ({ id: `${c.name}.${m.name}`, method: m.name, marks: m, type: m.returns.name, cls: rt.classes.get(m.returns.name), make: () => rt.invokeMethod(get(sources.find(s => s.id === c.name)), m, m.params.map(p => inject(p, m.name, m.line))) }))),
+    ...own.filter(isBeanClass).flatMap(c => c.methods.filter(m => mark(m, 'Bean') && inProfile(m)).map(m => ({ id: `${c.name}.${m.name}`, method: m.name, marks: m, type: m.returns.name, cls: rt.classes.get(m.returns.name), make: () => rt.invokeMethod(get(sources.find(s => s.id === c.name)), m, m.params.map(p => inject(p, m.name, m.line))) }))),
   ]
+  // Classes with @ConfigurationProperties are beans as well, once somebody asks for them.
+  // A ${…} that leads nowhere stays as it is there: the app starts, with a setting that says "${DATABASE_URL}".
+  const bindSettings = createBinder(rt, { settings: told, constant, rules, convert: (text, type) => fromText(text, type), fill: text => filledIn(text, null, (all, name) => { rt.log('hint', `Nobody has set ${name}, so the setting really says ${all}. With @ConfigurationProperties, that doesn’t stop the start.`); return all }) })
+  const typed = all.filter(c => mark(c, 'ConfigurationProperties') && c.kind !== 'interface' && inProfile(c))
+  if (typed.length) {
+    const partly = slice && slice.kind !== 'whole' // a slice doesn't look for them by itself
+    const scans = !partly && own.some(c => isBeanClass(c) && mark(c, 'ConfigurationPropertiesScan'))
+    const enabled = new Set((slice?.typed ?? []).concat(own.filter(isBeanClass).flatMap(c => { const v = mark(c, 'EnableConfigurationProperties')?.args.value; return v ? (v.items ?? [v]).map(i => i.name) : [] })))
+    for (const c of typed) {
+      const asBean = sources.find(s => s.id === c.name && s.cls === c)
+      if (asBean) asBean.make = () => bindSettings(c)
+      else if (scans || enabled.has(c.name)) sources.push({ id: c.name, cls: c, typed: true, make: () => bindSettings(c) })
+      if (!mark(c, 'Validated') && (c.components ?? c.fields).some(rules.hasRule)) rt.log('hint', `The rules in ${c.name} do nothing yet. Spring only checks them if @Validated stands above it.`)
+    }
+  }
   function get(source) {
     if (beans.has(source.id)) return beans.get(source.id)
     if (stopped) rt.raise('IllegalStateException', 'The app has been stopped')
@@ -266,10 +299,13 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   /** @Value("${fare.per-zone:4}"): a setting, and what to use without it. */
   function setting(a, type, line) {
     const text = constant(a.args.value) ?? ''
-    // A setting can point to another one, such as ${STAFF_PASSWORD:secret}, which the machine it runs on may set.
-    const fill = t => t.replace(/\$\{([^:}]+)(?::([^}]*))?\}/g, (all, name, fallback) => (name in settings ? fill(settings[name]) : fallback ?? (() => { throw new JavaError(`Could not resolve placeholder '${name}' in value "${t}"`, line, 'Add it to application.properties, or give it a default after a colon.') })()))
-    const value = fill(text)
+    const value = filledIn(text, line)
     try { return fromText(value, type) } catch { throw new JavaError(`Failed to convert '${value}' to ${showType(type)} for ${text}`, line) }
+  }
+  /** A setting can point to another one, such as ${STAFF_PASSWORD:secret}, which the machine it runs on may set. */
+  function filledIn(text, line, otherwise) {
+    const fill = t => t.replace(/\$\{([^:}]+)(?::([^}]*))?\}/g, (all, name, fallback) => (told.look(name) !== undefined ? fill(told.look(name)) : fallback ?? otherwise?.(all, name) ?? (() => { throw new JavaError(`Could not resolve placeholder '${name}' in value "${t}"`, line, 'Add it to application.properties, or give it a default after a colon.') })()))
+    return fill(text)
   }
   const beanName = s => s.method ?? constant(mark(s.cls, ...BEANS)?.args.value) ?? low(s.id)
   // @MockitoBean puts a stand-in where a bean was, or where one is missing. @MockitoSpyBean looks over the shoulder of the real one.
@@ -286,11 +322,14 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     const first = sources.slice(0, i).find(f => beanName(f) === beanName(s) && !(f.method && s.method && f.id === s.id))
     if (first) throw new JavaError(`Invalid bean definition with name '${beanName(s)}': Cannot register it, since there is already one bound. The two are ${first.id} and ${s.id}`, (s.marks ?? s.cls)?.line, 'A bean from a method has the name of the method, and a class has its own name with a small letter in front. Give the method another name.')
   }
+  const cls0 = type => rt.classes.get(type.name)
   function inject({ type, name, annotations }, owner, line) {
     const value = mark({ annotations }, 'Value')
     if (value) return setting(value, type, line)
     if (type.name === 'HttpSecurity') return security.http()
     if (type.name === 'AuthenticationConfiguration') return security.managers
+    if (type.name === 'MeterRegistry' && !matching(type).length) return metrics.registry
+    if (type.name === 'Environment' && !cls0(type)) return new Native('Environment')
     if (JSON_TYPES.includes(type.name) && !matching(type).length) return mapper
     if (type.name === 'StringRedisTemplate') return redis.template
     if (type.name === 'KafkaTemplate') return kafka.template
@@ -306,6 +345,9 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (chosen.length === 1) return get(chosen[0])
     if (found.length > 1) throw new JavaError(`${owner} needs one ${type.name}, but Spring found ${found.length}: ${found.map(s => s.id).join(', ')}`, line, 'Mark one of them @Primary.')
     const cls = rt.classes.get(type.name)
+    const elsewhere = cls && all.find(c => rt.isA(c, type.name) && c.kind === 'class' && !inProfile(c))
+    if (elsewhere) throw new JavaError(`${owner} needs a ${showType(type)}, but Spring has no bean of that type`, line, `${elsewhere.name} is only there with @Profile(${JSON.stringify(constant(mark(elsewhere, 'Profile').args.value))}), and ${told.active.length ? `this app runs with ${told.active.join(', ')}` : 'no profile is active'}.`)
+    if (cls && mark(cls, 'ConfigurationProperties')) throw new JavaError(`${owner} needs a ${showType(type)}, but Spring has no bean of that type`, line, slice && slice.kind !== 'whole' ? `A slice doesn’t look for them by itself. Put @EnableConfigurationProperties(${cls.name}.class) above the test.` : `Put @ConfigurationPropertiesScan above the class with @SpringBootApplication, or @EnableConfigurationProperties(${cls.name}.class) above a @Configuration class.`)
     const away = slice && cls && all.some(c => !own.includes(c) && rt.isA(c, type.name))
     throw new JavaError(`${owner} needs a ${showType(type)}, but Spring has no bean of that type`, line, away ? `@${slice.kind === 'web' ? 'WebMvcTest only starts controllers and what stands around them' : 'DataJpaTest only starts the repositories'}. Put a stand-in into the test: @MockitoBean private ${type.name} ${low(type.name)};` : !cls || cls.native ? 'Only classes that Spring manages can be asked for here.' : cls.kind === 'interface' ? `No class that implements ${type.name} is marked @Service or @Component.` : `Add @Service above class ${type.name}, so Spring creates one.`)
   }
@@ -389,11 +431,25 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   }))
   const timers = timersOf(own, { get: cls => get(sources.find(s => s.id === cls.name)), rt, inRequest: work => db.inRequest(work, { view: false }), setting: text => filled({ t: 'literal', value: text })[0] })
 
+  // ---- The rooms behind the shop: health and numbers (see actuator.js) ----
+  const suffix = /(HealthIndicator|HealthContributor)$/i
+  const indicators = sources.filter(s => (s.cls && rt.isA(s.cls, 'HealthIndicator')) || s.type === 'HealthIndicator').map(s => {
+    const bean = get(s)
+    return [beanName(s).replace(suffix, ''), () => (bean instanceof JObj ? rt.invoke(bean, 'health', []) : rt.fn(bean)())]
+  })
+  if (own.some(c => db.isRepository(c)) && !indicators.some(([n]) => n === 'db')) indicators.push(['db', () => rt.extraMethods.HealthBuilder.build(rt.extraMethods.HealthBuilder.withDetail(rt.extraMethods.HealthBuilder.withDetail(rt.extraStatics.Health.up(), 'database', 'H2'), 'validationQuery', 'isValid()'))])
+  let actuator = null
+  if (wantsActuator && (!slice || slice.kind === 'whole')) {
+    try { actuator = createActuator(rt, { settings: told, metrics, indicators: () => indicators, lost: (path, status) => ({ status, body: errorBody(status, path), headers: {}, errorPage: true }) }) } catch (e) { if (!e.hint) throw e; throw new JavaError(e.message, texts.map(t => t.line + t.code.split('\n').findIndex(l => /health\.group\./.test(l) && l.includes(/'(.*?)'/.exec(e.message)[1]))).find((at, i) => at >= texts[i].line), e.hint) }
+    metrics.registry.meter('gauge', 'process.uptime', [], { unit: 'seconds', about: 'The uptime of the Java virtual machine', ask: () => new Dbl((world.now - bornAt) / 1000) })
+  }
+
   // ---- Requests ----
   function fromText(text, type) {
     if (type.name === 'Optional') return new JOptional(text === null ? null : fromText(text, type.args[0]))
     if (type.name === 'List') return new JList(text.split(',').map(t => fromText(t, type.args[0])))
     if (type.name === 'String' || type.name === 'Object') return text
+    if (type.name === 'Duration') { const s = secondsOf(text.trim()); return s === null ? rt.extraStatics.Duration.parse(text) : rt.extraStatics.Duration.ofMillis(s * 1000) }
     return fromJson(rt, text, type)
   }
   const SIMPLE = new Set(['String', 'int', 'long', 'Integer', 'Long', 'boolean', 'Boolean', 'double', 'Double', 'Optional', 'LocalDate', 'LocalTime', 'LocalDateTime', 'Instant'])
@@ -516,6 +572,27 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   }
 
   /**
+   * MDC: notes that go along with a thread, and stand in every line it writes to the log. The setting
+   * logging.pattern.level says where: %5p [%X{request:-}]. A thread that isn't tidied up takes its notes along to the next request.
+   */
+  function installNotes() {
+    const pattern = `${told.find('logging.pattern.level') ?? ''} ${told.find('logging.pattern.correlation') ?? ''}`.replace(/%-?\d*(?:p|level)\b/g, '').trim()
+    const mine = () => { const t = rt.thread?.() ?? rt; if (!notes.has(t)) notes.set(t, new Map()); return notes.get(t) }
+    rt.extraStatics.MDC = {
+      put: (k, v) => { mine().set(k, v) }, get: k => mine().get(k) ?? null, remove: k => { mine().delete(k) }, clear: () => mine().clear(),
+      getCopyOfContextMap: () => rt.library.makeMap([...mine()]), setContextMap: m => { mine().clear(); rt.library.mapEntries(m).forEach(e => mine().set(e.key, e.value)) },
+    }
+    const log = rt.log
+    const word = { log: 'info', warn: 'warn', error: 'error' }
+    rt.log = (level, text, more) => {
+      if (wantsActuator && word[level]) for (const l of Object.values(word)) { const m = metrics.registry.meter('counter', 'logback.events', [['level', l]], { unit: 'events', about: 'Number of log events that were enabled by the effective log level' }); if (l === word[level]) m.value++ }
+      const mark = word[level] && /%X/.test(pattern) && pattern.replace(/%X\{([^:}]+)(?::-([^}]*))?\}/g, (all, k, otherwise = '') => mine().get(k) ?? otherwise)
+      log(level, mark ? `${mark} ${text}` : text, more)
+    }
+    return mine
+  }
+
+  /**
    * Sends one pretend HTTP request, and gives back the status, body and headers. `thrown` is an exception that nobody
    * caught, and `handled` one that a method with @ExceptionHandler made a 500 of.
    */
@@ -538,6 +615,20 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   }
   function answer(...sent) {
     const req = asRequest(...sent)
+    const began = world.now
+    const reply = respondTo(req)
+    if (wantsActuator) count(req, reply, world.now - began)
+    return reply
+  }
+  /** Every request is counted by itself: http.server.requests, by address, method and how it ended. */
+  function count(req, { status, thrown, hidden, body }, ms) {
+    const error = thrown?.obj ?? hidden?.obj
+    const outcome = { 1: 'INFORMATIONAL', 2: 'SUCCESS', 3: 'REDIRECTION', 4: 'CLIENT_ERROR', 5: 'SERVER_ERROR' }[Math.floor(status / 100)] ?? 'UNKNOWN'
+    const uri = req.matched ?? (req.passed ? '/**' : status === 404 ? 'NOT_FOUND' : outcome === 'REDIRECTION' ? 'REDIRECTION' : 'UNKNOWN')
+    const name = error ? error.cls.name : 'none'
+    metrics.record(metrics.registry.meter('timer', 'http.server.requests', Object.entries({ error: name, exception: name, method: req.verb, outcome, status: String(status), uri })), Math.round(ms * 1e6))
+  }
+  function respondTo(req) {
     const { path } = req
     const reply = through(req, serve)
     const full = reply.errorPage && !reply.body ? { ...lost(reply, reply.status, path), ...reply, body: errorBody(reply.status, path) } : reply
@@ -587,8 +678,14 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
   }
   function find(req) {
     const { verb, path } = req
+    req.passed = true
     // "/" shows index.html, unless a method answers it. And a method for /{name} catches index.html as well.
     if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return find({ ...req, path: '/index.html' })
+    const room = actuator?.answer(req)
+    if (room) {
+      req.matched = room.at
+      return room.failed ? handleError(room.failed, null, path, req) : room
+    }
     const here = routes.filter(r => r.pattern.test(path))
     const [route, rival] = here.filter(r => r.verb === verb || r.verb === 'ANY')
     const puzzled = route?.bad ? ['IllegalArgumentException', `No capture groups allowed in the constraint regex: ${route.bad}`, 'Write (?: … ) instead of ( … ).']
@@ -596,8 +693,10 @@ export function startApp(code, { settings = {}, page, redis: server, world = cre
     if (puzzled) try { rt.raise(...puzzled) } catch (e) { return handleError(e, route, path, req) }
     if (!here.length && page && verb === 'GET' && path === '/index.html') return { status: 200, body: page, headers: { 'content-type': 'text/html' } }
     if (!route && here.length && verb === 'OPTIONS') return { status: 200, body: undefined, headers: { allow: [...new Set(here.flatMap(r => (r.verb === 'GET' ? ['GET', 'HEAD'] : [r.verb]))), 'OPTIONS'].join() } }
+    if (!route && here.length) req.passed = false // Found, but not for this method: such a request is counted without an address.
     if (!route && inProblems) return { ...asProblem(here.length ? 405 : 404, here.length ? `Method '${verb}' is not supported.` : `No static resource ${path.slice(1)}.`), noRoute: true }
     if (!route) return { status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true }
+    req.matched = route.full
     if (!route.body) throw new JavaError(`${route.cls.name} is a @Controller, so Spring looks for a web page named after what it returns`, route.cls.line, 'Use @RestController to send the value itself.')
     const params = Object.fromEntries(route.pattern.exec(path).slice(1).map((v, i) => [route.names[i], decodeURIComponent(v)]))
     try {

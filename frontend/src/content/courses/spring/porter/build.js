@@ -157,7 +157,8 @@ class Cellar {
 // ---- Tokens ----
 const now = () => Math.floor(Date.now() / 1000)
 const claims = (sub, more) => ({ sub, use: 'door', role: 'GUEST', iat: now(), exp: now() + 5 * MINUTE, ...more })
-const makes = (sub, more, { from = 'make', ...want } = {}) => [`POST /judge/${from}`, { send: claims(sub, more), keep: (k, r) => { k.token = r.body }, ...want }]
+// The time is read when the check runs. Somebody may have had the page open for hours by then.
+const makes = (sub, more, { from = 'make', ...want } = {}) => [`POST /judge/${from}`, { send: () => claims(sub, typeof more === 'function' ? more() : more), keep: (k, r) => { k.token = r.body }, ...want }]
 const reads = (token, want, by = 'read') => [`POST /judge/${by}`, { send: k => ({ token: typeof token === 'function' ? token(k) : token }), ...want }]
 const url = text => btoa(text).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
 /** The key of these is "only-for-trying-things-out-never-for-a-real-door", and they last until 2100. */
@@ -236,7 +237,7 @@ export default {
       ...careful(
         telling('Somebody writes `DESK` into their token, or another name. The signature stays the same.', asks('Nobody can change what’s in it', makes('ada'), reads(k => forged(k.token, { role: 'DESK' }), refused), reads(k => forged(k.token, { sub: 'dora' }), refused), reads(k => forged(k.token, { exp: 4102444800 }), refused), reads(k => k.token))),
         telling('The header says `"alg":"none"`, and there’s no signature. Many servers have fallen for this.', asks('“No signature needed” fools nobody', makes('ada'), reads(k => `${url('{"alg":"none","typ":"JWT"}')}.${k.token.split('.')[1]}.`, refused), reads(k => `${url('{"alg":"none","typ":"JWT"}')}.${k.token.split('.').slice(1).join('.')}`, refused))),
-        asks('A token has an end', makes('ada', { exp: now() + 100 }), reads(k => k.token), later(200), reads(k => k.token, refused)),
+        asks('A token has an end', makes('ada', () => ({ exp: now() + 100 })), reads(k => k.token), later(200), reads(k => k.token, refused)),
         asks('Nonsense is refused, too', ...['', '.', '..', 'ada', 'a.b', 'a.b.c', 'a.b.c.d', '{}.{}.{}', 'ü.ü.ü', `${url('{}')}.${url('{}')}.`].map(t => reads(t, refused)), makes('ada'), reads(k => `${k.token}.`, refused), reads(k => k.token.slice(0, -1), refused), reads(k => `${k.token}A`, refused)),
         { ...telling('This server has another key than the one that has signed the token.', asks('A token from another server is worth nothing here', reads(OLD, refused))), settings: { 'porter.key': 'the-key-of-another-motel-three-streets-away' } },
       ),

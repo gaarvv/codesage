@@ -5,6 +5,7 @@ import { startApp } from './spring/app.js'
 import { atOnce, meanwhile } from './spring/crowd.js'
 import { javaObjects } from './spring/objects.js'
 import { Later } from './spring/pool.js'
+import { createDocker, DockerError } from './docker.js'
 import { assert } from './node/project.js'
 import { checkRules } from './compare.js'
 import { javaTurns, Stuck } from './java/turns.js'
@@ -56,8 +57,39 @@ const openWorld = (level, sources, settings) => startServices(servicesIn(level, 
 
 export const warm = async () => true
 
+// ---- A lesson about a Dockerfile: there's an image to build instead of an app to start ----
+const isDocker = level => level?.file === 'Dockerfile'
+function wrongIn(e) {
+  if (!(e instanceof DockerError)) return { message: `${e?.message ?? e}`, hint: null }
+  const { message, line, hint } = e
+  return { message: `Line ${line}: ${message}`, hint, line, file: 'Dockerfile', spot: { file: 'Dockerfile', line, note: message } }
+}
+function buildExample(code) {
+  try {
+    const { steps, size, seconds } = createDocker(code).build()
+    return { logs: [...steps.map(s => `${s.stage ? `[${s.stage}] ` : ''}${s.text}${s.seconds ? `  (${s.seconds} s)` : ''}`), `Done in ${seconds} s. The image has ${size} MB.`].map(text => ({ level: 'log', text })), trace: [] }
+  } catch (e) { return { error: wrongIn(e), logs: [] } }
+}
+async function gradeImage(level, code, beat) {
+  try { createDocker(code).build() } catch (e) { return { ok: false, error: wrongIn(e), logs: [] } }
+  const tests = await inOrder(level.checks ?? level.tests, async ({ name, group, run: check }) => {
+    const trace = []
+    try {
+      await check({ docker: createDocker(code, { trace }), assert })
+      return { name, group, ok: true, trace }
+    } catch (e) {
+      const { message, hint, spot } = wrongIn(e)
+      return { name, group, ok: false, message: [message, hint].filter(Boolean).join('. '), trace, spot }
+    }
+  }, beat)
+  const failed = tests.filter(t => !t.ok)
+  const rule = checkRules(code, level.rules)
+  return { ok: !failed.length && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} test cases failed.` : rule.message ?? null, tests, logs: [] }
+}
+
 /** Sandbox: a main method runs, and lines like "// GET /trains" are sent as requests once the app is up. With a `level`, the code goes into its file, next to the given ones. */
 export async function run({ code, level }) {
+  if (isDocker(level)) return buildExample(code)
   const sources = sourcesOf(level, code)
   let app
   try {
@@ -128,6 +160,7 @@ function runSuite(test, sources) {
 }
 
 export async function grade({ level, code, files, beat = () => {} }) {
+  if (isDocker(level)) return gradeImage(level, code, beat)
   const sources = sourcesOf(level, code, files)
   let logs
   try {

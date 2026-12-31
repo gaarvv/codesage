@@ -4,9 +4,9 @@ import { java, javaLanguage } from '@codemirror/lang-java'
 import { javascript, javascriptLanguage } from '@codemirror/lang-javascript'
 import { PostgreSQL, SQLDialect, sql } from '@codemirror/lang-sql'
 import { acceptCompletion, autocompletion, completeFromList } from '@codemirror/autocomplete'
-import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language'
+import { HighlightStyle, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language'
 import { highlightCode, tagHighlighter, tags as t } from '@lezer/highlight'
-import { reindent } from '../content/indent.js'
+import { reindent, writes } from '../content/indent.js'
 import { useStep } from '../game/store.js'
 import { lineNow } from './fault.js'
 
@@ -19,6 +19,36 @@ const railwaySql = SQLDialect.define({
     identity ilike in index inner insert into is join key left like limit max min not nothing null offset on or order
     outer over partition primary rank references returning right rollback row_number select set sum table then union
     unique update using values view when where with`.replace(/\s+/g, ' '),
+})
+
+/** A Dockerfile: a word at the start of each line, and AS and options after it. */
+const docker = StreamLanguage.define({
+  name: 'docker',
+  startState: () => ({ goesOn: false }),
+  token(stream, state) {
+    if (stream.sol()) { stream.eatSpace(); if (stream.eol()) return null; if (stream.peek() === '#') { stream.skipToEnd(); return 'comment' } if (!state.goesOn && stream.match(/^[A-Za-z]+/)) return 'keyword' }
+    state.goesOn = /\\\s*$/.test(stream.string)
+    if (stream.eatSpace()) return null
+    if (stream.match(/^"(?:[^"\\]|\\.)*"?/) || stream.match(/^'[^']*'?/)) return 'string'
+    if (stream.match(/^AS\b/i)) return 'keyword'
+    if (stream.match(/^--?[\w:.+-]+/)) return 'propertyName'
+    if (!stream.match(/^[^\s"']+/)) stream.next()
+    return null
+  },
+})
+/** application.properties: names, and what they’re set to. */
+const settings = StreamLanguage.define({
+  name: 'settings',
+  startState: () => ({ value: false }),
+  token(stream, state) {
+    if (stream.sol()) { state.value = false; stream.eatSpace(); if (/[#!]/.test(stream.peek() ?? '')) { stream.skipToEnd(); return 'comment' } }
+    if (!state.value) { if (stream.match(/^[^=:]+/)) return 'propertyName'; stream.next(); state.value = true; return null }
+    if (stream.match(/^\$\{[^}]*\}?/)) return 'meta'
+    if (stream.match(/^\s*(?:\d[\d.]*(?:ms|s|m|h|d)?|true|false)\s*$/)) return 'number'
+    stream.next()
+    stream.match(/^[^$]*/)
+    return 'string'
+  },
 })
 
 const STYLES = [
@@ -135,7 +165,7 @@ export function Editor({ kind, schema, value, onChange, onRun, label, placeholde
   const step = useStep()
   const [view, setView] = useState(null)
   const extensions = useMemo(() => [
-    kind === 'sql' ? railwayEditor(schema) : kind === 'spring' ? java() : javascript(),
+    kind === 'sql' ? railwayEditor(schema) : { spring: java, docker: () => docker, settings: () => settings }[kind]?.() ?? javascript(),
     // Nothing is preselected, so Enter always means "new line" unless you pick a suggestion.
     autocompletion({ selectOnOpen: false, icons: false }),
     syntaxHighlighting(editorColours),
@@ -173,9 +203,9 @@ export function Editor({ kind, schema, value, onChange, onRun, label, placeholde
 
 const ENDINGS = { sql: 'sql', java: 'spring', js: 'node', json: 'node' }
 /** The language of a file. A Node.js project has SQL in it too. */
-export const languageOf = (file, kind) => ENDINGS[file?.split('.').at(-1)] ?? kind
+export const languageOf = (file, kind) => ENDINGS[file?.split('.').at(-1)] ?? writes({ file, kind })
 
-const PARSERS = { sql: railwaySql.language.parser, spring: javaLanguage.parser }
+const PARSERS = { sql: railwaySql.language.parser, spring: javaLanguage.parser, docker: docker.parser, settings: settings.parser }
 
 /** Code as a list of [text, class], so that it can be shown in its colours. */
 export function colour(kind, code) {

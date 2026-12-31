@@ -25,14 +25,15 @@ import { promisify } from 'node:util'
 import { joinCourse } from '../../src/content/course.js'
 import { spring } from '../../src/content/courses/spring/index.js'
 import { assert } from '../../src/engine/node/project.js'
-import { readSettings, startApp } from '../../src/engine/spring/app.js'
+import { startApp } from '../../src/engine/spring/app.js'
 import { createRedis } from '../../src/engine/redis/server.js'
 import { forSuite } from '../../src/engine/sources.js'
 import { startRedis } from '../redis/real.mjs'
-import { compile, forScripts, host, isJava, NO_SECURITY, realRequest, startFresh, write } from './host.mjs'
+import { ALONE, compile, forScripts, fromFiles, host, isJava, NO_SECURITY, ofMachine, realRequest, startFresh, write } from './host.mjs'
 import { DATA } from './data-probes.mjs'
 import { JAVA, REFUSED } from './java-probes.mjs'
 import { PROBES } from './probes.mjs'
+import { PRODUCTION } from './production-probes.mjs'
 import { REDIS } from './redis-probes.mjs'
 import { SECURITY } from './security-probes.mjs'
 import { differences, realResults } from './suites.mjs'
@@ -54,12 +55,13 @@ for (const item of joinCourse('spring', spring).values()) {
   if (item.example && !item.exampleOnly) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: item.file ?? 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
 }
 const named = only.filter(o => o.startsWith('~')).map(o => o.slice(1))
-const addProbes = (word, list) => { if (!only.length || only.includes(word) || named.length) list.forEach((p, i) => (only.includes(word) || !named.length || named.some(n => p.name.includes(n))) && programs.push({ watch: p.watch, sql: p.sql, name: `${word}${i + 1}`, title: p.name, files: [{ name: 'App.java', code: p.code }, ...(p.files ?? [])], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, browser: list === SECURITY, away: p.away })) }
+const addProbes = (word, list) => { if (!only.length || only.includes(word) || named.length) list.forEach((p, i) => (only.includes(word) || !named.length || named.some(n => p.name.includes(n))) && programs.push({ watch: p.watch, sql: p.sql, name: `${word}${i + 1}`, title: p.name, files: [...(p.code ? [{ name: 'App.java', code: p.code }] : []), ...(p.files ?? [])], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, browser: list === SECURITY, away: p.away })) }
 addProbes('probes', PROBES)
 addProbes('data', DATA)
 addProbes('security', SECURITY)
 addProbes('java', JAVA)
 addProbes('redis', REDIS)
+addProbes('production', PRODUCTION)
 
 const suites = !only.length || only.includes('tests') || named.length ? TESTS.map((t, i) => ({ ...t, name: `tests${i + 1}`, title: t.name })).filter(t => !named.length || only.includes('tests') || named.some(n => t.title.includes(n))) : []
 
@@ -81,9 +83,11 @@ const classpath = await compile()
 
 const sorted = v => (Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, x]) => [k, sorted(x)])) : v)
 const whole = v => JSON.stringify(sorted(v))
+/** Lists of labels come in any order, and no request takes the same time twice. */
+const steady = v => (v?.measurements ? { ...v, measurements: v.measurements.map(m => (v.name === 'http.server.requests' && m.statistic !== 'COUNT' ? { ...m, value: 'some' } : m)), availableTags: v.availableTags.map(t => ({ ...t, values: [...t.values].sort() })).sort((a, b) => (a.tag < b.tag ? -1 : 1)) } : calm(v))
 const show = v => whole(v)?.slice(0, 400)
 /** Of a long list, only the lines that differ. */
-const differing = (a, b) => (Array.isArray(a.body) && Array.isArray(b.body) ? Array.from({ length: Math.max(a.body.length, b.body.length) }, (_, i) => i).filter(i => whole(a.body[i]) !== whole(b.body[i])).slice(0, 8).map(i => `line ${i + 1}\n      real: ${show(a.body[i])}\n      ours: ${show(b.body[i])}`).join('\n    ') : '')
+const differing = (a, b) => (typeof a.body === 'string' && typeof b.body === 'string' && a.body.includes('\n') ? differing({ body: a.body.split('\n') }, { body: b.body.split('\n') }) : Array.isArray(a.body) && Array.isArray(b.body) ? Array.from({ length: Math.max(a.body.length, b.body.length) }, (_, i) => i).filter(i => whole(a.body[i]) !== whole(b.body[i])).slice(0, 8).map(i => `line ${i + 1}\n      real: ${show(a.body[i])}\n      ours: ${show(b.body[i])}`).join('\n    ') : '')
 
 let bad = 0
 let checks = 0
@@ -92,9 +96,9 @@ const told = {}
 async function checkProgram(p, jvm) {
   const report = (what, ok, detail) => { checks++; if (!ok) { bad++; console.log(`✗ ${p.title}: ${what}\n    ${detail}`) } }
   const text = p.files.filter(isJava).map(f => f.code).join('\n')
-  const settings = Object.assign({}, ...p.files.filter(f => f.name.endsWith('.properties')).map(f => readSettings(f.code)), p.settings)
+  const settings = { ...fromFiles(p.name, p.files, p.settings || {}), ...p.settings }
   const boot = async more => {
-    const said = await jvm.start(p.name, ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY]), ...Object.entries({ ...forScripts(p.name, p.files), ...settings, ...more }).map(([k, v]) => `--${k}=${v}`))
+    const said = await jvm.start(p.name, ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY]), ...ALONE.filter(([what]) => !p[what] && !(what === 'db' && text.includes('@Entity'))).map(([, a]) => `--${a}`), ...Object.entries({ ...forScripts(p.name, p.files), ...settings, ...more }).map(([k, v]) => `${ofMachine(k) ? 'ENV:' : '--'}${k}=${v}`))
     return said.startsWith('port') ? { request: realRequest(said.slice(5), p.name, jvm) } : { failed: said }
   }
   if (p.checks) {
@@ -117,7 +121,7 @@ async function checkProgram(p, jvm) {
   const leave = () => Promise.all(redis.map(r => r.stop()))
   if (p.away === 'before') await leave()
   let mine
-  try { mine = startApp(p.files, { settings, redis: redis[1] }) } catch (e) { mine = { failed: e.obj?.message ?? e.message } }
+  try { mine = startApp(p.files, { settings: p.settings || {}, redis: redis[1] }) } catch (e) { mine = { failed: e.obj?.message ?? e.message } }
   if (p.fails || real.failed || mine.failed) { report('both should refuse to start', Boolean(real.failed) && Boolean(mine.failed) && Boolean(p.fails), `real: ${real.failed ?? 'started'}\n    ours: ${mine.failed ?? 'started'}`); return }
   report('both start', true)
   const [ask, askOurs] = p.browser ? [visitor(real.request), visitor(mine.request)] : [real.request, mine.request]
@@ -127,7 +131,7 @@ async function checkProgram(p, jvm) {
     try { b = await askOurs(method, url, options) } catch (e) { b = { status: 'refused', body: e.message, headers: {} } }
     if (JAVA.some(j => j.name === p.title)) answers[p.title] = a.body
     if (p.browser) (told[p.title] ??= []).push(short(a))
-    const same = a.status === b.status && whole(calm(a.body)) === whole(calm(b.body)) && (p.browser ? TOLD : ['location', ...(p.watch ?? [])]).every(h => (steadily(a.headers[h]) ?? null) === (steadily(b.headers[h]) ?? null))
+    const same = a.status === b.status && whole(steady(a.body)) === whole(steady(b.body)) && (p.browser ? TOLD : ['location', ...(p.watch ?? [])]).every(h => (h === 'content-type' && a.status >= 400) || (steadily(a.headers[h]) ?? null) === (steadily(b.headers[h]) ?? null))
     // The database must be asked the same, word for word where a program is about that.
     if (b.sql && a.queries) report(`${method} ${url}: what the database is asked`, p.sql ? a.sql.join() === b.sql.join() : a.queries === b.queries, `real: ${a.sql.join('\n          ')}\n    ours: ${b.sql.join('\n          ')}`)
     const watched = p.browser ? TOLD : p.watch

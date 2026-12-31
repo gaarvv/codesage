@@ -26,3 +26,4 @@ Thumbs.db
 # What the comparison with real Node.js writes
 tests/node/run/
 tests/services/run/
+tests/docker/target
