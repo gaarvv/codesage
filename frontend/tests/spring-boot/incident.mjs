@@ -3,11 +3,12 @@
 //   node tests/spring-boot/incident.mjs spring-fault-null     (needs Java 21, and npm run check:spring once before)
 //
 // The lesson's starter runs as a project of its own. `alarm` lists the requests that go wrong, as
-// ['GET /price?type=week', body]. Line numbers are those of the editor, where nobody sees any imports.
+// ['GET /price?type=week', body], or as ['WAIT 5s']. Line numbers are those of the editor, where nobody sees any imports.
 // With `crowd: 10`, the first one is sent ten times at the same moment, and the others while those wait.
 // `slow` holds settings that make something slow, only here.
 // With `threads: 1`, so many of the threads that are in your code come after the log.
 // With `heap: 5`, what's in the memory comes after the log.
+// LESSONS=<file> takes it from a file that isn't in the course yet.
 // With `check`, it only says whether the errors in the lesson's log are the real ones.
 import { execFile, spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,7 +21,7 @@ import { NO_SECURITY } from './host.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const [id, check] = process.argv.slice(2)
-const level = (await loadCourse('spring')).get(id)
+const level = process.env.LESSONS ? (await import(process.env.LESSONS)).default.lessons[id] : (await loadCourse('spring')).get(id)
 const home = `com.example.${level.home ?? 'tickets'}`
 const root = `${here}target/incident/${id}`
 rmSync(root, { recursive: true, force: true })
@@ -53,6 +54,7 @@ const began = /Started Application/.test(said) && !level.wholeLog ? said.length 
 const crowd = []
 for (const [n, [line, body]] of (level.alarm ?? []).entries()) {
   const [method, url] = line.split(/ (.*)/)
+  if (method === 'WAIT') { await new Promise(r => setTimeout(r, parseFloat(url) * 1000)); continue }
   if (level.crowd && !n) { for (let i = 0; i < level.crowd; i++) crowd.push(fetch(`http://localhost:${port}${url}`, { method }).catch(() => {})); await new Promise(r => setTimeout(r, 1500)); continue }
   const r = await fetch(`http://localhost:${port}${url}`, { method, body: body && JSON.stringify(body), headers: body && { 'content-type': 'application/json' } }).catch(e => { if (level.heap) return { status: 500 }; throw e })
   if (level.heap && r.status >= 500) break // It's full. From here on, all it does is look for a free corner.

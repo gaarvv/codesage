@@ -1780,6 +1780,209 @@ class CounterController {
     takeaway: 'Take the order, give a number, and let people look how far it is. Every pizza place knows how to do that.',
     used: 'Exporting your data, cutting a video, training a model: “We’ll tell you when it’s ready.” Behind each of these is a table with a state and a number between 0 and 100.',
   },
+
+  'spring-fault-night': {
+    mode: 'incident',
+    home: 'airport',
+    story: 'It’s quarter to four, and the phone rings. The belts in the hall haven’t moved since two. The board shows the weather of 01:59, and the crews haven’t been called. The website is fast, all lamps are green, and there isn’t a single error in the log. It’s just very, very quiet.',
+    log: `2027-01-14T01:59:58.263Z  INFO 1 --- [   scheduling-1] com.example.airport.Hall                 : Belts moved, 28797 times now
+2027-01-14T01:59:59.263Z  INFO 1 --- [   scheduling-1] com.example.airport.Hall                 : Belts moved, 28798 times now
+2027-01-14T01:59:59.264Z  INFO 1 --- [   scheduling-1] com.example.airport.Hall                 : Board: Clear
+2027-01-14T02:00:00.263Z  INFO 1 --- [   scheduling-1] com.example.airport.Hall                 : Belts moved, 28799 times now
+2027-01-14T02:00:01.263Z  INFO 1 --- [   scheduling-1] com.example.airport.Hall                 : Belts moved, 28800 times now
+2027-01-14T02:00:02.263Z  INFO 1 --- [   scheduling-1] com.example.airport.Hall                 : Belts moved, 28801 times now
+2027-01-14T02:00:03.263Z  INFO 1 --- [   scheduling-1] com.example.airport.Hall                 : Belts moved, 28802 times now
+2027-01-14T02:00:04.263Z  INFO 1 --- [   scheduling-1] com.example.airport.Hall                 : Belts moved, 28803 times now
+
+(nothing after that, and it’s 03:45 now)
+
+$ curl -s http://localhost:8080/actuator/health
+{"status":"UP"}
+
+$ jcmd 1 Thread.print
+
+"scheduling-1" #44 [51] prio=5 os_prio=0 cpu=3916.24ms elapsed=35105.34s tid=0x00007f7afe9aa480 nid=51 waiting on condition  [0x00007f7a8a7fd000]
+   java.lang.Thread.State: TIMED_WAITING (sleeping)
+    at java.lang.Thread.sleep0(java.base@21.0.13.1/Native Method)
+    at java.lang.Thread.sleep(java.base@21.0.13.1/Thread.java:509)
+    at com.example.airport.Pause.millis(Pause.java:5)
+    at com.example.airport.WeatherOffice.forecast(WeatherOffice.java:15)
+    at com.example.airport.WeatherOffice.forecast(WeatherOffice.java:9)
+    at com.example.airport.Jobs.fetchWeather(Jobs.java:14)
+    ... 20 more lines of Java, Spring and Tomcat`,
+    alarm: [['WAIT 2.5s'], ['POST /weather/hang'], ['WAIT 6s']],
+    threads: 1,
+    find: {
+      ask: 'Nothing crashed, and nobody complains. The log just stops. So somebody asked the app what its threads are doing. Which of our timetables is stuck, and holds up all the others? Click the line that shows it.',
+      line: 24,
+      leads: 14,
+      right: 'Yes. `fetchWeather` asked the weather office at 02:00:04, and it’s still waiting for the answer. All timetables share one thread, `scheduling-1`. It stands here, so nobody moves the belts.',
+      wrong: {
+        '1-2': 'That’s a quiet, normal night: the belts move once a second. Look at the name in the brackets, though. You’ll meet it again further down.',
+        3: 'The last weather that arrived. The next one was due five seconds later, and it isn’t there. That’s a good trail! Who fetches it?',
+        '4-8': 'The belts still moved, once a second. And then never again. But was it their own fault?',
+        10: 'An hour and three quarters without a word, and without an error either. Whatever fails, says so. Whatever hangs, doesn’t.',
+        '12-13': 'The app is well, it says. It answers requests with other threads. Nobody asked it whether the belts are moving.',
+        15: 'With this command, you ask a running app what each of its threads is doing. The answer is below.',
+        17: 'That’s the one! All timetables share this thread, and it’s the same name as in the log above. What is it doing?',
+        18: 'It’s waiting, not computing. For whom? Read on downwards.',
+        '19-20': 'It’s waiting. These two lines belong to Java. Your own code is further down.',
+        '21-23': 'Very close. This is **inside** the weather office, which takes its time. Which of our timetables has called it, and is standing there now?',
+        25: 'These belong to Spring, which has called your method. Look one line further up.',
+      },
+      otherwise: 'Look at the name of the thread: `scheduling-1`. That’s the one that all timetables share. What’s it doing? One of the lines below it names a method with `@Scheduled`.',
+    },
+    learn: [
+      'Spring Boot has **one** thread for all of `@Scheduled`. If one job waits, all the others wait with it. No exception, no line in the log: they just never get their turn.',
+      'So the cure isn’t in the belts, although that’s what people see. It’s in the job that never comes back.',
+      '**Whoever asks somebody else needs a limit**: “If you haven’t answered after five seconds, I’ll go on without you.” Without a limit, you wait as long as the other one likes, and that can be for ever.',
+      'What about more threads, `spring.task.scheduling.pool.size=4`? That helps the belts. But the weather would still hang, and next month, when a second job hangs, and a third, it’s quiet again.',
+      'If a job ends with an exception, Spring logs it, and the next round comes all the same. An error is loud, and it’s over. Hanging is quiet, and it stays.',
+      'And how would you have noticed at two? By a lamp for things that should happen, but don’t: “the belts haven’t moved for five minutes”.',
+    ],
+    errors: [
+      { name: 'Unexpected error occurred in scheduled task', says: 'Unexpected error occurred in scheduled task', means: 'A method with `@Scheduled` ended with an exception. Spring writes it down, and calls it again next time.', fix: 'The exception below it says what happened. If it can happen on any normal day, catch it yourself and say what it means: which job, and since when.' },
+      { name: 'TaskRejectedException', says: 'org.springframework.core.task.TaskRejectedException: ExecutorService in active state did not accept task', means: 'All threads of the pool are busy, and its queue is full. The new work was refused, and it’s your job to say so.', fix: 'Answer 503 with `Retry-After`. If it happens every day, look at what the threads are waiting for before you add any.' },
+      { name: 'HttpTimeoutException', says: 'I/O error on GET request for "https://weather.example": request timed out', means: 'The other side didn’t answer within your limit. That’s good news: without a limit, you’d still be waiting.', fix: 'Can you go on without the answer, or with the last one you had? Repeat it with growing pauses, but not for ever.' },
+      { name: 'CompletionException', says: 'java.util.concurrent.CompletionException: java.lang.IllegalStateException: Nobody is at the weather office', means: 'Something went wrong on another thread, and `join()` brought it over to you. It’s only the wrapping.', fix: 'The real reason stands behind it, or under `Caused by`. Use `exceptionally(…)` for the answers that you can live without.' },
+      { name: 'No matching Executor bean found', says: 'NoSuchBeanDefinitionException: No bean named \'printer\' available: No matching Executor bean found for qualifier \'printer\'', means: '`@Async("printer")` asks for a pool with that name, and there’s none. You only find out when it’s called.', fix: 'The name is the one of the `@Bean` method. Compare both, letter by letter.' },
+    ],
+    task: 'Repair `Jobs`, so that a weather office that never answers can’t stop anybody else. Give it two seconds. When it’s back, the board must show the weather again, without a restart. `WeatherOffice` has a second `forecast`, which takes a limit.',
+    file: 'Jobs.java',
+    starter: `@Component
+class Jobs {
+  private final WeatherOffice office;
+  private final Hall hall;
+
+  Jobs(WeatherOffice office, Hall hall) {
+    this.office = office;
+    this.hall = hall;
+  }
+
+  /** Every five seconds, a look out of the window of somebody else. */
+  @Scheduled(fixedRate = 5000)
+  void fetchWeather() {
+    String weather = office.forecast();
+    hall.showWeather(weather);
+  }
+
+  @Scheduled(fixedRate = 1000)
+  void moveBelts() {
+    hall.moveBelts();
+  }
+}
+`,
+    solution: `@Component
+class Jobs {
+  private final WeatherOffice office;
+  private final Hall hall;
+
+  Jobs(WeatherOffice office, Hall hall) {
+    this.office = office;
+    this.hall = hall;
+  }
+
+  /** Every five seconds, a look out of the window of somebody else. */
+  @Scheduled(fixedRate = 5000)
+  void fetchWeather() {
+    String weather = office.forecast(Duration.ofSeconds(2));
+    hall.showWeather(weather);
+  }
+
+  @Scheduled(fixedRate = 1000)
+  void moveBelts() {
+    hall.moveBelts();
+  }
+}
+`,
+    given: [file('WeatherOffice.java', `/** Far away. Mostly it answers at once. Sometimes, it takes the call and says nothing, for hours. */
+@Component
+class WeatherOffice {
+  private volatile boolean hangs = false;
+  private volatile String weather = "Clear";
+
+  /** Waits as long as it takes. */
+  String forecast() {
+    return forecast(Duration.ofHours(12));
+  }
+
+  /** Waits for so long at most. */
+  String forecast(Duration limit) {
+    if (hangs) {
+      Pause.millis(limit.toMillis());
+      throw new IllegalStateException("The weather office hasn't answered for " + limit.toSeconds() + " seconds");
+    }
+    return weather;
+  }
+
+  void hang() { hangs = true; }
+
+  void comeBack(String weather) {
+    this.weather = weather;
+    hangs = false;
+  }
+}
+`), file('Hall.java', `/** What people see. */
+@Component
+class Hall {
+  private static final Logger log = LoggerFactory.getLogger(Hall.class);
+
+  private volatile String weather = "-";
+  private final AtomicInteger moves = new AtomicInteger();
+
+  void showWeather(String weather) {
+    this.weather = weather;
+    log.info("Board: {}", weather);
+  }
+
+  void moveBelts() {
+    log.info("Belts moved, {} times now", moves.incrementAndGet());
+  }
+
+  String weather() { return weather; }
+  int moves() { return moves.get(); }
+}
+
+@Configuration
+@EnableScheduling
+class Timetable {}
+
+@RestController
+class HallController {
+  private final Hall hall;
+  private final WeatherOffice office;
+
+  HallController(Hall hall, WeatherOffice office) {
+    this.hall = hall;
+    this.office = office;
+  }
+
+  @GetMapping("/weather")
+  String weather() { return hall.weather(); }
+
+  @GetMapping("/belts")
+  int belts() { return hall.moves(); }
+
+  @PostMapping("/weather/hang")
+  void hang() { office.hang(); }
+
+  @PostMapping("/weather/back")
+  void back(@RequestParam String weather) { office.comeBack(weather); }
+}
+`), PAUSE],
+    tests: [
+      asks('On a normal day, the board shows the weather', ['WAIT 0.5s'], ['GET /weather', { body: 'Clear' }]),
+      telling('The weather office takes the call, and says nothing. The belts should move once a second.', asks('The belts move, whatever the weather office does', ['POST /weather/hang', {}], ['WAIT 30s'], ['GET /belts', { that: r => (r.body >= 25 ? null : `In half a minute, the belts moved ${r.body} times`) }])),
+      telling('The office is stuck for a minute. After that, it answers again.', asks('When the office is back, so is the weather', ['POST /weather/hang', {}], ['WAIT 60s'], ['POST /weather/back?weather=Snow', {}], ['WAIT 30s'], ['GET /weather', { body: 'Snow' }])),
+      telling('It’s been away for a minute, and nobody could get a new forecast.', asks('Until then, the last weather stays on the board', ['WAIT 6s'], ['POST /weather/hang', {}], ['WAIT 60s'], ['GET /weather', { body: 'Clear' }])),
+    ].map((t, i) => (i ? { ...t, hereOnly: true } : t)),
+    hints: ['The thread `scheduling-1` stands in `fetchWeather`, in the line that asks the office. It has no limit.', 'There’s a second `forecast` in `WeatherOffice.java`. It takes a `Duration`.', '`String weather = office.forecast(Duration.ofSeconds(2));`. If the office doesn’t answer, an exception comes after two seconds. Spring logs it, and calls the method again in the next round.'],
+    takeaway: 'Never wait without a limit. An error is loud, and it’s over. A job that hangs is quiet, and takes all the others with it.',
+    after: {
+      first: 'If it’s quiet, and nothing is wrong, ask what the threads are doing: `jcmd 1 Thread.print`. Look for the one with the name that fits, `scheduling-1` for timetables. The topmost line of your own code is where it stands.',
+      never: 'A limit for every question to somebody else, and a lamp for each job: “last done more than five minutes ago”. Then give the timetables some more threads, `spring.task.scheduling.pool.size=4`, so that one slow job doesn’t hold up the others in the meantime.',
+    },
+  },
 }
 
 export default { lessons }
