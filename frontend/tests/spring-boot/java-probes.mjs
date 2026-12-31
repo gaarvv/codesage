@@ -63,6 +63,12 @@ export const JAVA = [
     say(sorted, sorted.computeIfAbsent("d", k -> 4));
     fails(() -> sorted.put("x", null));
     fails(() -> sorted.put(null, 1));`),
+  java('numbers that run over, in place', `
+    int f = 0x31323334; f *= 0x5bd1e995; say(f); f ^= f >>> 24; f += Integer.MAX_VALUE; say(f); f -= Integer.MIN_VALUE; say(f);
+    int g = 7; g *= 3000000000L; say(g); g += 5000000000L; say(g); g *= 1.5; say(g);
+    byte b = 100; b += 100; say(b); b *= 3; say(b); short s = 30000; s += 10000; say(s); Integer boxed = Integer.MAX_VALUE; boxed += 2; say(boxed);
+    int[] from = {1, 2, 3, 4, 5}; int[] to = new int[6]; System.arraycopy(from, 1, to, 2, 3); say(Arrays.toString(to)); System.arraycopy(from, 0, from, 1, 4); say(Arrays.toString(from));
+    fails(() -> System.arraycopy(from, 3, to, 0, 4)); fails(() -> System.arraycopy(from, 0, to, 4, 4));`),
   java('checksums', `
     CRC32 sum = new CRC32();
     say(sum.getValue());

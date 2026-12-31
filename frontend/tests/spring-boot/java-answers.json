@@ -15,6 +15,22 @@
   "NullPointerException: null",
   "NullPointerException: null"
  ],
+ "numbers that run over, in place": [
+  "-1673125564",
+  "474358231",
+  "-1673125417",
+  "-474836480",
+  "230196224",
+  "345294336",
+  "-56",
+  "88",
+  "-25536",
+  "-2147483647",
+  "[0, 0, 2, 3, 4, 0]",
+  "[1, 1, 2, 3, 4]",
+  "ArrayIndexOutOfBoundsException: arraycopy: last source index 7 out of bounds for int[5]",
+  "ArrayIndexOutOfBoundsException: arraycopy: last destination index 8 out of bounds for int[6]"
+ ],
  "checksums": [
   "0",
   "3421780262 cbf43926 -873187034",

@@ -42,7 +42,7 @@ export const PACKAGES = {
   'org.apache.kafka.common': 'TopicPartition',
   'org.apache.kafka.common.errors': 'SerializationException',
   'org.apache.kafka.common.header.internals': 'RecordHeader RecordHeaders',
-  'org.apache.kafka.common.serialization': 'StringSerializer ByteArraySerializer',
+  'org.apache.kafka.common.serialization': 'StringSerializer StringDeserializer ByteArraySerializer',
   'org.springframework.boot.kafka.autoconfigure': 'DefaultKafkaProducerFactoryCustomizer DefaultKafkaConsumerFactoryCustomizer',
   'org.junit.jupiter.api': 'Test BeforeEach AfterEach BeforeAll AfterAll DisplayName Disabled Nested Tag RepeatedTest RepetitionInfo TestInfo Assertions',
   'org.junit.jupiter.api.io': 'TempDir',
@@ -305,6 +305,11 @@ export const dependencies = (all, postgres, scripts = false) => [
   /springframework\.boot\.(data\.)?jpa\.test/.test(all) && starter('data-jpa-test', 'test'),
   /springframework\.security\.test/.test(all) && starter('security-test', 'test'),
   /springframework\.kafka\.test/.test(all) && starter('kafka-test', 'test'),
+  /apache\.kafka/.test(all) && !/springframework\.kafka/.test(all) && `    <dependency>
+      <groupId>org.apache.kafka</groupId>
+      <artifactId>kafka-clients</artifactId>
+      <scope>test</scope>
+    </dependency>`,
 ].filter(Boolean).join('\n')
 
 function pom(all, { repo, about }, postgres, scripts) {
@@ -350,6 +355,19 @@ public class Application {
   }
 }
 `
+/** At home, a setting may have another value than in the browser. It takes the place of the first one, below its comment. */
+const once = texts => {
+  const keyOf = line => /^\s*([\w.[\]-]+)\s*=/.exec(line)?.[1]
+  const lines = texts.flatMap((text, i) => text.split('\n').map(line => ({ line, key: keyOf(line), i })))
+  const first = new Map()
+  return texts.map((_, i) => lines.filter(l => l.i === i).filter(l => {
+    const before = l.key && first.get(l.key)
+    if (before && before.i !== i) { before.line = l.line; return false }
+    if (l.key) first.set(l.key, l)
+    return true
+  })).map(kept => kept.map(l => l.line).join('\n'))
+}
+
 const STARTS = (home, kafka) => `package ${home};
 
 import org.junit.jupiter.api.Test;
@@ -406,7 +424,7 @@ export function springFiles({ all, project, page, home, service }) {
   if (!own.has('ApplicationTest') && !(service && /@SpringBootTest\b/.test(written))) out[`src/test/java/${home}/ApplicationTest.java`] = STARTS(home, /springframework\.kafka/.test(written))
   const redis = /springframework\.data\.redis/.test(written)
   const settings = [
-    ...Object.entries(all).filter(([name]) => name.endsWith('.properties') && !FOR_PROFILE.test(name)).map(([, text]) => text.trim()),
+    ...once(Object.entries(all).filter(([name]) => name.endsWith('.properties') && !FOR_PROFILE.test(name)).map(([, text]) => text.trim())),
     redis && SETTINGS,
     // With Redis in the project, @Cacheable would use it as well.
     redis && /springframework\.cache/.test(written) && 'spring.cache.type=simple',

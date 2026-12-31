@@ -509,7 +509,9 @@ export function createLibrary(rt) {
   const bits = (r, n) => { r.seed = (r.seed * 0x5DEECE66Dn + 0xBn) & MASK; return Number(BigInt.asIntN(32, r.seed >> BigInt(48 - n))) }
   const below = (r, n) => { if (n <= 0) raise('IllegalArgumentException', 'bound must be positive'); if ((n & -n) === n) return Number((BigInt(n) * BigInt(bits(r, 31))) >> 31n); let b, v; do { b = bits(r, 31); v = b % n } while (b - v + (n - 1) > 2147483647); return v }
   const between = (r, a, b) => { const n = b - a; if (n <= 0) raise('IllegalArgumentException', 'bound must be greater than origin'); const x = bits(r, 32); if ((n & (n - 1)) === 0) return (x & (n - 1)) + a; let u = x >>> 1; while (u + n - 1 - (u % n) > 2147483647) u = bits(r, 32) >>> 1; return (u % n) + a }
-  const random = { nextInt: (r, ...a) => (a.length === 2 ? between(r, a[0], a[1]) : a.length ? below(r, a[0]) : bits(r, 32)), nextBoolean: r => bits(r, 1) !== 0, nextDouble: r => { const high = bits(r, 26); return D((high * 2 ** 27 + bits(r, 27)) * 2 ** -53) } }
+  /** Not the very numbers that a seed gives in real Java, only as many of them. */
+  const wide = (r, from, to) => { if (from >= to) raise('IllegalArgumentException', from ? 'bound must be greater than origin' : 'bound must be positive'); return from + Math.floor(((bits(r, 26) * 2 ** 27 + bits(r, 27)) * 2 ** -53) * (to - from)) }
+  const random = { nextInt: (r, ...a) => (a.length === 2 ? between(r, a[0], a[1]) : a.length ? below(r, a[0]) : bits(r, 32)), nextBoolean: r => bits(r, 1) !== 0, nextLong: (r, ...a) => (a.length ? wide(r, a.length === 2 ? num(a[0]) : 0, num(a.at(-1))) : raise('UnsupportedOperationException', null, 'nextLong() without a limit gives numbers that are too big for the small Java in here. Say nextLong(1L << 48).')), nextDouble: r => { const high = bits(r, 26); return D((high * 2 ** 27 + bits(r, 27)) * 2 ** -53) } }
 
   const methods = {
     String: {
@@ -672,10 +674,10 @@ export function createLibrary(rt) {
     LoggerFactory: { getLogger: () => new Native('Logger') },
     System: {
       arraycopy: (from, a, to, b, n) => {
-        const wrong = (which, last, length) => raise('ArrayIndexOutOfBoundsException', `arraycopy: last ${which} index ${last} out of bounds for length ${length}`)
+        const wrong = (which, last, array) => raise('ArrayIndexOutOfBoundsException', `arraycopy: last ${which} index ${last} out of bounds for ${SIMPLE.has(array.of?.name) && !array.of.dims ? array.of.name : 'object array'}[${array.items.length}]`)
         if (a < 0 || b < 0 || n < 0) raise('ArrayIndexOutOfBoundsException')
-        if (a + n > from.items.length) wrong('source', a + n, from.items.length)
-        if (b + n > to.items.length) wrong('destination', b + n, to.items.length)
+        if (a + n > from.items.length) wrong('source', a + n, from)
+        if (b + n > to.items.length) wrong('destination', b + n, to)
         from.items.slice(a, a + n).forEach((v, i) => { to.items[b + i] = v })
       },
       currentTimeMillis: () => rt.now(), nanoTime: () => rt.now() * 1e6, lineSeparator: () => '\n', identityHashCode: v => rt.identity(v) },
@@ -742,6 +744,7 @@ export function createLibrary(rt) {
   if (rt.raise) Object.assign(rt, { hash, walk })
   return { methods, statics, constants, construct, lambdaMethods, kindOf, itemsOf, mapEntries, makeMap: entries => makeMap(entries), bare, hint, iterator, rounds, slot, ClassRef, JavaError }
 }
+const SIMPLE = new Set(['int', 'long', 'short', 'byte', 'double', 'float', 'boolean', 'char'])
 const IDENTITY = new Set(['ArrayDeque', 'PriorityQueue']) // these two are only equal to themselves
 
 /** Which table a declared type may use. A List made of a LinkedList still only does what a List does. */

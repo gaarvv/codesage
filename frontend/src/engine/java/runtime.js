@@ -1018,7 +1018,8 @@ export function createRuntime(program) {
   /** What x += 2 puts into x. */
   function together({ op, line }, old, value, type) {
     if (op === '+=' && type?.name === 'String') return str(old) + str(value)
-    const v = arithmetic(op.slice(0, -1), old, value, line, isLong(type))
+    const small = type && type.name in SMALL && '+-*'.includes(op[0]) ? 'int' : null // Only the last 32 bits are kept anyway.
+    const v = arithmetic(op.slice(0, -1), old, value, line, isLong(type) ?? small)
     return type && isNumber(v) && (WHOLE.has(type.name) || type.name === 'char') ? cast(v, type, line) : like(old, v)
   }
   function evaluate(node, env) {

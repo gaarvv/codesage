@@ -56,7 +56,7 @@ describe('rules', () => {
     // The last stop of a line is its terminus. A line that’s still being built has none.
     const ready = LINES.filter(l => !l.soon)
     expect(ready.map(l => l.levels.filter(v => v.boss).length)).toEqual(ready.map(() => 1))
-    expect(ready.map(l => l.modules.length)).toEqual([4, 5, 6, 8, 13, 12])
+    expect(ready.map(l => l.modules.length)).toEqual([4, 5, 6, 8, 14, 12])
   })
 })
 

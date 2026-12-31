@@ -114,16 +114,18 @@ export const atOnce = ({ fresh, where, trace }) => async ({ start = () => {}, ca
 export const meanwhile = ({ rt, send }) => async (first, others) => {
   const replies = []
   const late = []
-  let came = false
-  rt.whileWaiting = ms => {
-    if (came) return
-    came = true
-    rt.wakes = rt.now() + ms
-    others.forEach((r, i) => { try { replies[i + 1] = send(...r) } catch (e) { if (!(e instanceof Later)) throw e; late.push(i) } })
-    rt.wakes = undefined
+  let next = 0
+  rt.whileWaiting = ms => { // If one of the others waits as well, the rest come while both are waiting.
+    const before = rt.wakes
+    while (next < others.length) {
+      const i = next++
+      rt.wakes = rt.now() + ms
+      try { replies[i + 1] = send(...others[i]) } catch (e) { if (!(e instanceof Later)) throw e; late.push(i) }
+    }
+    rt.wakes = before
   }
   try { replies[0] = send(...first) } finally { rt.whileWaiting = null }
-  if (!came) others.forEach((_, i) => late.push(i))
+  while (next < others.length) late.push(next++)
   for (const i of late) replies[i + 1] = send(...others[i])
   return replies
 }
