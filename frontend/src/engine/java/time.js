@@ -87,6 +87,7 @@ export function installTime(rt) {
     systemDefault: () => placeOf(Intl.DateTimeFormat().resolvedOptions().timeZone),
   }
   rt.extraConstants.Duration = { ZERO: duration(0) }
+  rt.extraConstants.Instant = { EPOCH: instant(0) }
   rt.extraConstants.ZoneOffset = { UTC: new Native('ZoneOffset', { text: 'Z', show: () => 'Z' }) }
   rt.extraMethods.ZoneId = { getId: z => z.text }
   rt.moments = { zoned, dateTime, instant }

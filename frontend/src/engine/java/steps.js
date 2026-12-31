@@ -15,6 +15,11 @@ const LONG = new Set(['retrieve', 'exchange', 'execute', 'executeWithoutResult',
 const NOW = new Set(['join', 'get', 'run', 'call', 'proceed'])
 const mayTake = node => isSleep(node) || (node.t === 'call' && Boolean(node.on) && (LONG.has(node.name) || (NOW.has(node.name) && !node.args.length) || (node.name === 'get' && node.args.length === 2)))
 
+/** Where the values are that a piece of code puts together, in the order in which Java works them out. */
+const INSIDE = { binary: ['left', 'right'], unary: ['value'], cast: ['value'], instanceof: ['value'], field: ['on'], index: ['on', 'at'], new: ['args'], newArray: ['items'] }
+/** A value that's there already, as code. */
+const held = value => ({ t: 'literal', value })
+
 /** All the parts of a piece of code, itself included. */
 function* partsOf(x) {
   if (Array.isArray(x)) { for (const one of x) yield* partsOf(one); return }
@@ -24,7 +29,7 @@ function* partsOf(x) {
 }
 
 /** Takes what runtime.js does with code. Gives back what does the same in steps: each yields how long to sleep. */
-export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assign, scope, inside, bind, truth, walkOver, coerce, visible, pick, findOwn }) {
+export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assign, together, caseOf, find, scope, inside, bind, truth, walkOver, coerce, visible, pick, findOwn }) {
   let sleepers = null // names of the methods that sleep, or call one that does
   function lookAround() {
     const calls = new Map()
@@ -54,7 +59,20 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
       rt.line = line
       return undefined
     }
-    if (node.t === 'assign' && node.op === '=' && node.target.t !== 'index') { const v = yield* value(node.value, env); return assign(node.target, () => v, env, node.line, false) }
+    if (node.t === 'assign' && node.target.t !== 'index') {
+      if (node.op === '=') { const v = yield* value(node.value, env); return assign(node.target, () => v, env, node.line, false) }
+      const old = evaluate(node.target, env) // read before the wait, so whatever somebody else adds meanwhile is lost, as in real Java
+      const v = yield* value(node.value, env)
+      return assign(node.target, (_, type) => together(node, old, v, type), env, node.line, true)
+    }
+    if (node.t === 'ternary') { const v = yield* value(truth(yield* value(node.test, env), node.line) ? node.yes : node.no, env); return node.wide ? coerce(v, { name: node.wide, args: [], dims: 0 }, node.line) : v }
+    if (node.t === 'binary' && (node.op === '&&' || node.op === '||')) { const left = truth(yield* value(node.left, env), node.line); return left === (node.op === '||') ? left : truth(yield* value(node.right, env), node.line) }
+    if (node.t === 'switch') return (yield* choice(node, env))?.v
+    if (INSIDE[node.t]) {
+      const ready = { ...node }
+      for (const key of INSIDE[node.t]) if (Array.isArray(node[key])) { ready[key] = []; for (const one of node[key]) ready[key].push(held(yield* value(one, env))) } else if (node[key]) ready[key] = held(yield* value(node[key], env))
+      return evaluate(ready, env)
+    }
     if (node.t !== 'call' || node.on?.t === 'super') return evaluate(node, env)
     const on = node.on ? yield* value(node.on, env) : null
     const args = []
@@ -88,6 +106,16 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
     return own ? yield* method(own.self, own.method, args, line) : callWith(node, on, args, env)
   }
 
+  function* choice(node, env) {
+    const [at, inner] = caseOf(node, yield* value(node.value, env), env)
+    for (let i = at; i >= 0 && i < node.cases.length; i++) {
+      const c = node.cases[i]
+      const done = c.body.bare ? { k: 'yield', v: yield* value(c.body.value, inner), bare: true } : yield* statement(c.body, inner)
+      if (done?.k === 'break' && !done.label) return null
+      if (done || c.arrow) return done
+    }
+    return null
+  }
   function* round(body, env, label) {
     const done = yield* statement(body, env)
     if (!done || (done.k === 'continue' && (!done.label || done.label === label))) return null
@@ -107,7 +135,7 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
         for (const v of node.vars) env.vars.set(v.name, { value: v.value ? coerce(yield* value(v.value, env), node.type, node.line) : undefined, type: node.type })
         return null
       case 'expression':
-        if (node.value.t === 'switch') return exec(node, env, label)
+        if (node.value.t === 'switch') { const done = yield* choice(node.value, env); return done?.bare ? null : done }
         yield* value(node.value, env)
         return null
       case 'if':
@@ -138,6 +166,20 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
         }
         return null
       case 'label': { const done = yield* statement(node.body, env, node.name); return done?.k === 'break' && done.label === node.name ? null : done }
+      case 'yield': return { k: 'yield', v: yield* value(node.value, env) }
+      case 'throw': return exec({ ...node, value: held(yield* value(node.value, env)) }, env)
+      case 'using': {
+        const inner = scope(env)
+        yield* statement(node.decl, inner)
+        const thing = find(node.name, inner).value
+        let done
+        // Closing it is left to what the runtime does anyway: it gets the body that's over already.
+        let failed = null
+        try { done = yield* statement(node.body, inner) } catch (e) { if (!(e instanceof Thrown)) throw e; failed = e }
+        const over = { ...node, decl: { ...node.decl, vars: [{ ...node.decl.vars[0], value: held(thing) }] }, body: failed ? { t: 'throw', value: held(failed.obj), line: failed.line } : { t: 'block', body: [], line: node.line } }
+        exec(over, env)
+        return done
+      }
       case 'return': return { k: 'return', v: node.value ? yield* value(node.value, env) : undefined, line: node.line }
       case 'try': return yield* attempt(node, env)
       default: return exec(node, env, label)

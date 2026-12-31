@@ -933,13 +933,7 @@ export function createRuntime(program) {
     assign(node, env) {
       const { line } = node
       if (node.op === '=') return assign(node.target, () => evaluate(node.value, env), env, line, false)
-      const op = node.op.slice(0, -1)
-      return assign(node.target, (old, type) => {
-        const value = evaluate(node.value, env)
-        if (op === '+' && type?.name === 'String') return str(old) + str(value)
-        const v = arithmetic(op, old, value, line, isLong(type))
-        return type && isNumber(v) && (WHOLE.has(type.name) || type.name === 'char') ? cast(v, type, line) : like(old, v)
-      }, env, line, true)
+      return assign(node.target, (old, type) => together(node, old, evaluate(node.value, env), type), env, line, true)
     },
     index(node, env) {
       const on = evaluate(node.on, env)
@@ -962,6 +956,12 @@ export function createRuntime(program) {
     call: callNode,
   }
   const isLong = type => (type?.name === 'long' || type?.name === 'Long' ? 'long' : null)
+  /** What x += 2 puts into x. */
+  function together({ op, line }, old, value, type) {
+    if (op === '+=' && type?.name === 'String') return str(old) + str(value)
+    const v = arithmetic(op.slice(0, -1), old, value, line, isLong(type))
+    return type && isNumber(v) && (WHOLE.has(type.name) || type.name === 'char') ? cast(v, type, line) : like(old, v)
+  }
   function evaluate(node, env) {
     if (node.line) rt.line = node.line
     return VALUES[node.t](node, env)
@@ -971,7 +971,17 @@ export function createRuntime(program) {
 
   // ---- Statements. Each returns null, or how it left: return, break, continue or yield. ----
   function runSwitch(node, env) {
-    const value = evaluate(node.value, env)
+    const [at, inner] = caseOf(node, evaluate(node.value, env), env)
+    for (let i = at; i >= 0 && i < node.cases.length; i++) {
+      const c = node.cases[i]
+      const done = c.body.bare ? { k: 'yield', v: evaluate(c.body.value, inner), bare: true } : exec(c.body, inner)
+      if (done?.k === 'break' && !done.label) return null
+      if (done || c.arrow) return done
+    }
+    return null
+  }
+  /** Which case of a switch it is, -1 if none, and the names that are known in there. */
+  function caseOf(node, value, env) {
     const isNull = l => l.t === 'literal' && l.value === null
     if (value === null && !node.cases.some(c => c.labels?.some(isNull))) raise('NullPointerException', null, 'The value of this switch is null. Add case null, or check before.')
     const hit = (l, inner) => (l.t === 'default' ? false : l.t === 'pattern' ? matches(l, value, inner) : isNull(l) ? value === null : value instanceof JObj && value.cls.kind === 'enum' ? value.name === l.name : equals(sameKind(evaluate(l, env), value), value))
@@ -984,15 +994,7 @@ export function createRuntime(program) {
         if (hit(l, own) && (!c.when || truth(evaluate(c.when, own), c.when.line))) { at = i; inner = own; break }
       }
     }
-    if (at < 0) at = node.cases.findIndex(c => !c.labels || c.labels.some(l => l.t === 'default'))
-    if (at < 0) return null
-    for (let i = at; i < node.cases.length; i++) {
-      const c = node.cases[i]
-      const done = c.body.bare ? { k: 'yield', v: evaluate(c.body.value, inner), bare: true } : exec(c.body, inner)
-      if (done?.k === 'break' && !done.label) return null
-      if (done || c.arrow) return done
-    }
-    return null
+    return [at < 0 ? node.cases.findIndex(c => !c.labels || c.labels.some(l => l.t === 'default')) : at, inner]
   }
   /** case 'a' can stand for an int. */
   const sameKind = (l, v) => (l instanceof Chr && typeof v === 'number' ? num(l) : l)
@@ -1119,7 +1121,7 @@ export function createRuntime(program) {
   }
 
   installSteps(rt, {
-    exec, evaluate, callWith, invokeMethod, assign, scope, inside, bind, truth, walkOver, coerce, visible, pick,
+    exec, evaluate, callWith, invokeMethod, assign, together, caseOf, find, scope, inside, bind, truth, walkOver, coerce, visible, pick,
     findOwn(node, args, env) { for (let at = env; at; at = at.outer) { const own = ownIn(at, node, args); if (own) return own } return null },
   })
   return Object.assign(rt, { construct, fits, coerce, evaluate, field, ready, scope, arithmetic })
