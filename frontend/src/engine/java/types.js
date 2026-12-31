@@ -54,7 +54,7 @@ const LIBRARY_THROWS = Object.fromEntries(Object.entries({
   ...Object.fromEntries(['InputStream', 'BufferedInputStream'].flatMap(c => ['read', 'readNBytes', 'readAllBytes', 'available', 'skip', 'reset', 'close'].map(m => [`${c}.${m}`, 'IOException']))),
   ...Object.fromEntries(['OutputStream', 'BufferedOutputStream'].flatMap(c => ['write', 'flush', 'close'].map(m => [`${c}.${m}`, 'IOException']))),
   'ByteArrayInputStream.readNBytes': 'IOException', 'ByteArrayInputStream.close': 'IOException', 'ByteArrayOutputStream.writeTo': 'IOException', 'ByteArrayOutputStream.close': 'IOException', 'ByteArrayOutputStream.write': 'IOException',
-  'MockMvc.perform': 'Exception', 'ResultActions.andExpect': 'Exception', 'ResultActions.andExpectAll': 'Exception', 'ResultActions.andDo': 'Exception', 'MockHttpServletResponse.getContentAsString': 'UnsupportedEncodingException', 'AutoCloseable.close': 'Exception',
+  'SseEmitter.send': 'IOException', 'MockMvc.perform': 'Exception', 'ResultActions.andExpect': 'Exception', 'ResultActions.andExpectAll': 'Exception', 'ResultActions.andDo': 'Exception', 'MockHttpServletResponse.getContentAsString': 'UnsupportedEncodingException', 'AutoCloseable.close': 'Exception',
   'Mac.getInstance': 'NoSuchAlgorithmException', 'Mac.init': 'InvalidKeyException', 'MessageDigest.getInstance': 'NoSuchAlgorithmException',
 }).map(([what, names]) => [what, names.split(' ').map(name => ({ name, args: [], dims: 0 }))]))
 

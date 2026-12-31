@@ -3,9 +3,9 @@ import { startApp } from './app.js'
 import { addresses, newWorld } from '../world/make.js'
 
 /** What a request gave back, as text with a type. */
-function sent({ status, body, headers, quoted }) {
+function sent({ status, body, headers, quoted, line }) {
   const [type, text] = body === undefined ? [] : typeof body === 'string' && !quoted ? ['text/plain;charset=UTF-8', body] : ['application/json', JSON.stringify(body)]
-  return { status, headers: { ...(type && { 'content-type': type }), ...headers }, text: text ?? '' }
+  return { status, headers: { ...(type && { 'content-type': type }), ...headers }, text: text ?? '', line }
 }
 
 /**
@@ -36,7 +36,8 @@ export async function startServices(names, list, { page, settings = {}, peers = 
           heard()
           return sent(res)
         },
-        stop() { app.leave(); heard(); return app.db.dump() },
+        /** Politely, it may finish what it's doing. Without power, nobody asks it. */
+        stop(died) { if (!died) app.stop(); app.leave(); heard(); return app.db.dump() },
       }
     })
   }

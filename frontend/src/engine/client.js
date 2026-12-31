@@ -109,5 +109,5 @@ export async function openApp(kind, id, files) {
 
 /** Switches one of its services: { service, state: 'on' | 'slow' | 'off' }. Resolves to what they said because of it, or to { gone: true }. */
 export const flipApp = (kind, { service, state }) => send(kind, { action: 'flip', service, state }, RUN_LIMIT[kind], TOO_LONG)
-/** Sends one request to the open app: { method, url, headers, body }. Resolves to { status, headers, text, thrown, logs }, or to { gone: true }. With several services also { talk, states }. */
-export const askApp = (kind, { method, url, headers, body }) => send(kind, { action: 'ask', method, url, headers, body }, RUN_LIMIT[kind], TOO_LONG)
+/** Sends one request to the open app: { method, url, headers, body }, or looks at a line that's open, or leaves it: { line } and { left }. Resolves to { status, headers, text, thrown, logs }, or to { gone: true }. With several services also { talk, states }. */
+export const askApp = (kind, { method, url, headers, body, line, left }) => send(kind, { action: 'ask', method, url, headers, body, ...(line && { line }), ...(left && { left }) }, RUN_LIMIT[kind], TOO_LONG)

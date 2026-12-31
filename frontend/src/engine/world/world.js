@@ -102,7 +102,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null, murmu
     if (died) world.drop(s.name)
     const { app } = s
     s.app = null
-    s.leaving = Promise.resolve(app.stop()).then(kept => { s.kept = kept })
+    s.leaving = Promise.resolve(app.stop(died)).then(kept => { s.kept = kept })
     world.drop(s.name)
     s.leave()
   }

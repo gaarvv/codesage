@@ -5,12 +5,13 @@
 //   orders x> menu: GET /dishes/7     a question that nobody hears
 //   orders <x menu                    an answer that gets lost
 //   orders .. menu: 1000              no answer after so many milliseconds
+//   sales ~> page: 412 left           something sent over a line that stays open
 //   orders => placed: 17              an event in `placed`, with the key 17
 //   kitchen <= placed: 17             somebody hears it
 //   menu off, menu on, menu dies
 import { each } from './language.js'
 
-const LINE = /^([\w-]+) (->|<-|x>|<x|\.\.|=>|<=) ([\w-]+)(?:: (.+))?$/
+const LINE = /^([\w-]+) (->|<-|x>|<x|\.\.|~>|=>|<=) ([\w-]+)(?:: (.+))?$/
 const STATE = { off: 'stops', on: 'starts', dies: 'dies' }
 
 /** What the engines would have noted down. */
@@ -25,6 +26,7 @@ export function said(lines) {
     if (!a) throw new Error(`This isn’t something that services say: ${line}`)
     if (sign === '->') { open.push({ from: a, to: b, id: ++id }); return [{ kind: 'ask', id, from: a, to: b, text }] }
     if (sign === 'x>') return [{ kind: 'ask', id: ++id, from: a, to: b, text }, { kind: 'off', id, from: b, to: a, ms: 0 }]
+    if (sign === '~>') return [{ kind: 'line', from: a, to: b, text }]
     if (sign === '=>') return [{ kind: 'event', from: a, to: 'kafka', topic: b, text }]
     if (sign === '<=') return [{ kind: 'hears', from: 'kafka', to: a, topic: b, text: text.replace(/,? ?once more$/, ''), again: text.endsWith('once more') }]
     const reply = { id: answered(a, b), from: b, to: a, text }

@@ -103,6 +103,7 @@ export const PACKAGES = {
   'org.springframework.context': 'ApplicationContext ApplicationEvent ApplicationEventPublisher ApplicationListener ConfigurableApplicationContext',
   'org.springframework.context.event': 'ContextClosedEvent ContextRefreshedEvent EventListener',
   'org.springframework.core.retry': 'RetryException RetryPolicy RetryTemplate',
+  'org.springframework.web.context.request.async': 'AsyncRequestNotUsableException', 'org.springframework.web.servlet.mvc.method.annotation': 'SseEmitter SseEventBuilder',
   'org.springframework.core.task': 'AsyncTaskExecutor SimpleAsyncTaskExecutor TaskDecorator TaskExecutor TaskRejectedException',
   'org.springframework.expression.spel': 'SpelEvaluationException SpelParseException',
   'org.springframework.resilience': 'InvocationRejectedException',

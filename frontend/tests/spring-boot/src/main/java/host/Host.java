@@ -38,6 +38,12 @@ public class Host {
         System.out.println("HOST " + Objects.answer(line));
         continue;
       }
+      if (line.equals("close")) {
+        if (app != null) app.close();
+        app = null;
+        System.out.println("HOST closed");
+        continue;
+      }
       if (line.equals("sql")) {
         String heard = String.join("\t", Ear.HEARD).replace('\n', ' ');
         Ear.HEARD.clear(); // before the answer, because the next request may come right after it

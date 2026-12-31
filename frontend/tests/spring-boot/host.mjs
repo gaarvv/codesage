@@ -4,6 +4,7 @@ import { execFile, spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { lineTo, SILENT } from '../../src/engine/sse.js'
 import { IMPORTS, MORE_IMPORTS } from '../../src/engine/spring/names.js'
 import { readSettings } from '../../src/engine/spring/settings.js'
 
@@ -78,6 +79,22 @@ export const realRequest = (port, name, jvm = null) => async (method, url, { bod
   const sql = jvm ? (await jvm.start('sql')).split('\t').filter(Boolean) : []
   const home = text => text.replaceAll(`http://localhost:${port}`, 'http://localhost:8080') // where ours lives
   return { status: r.status, body: value, headers: { ...Object.fromEntries([...r.headers].map(([k, v]) => [k, home(v)])), ...(r.headers.getSetCookie().length && { 'set-cookie': r.headers.getSetCookie().join('\n') }) }, ms, sql, queries: sql.length }
+}
+/** Somebody opens a line and keeps it open, as a browser does with new EventSource(…). See lineTo in src/engine/sse.js. */
+export const realListen = port => async (url, { headers = {} } = {}) => {
+  const end = new AbortController()
+  const late = setTimeout(() => end.abort(new Error(SILENT)), 2500)
+  const r = await fetch(`http://localhost:${port}${url}`, { signal: end.signal, headers: { accept: 'text/event-stream', ...headers } })
+  clearTimeout(late)
+  const line = { status: r.status, headers: Object.fromEntries(r.headers), text: '', open: true, leave: () => end.abort() }
+  ;(async () => {
+    const letters = new TextDecoder()
+    try { for await (const part of r.body) line.text += letters.decode(part, { stream: true }) } catch { /* It was cut off. */ }
+    line.open = false
+  })()
+  // Whatever is on its way arrives first.
+  const calm = async () => { for (let was; was !== `${line.text.length} ${line.open}`;) { was = `${line.text.length} ${line.open}`; await new Promise(go => setTimeout(go, 150)) } }
+  return lineTo(line, { calm })
 }
 // Security closes every door by itself as soon as it's there, so it's left out where a program doesn't use it.
 export const NO_SECURITY = `--spring.autoconfigure.exclude=${['web.servlet.ServletWebSecurityAutoConfiguration', 'web.servlet.SecurityFilterAutoConfiguration', 'UserDetailsServiceAutoConfiguration', 'actuate.web.servlet.ManagementWebSecurityAutoConfiguration'].map(c => `org.springframework.boot.security.autoconfigure.${c}`).join(',')}`

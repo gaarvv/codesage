@@ -8,6 +8,7 @@ import { CRON_TYPES } from './cron.js'
 import { DATA_TYPES, REPOSITORIES } from './data.js'
 import { EVENT_PRELUDE, EVENT_TYPES } from './events.js'
 import { FILTER_TYPES } from './filters.js'
+import { LINE_TYPES } from './lines.js'
 import { INTERFACE_ANNOTATIONS, INTERFACE_PRELUDE, INTERFACE_TYPES } from './interfaces.js'
 import { JSON_TYPES } from './json.js'
 import { KAFKA_TYPES } from './kafka.js'
@@ -60,7 +61,7 @@ export const KNOWN = {
     'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'OneToMany', 'JoinColumn', 'EntityGraph', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param', 'Lock',
     'EnableWebSecurity', 'EnableMethodSecurity', 'PreAuthorize', 'PostAuthorize', 'AuthenticationPrincipal', 'CrossOrigin', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'RetryableTopic', 'BackOff', 'DltHandler', 'Header', 'Headers', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Caching', 'CacheConfig', 'Async', 'EnableAsync', 'EventListener', 'TransactionalEventListener', 'Retryable', 'ConcurrencyLimit', 'EnableResilientMethods', 'Profile', 'ConfigurationProperties', 'ConfigurationPropertiesScan', 'EnableConfigurationProperties', 'DefaultValue', ...TEST_ANNOTATIONS, 'JsonIgnore', 'JsonProperty', 'JsonAlias', 'PostConstruct', 'PreDestroy', 'Scope', ...INTERFACE_ANNOTATIONS, 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, ...INTERFACE_TYPES, ...VERSION_TYPES, ...[EVENT_PRELUDE, STAGE_PRELUDE, REST_PRELUDE, INTERFACE_PRELUDE].flatMap(Object.keys), 'HealthIndicator', 'AbstractHealthIndicator', 'MDC', 'Environment', 'SpringApplication', 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...LINE_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, ...INTERFACE_TYPES, ...VERSION_TYPES, ...[EVENT_PRELUDE, STAGE_PRELUDE, REST_PRELUDE, INTERFACE_PRELUDE].flatMap(Object.keys), 'HealthIndicator', 'AbstractHealthIndicator', 'MDC', 'Environment', 'SpringApplication', 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
   inTests: IN_TESTS,
 }
 
@@ -125,6 +126,8 @@ export const MORE_IMPORTS = [
   [/\bConcurrentMapCacheManager\b/, ['org.springframework.cache.concurrent.ConcurrentMapCacheManager']],
   [/@CacheConfig\b/, ['org.springframework.cache.annotation.CacheConfig']],
   [/\b(AsyncTaskExecutor|SimpleAsyncTaskExecutor|TaskDecorator|TaskExecutor)\b/, ['AsyncTaskExecutor', 'SimpleAsyncTaskExecutor', 'TaskDecorator', 'TaskExecutor'].map(n => `org.springframework.core.task.${n}`)],
+  [/\bAsyncRequestNotUsableException\b/, ['org.springframework.web.context.request.async.AsyncRequestNotUsableException']],
+  [/\bSseEmitter\b/, ['org.springframework.web.servlet.mvc.method.annotation.SseEmitter', 'java.io.IOException']],
   [/@Caching\b/, ['org.springframework.cache.annotation.Caching']],
   [/\bCronExpression\b/, ['org.springframework.scheduling.support.CronExpression']],
   [/\bTaskRejectedException\b/, ['org.springframework.core.task.TaskRejectedException']],

@@ -27,7 +27,7 @@ export async function verdict({ results, thing, judge, story }) {
   if (!complaint) {
     try { complaint = await judge(results, thing) } catch (e) { complaint = e.message }
   }
-  return complaint ? `${capital(complaint)} ${HOW} ${story}` : null
+  return complaint ? `${capital(complaint).replace(/([^.!?…])$/, '$1.')} ${HOW} ${story}` : null
 }
 
 export const together = {

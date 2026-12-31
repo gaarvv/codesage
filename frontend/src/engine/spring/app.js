@@ -9,6 +9,7 @@ import { CACHE_TYPES, installCaches } from './caches.js'
 import { CRON_TYPES, installCron } from './cron.js'
 import { createDatabase, DATA_TYPES } from './data.js'
 import { EVENT_PRELUDE, EVENT_TYPES, installEvents } from './events.js'
+import { installLines, LINE_TYPES } from './lines.js'
 import { isMigration } from './migrations.js'
 import { createFilters, doorOf, FILTER_TYPES, FILTERS_PRELUDE, installServlets, requestOf, responseOf } from './filters.js'
 import { installInterfaces, INTERFACE_PRELUDE, INTERFACE_TYPES } from './interfaces.js'
@@ -153,7 +154,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   const rt = createRuntime(programOf(java))
   const notes = new Map() // what a thread remembers for its lines in the log
   const wantsActuator = java.some(f => WANTS_ACTUATOR.test(f.code)) || texts.some(f => WANTS_ACTUATOR.test(f.code)) || Object.keys(given).some(k => k.startsWith('management.'))
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, ...INTERFACE_TYPES, ...VERSION_TYPES, 'ObjectProvider', 'Environment'])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...LINE_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, ...INTERFACE_TYPES, ...VERSION_TYPES, 'ObjectProvider', 'Environment'])
   rt.now = () => world.now
   rt.pass = ms => world.passTo(world.now + ms) // Whoever has something to do meanwhile gets a turn.
   rt.setApart = world.aside
@@ -327,11 +328,13 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     if (!['singleton', 'prototype'].includes(said)) throw new JavaError(`No Scope registered for scope name '${said}'`, source.cls?.line, 'This small Spring knows "singleton", one for everybody, and "prototype", a new one for each who asks.')
     return said === 'prototype'
   }
+  const lines = installLines(rt, { world, name: called, json: v => rt.extraMethods.JsonMapper.writeValueAsString(mapper, v), setting: key => told.find(key) })
   let stopped = false
   /** The server is shut down in peace. What was made last goes first, as it may need the others. */
   function stop() {
     if (stopped) return
     inPeace(() => events.tell('ContextClosedEvent'))
+    lines.close()
     stage.leave()
     for (const bean of [...beans.values()].reverse()) if (stage.isPool(bean)) stage.close(bean); else if (bean instanceof JObj && !bean.isProxy) for (const m of lifeOf(bean.cls, 'PreDestroy')) {
       try { rt.invokeMethod(bean, m, [], m.line) } catch (e) { if (!(e instanceof Thrown)) throw e; rt.log('warn', `${m.name} failed while the app stopped: ${rt.str(e.obj)}`) }
@@ -596,6 +599,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     if (v instanceof Native && v.type === 'ResponseEntity') ({ code: status, body: v, headers } = v)
     if (v instanceof Native && v.type === 'ProblemDetail' && !fixed && value === v) status = v.code
     headers = inOneLine(headers)
+    if (v instanceof Native && v.type === 'SseEmitter') return lines.begin(v, { status, headers })
     if (v === undefined || v === null) return { status, body: undefined, headers }
     if (v instanceof JArray && v.of?.name === 'byte') return plainBytes(status, rt.textOf(v.items), { 'content-type': 'application/octet-stream', ...headers })
     if (typeof v === 'string') return { status, body: v, headers }

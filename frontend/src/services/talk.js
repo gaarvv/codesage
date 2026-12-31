@@ -16,6 +16,7 @@ const KINDS = {
   late: s => ({ line: 'none', at: s.to, label: `no answer after ${seconds(s.ms)}`, bad: true, says: `${who(s.to, true)} stops waiting for ${s.from} after ${seconds(s.ms)}` }),
   lost: s => ({ line: 'lost', from: s.from, to: s.to, label: 'the answer gets lost', bad: true, says: `${s.from} did its work, but its answer never reaches ${who(s.to)}` }),
   event: s => ({ line: 'event', from: s.from, to: 'kafka', label: s.text ? `${s.topic}, key ${s.text}` : s.topic, says: `${who(s.from, true)} tells everyone: an event in ${s.topic}${s.text ? ` with the key ${s.text}` : ''}` }),
+  line: s => ({ line: 'event', from: s.from, to: s.to, label: s.text, says: `${s.from} sends ${who(s.to)} over the open line: ${s.text}` }),
   hears: s => ({ line: 'event', from: 'kafka', to: s.to, label: s.again ? `${s.topic}, once more` : s.topic, again: s.again, says: `${s.to} hears the event in ${s.topic}${s.text ? ` with the key ${s.text}` : ''}${s.again ? ' once more' : ''}` }),
   dies: s => ({ line: 'none', at: s.from, label: `${s.from} dies`, bad: true, says: `${s.from} dies in the middle of it` }),
   stops: s => ({ line: 'none', at: s.from, label: 'switched off', bad: true, says: `${s.from} is switched off` }),

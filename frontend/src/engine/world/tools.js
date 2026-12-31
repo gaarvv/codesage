@@ -1,5 +1,6 @@
 // What checks can do with several services: switch them off, slow them down,
 // lose their answers, and look at what they said to each other.
+import { listener } from '../sse.js'
 import { scripted } from './peers.js'
 
 const YOU = 'you'
@@ -36,7 +37,7 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e), s
     if (world.clock) await world.clock.calm() // What it left running gets its turn too.
     if (world.circle) throw world.circle
     const { reply, fail } = call
-    const out = { status: reply?.status ?? 0, body: reply && parse(reply), headers: reply?.headers ?? {}, ms: world.now - before, fail }
+    const out = { status: reply?.status ?? 0, body: reply && parse(reply), headers: reply?.headers ?? {}, ms: world.now - before, fail, line: reply?.line }
     trace.push({ method, url, body: body ?? rawBody, headers, at: name, status: out.status, reply: fail ? { off: `${name} is off`, lost: `${name} went away before it could answer` }[fail] : out.body, ...note('thrown') })
     return out
   }
@@ -44,7 +45,9 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e), s
   const kafka = world.kafka
   const t = {
     http: (...a) => knock(world.front, ...a),
-    at: name => ({ http: (...a) => knock(name, ...a) }),
+    at: name => ({ http: (...a) => knock(name, ...a), listen: listener((...a) => knock(name, ...a), trace) }),
+    /** Somebody opens a page that stays open: see sse.js. */
+    listen: (...a) => listener((...b) => knock(world.front, ...b), trace)(...a),
     now: () => world.now,
     /** Where a service can be reached. In a check, never write it down yourself: outside the browser, it’s another one. */
     address: name => world.find(name).url,

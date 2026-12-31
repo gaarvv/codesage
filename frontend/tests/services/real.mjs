@@ -14,7 +14,7 @@ import { tools } from '../../src/engine/objects.js'
 import { scripted } from '../../src/engine/world/peers.js'
 import { driverFor } from '../design/java.mjs'
 import { freePort } from '../redis/real.mjs'
-import { NO_SECURITY } from '../spring-boot/host.mjs'
+import { NO_SECURITY, realListen } from '../spring-boot/host.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const wait = ms => new Promise(done => { setTimeout(done, ms) })
@@ -188,6 +188,8 @@ export async function realWorld({ kind, level, names, peers = [], settings: more
     await settle()
   }
   const t = {
+    // An open line goes past the relay, which only passes on what is finished.
+    listen: (...a) => realListen(world.services.get(names[0]).port)(...a),
     assert, logs: said, ...own, http: (...a) => knock(names[0], ...a), at: name => ({ http: (...a) => knock(name, ...a), ...(name !== home && names.includes(name) && kind === 'js' && objects(name)) }),
     now: () => Date.now(), address: name => urls[home][name], forward: ms => (ms <= 3000 ? wait(ms) : skip('time that passes')),
     start: async (...list) => { for (const n of list) await (n === 'kafka' ? kafka.up() : start(n)) }, stop: (...list) => Promise.all(list.map(n => (n === 'kafka' ? kafka.down() : stop(n)))), restart: async n => { await stop(n); await start(n) }, unplug,

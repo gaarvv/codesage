@@ -28,6 +28,7 @@ describe('What services said, written down', () => {
     ])
     expect(said(['you -> orders: GET /orders/9', 'you <- orders: 404'])[1].bad).toBe(true)
     expect(said(['kitchen <= placed: 17, once more'])[0]).toMatchObject({ text: '17', again: true })
+    expect(said(['sales ~> page: 412 left'])).toEqual([{ kind: 'line', from: 'sales', to: 'page', text: '412 left' }])
     expect(said(['kitchen <= placed'])[0]).toMatchObject({ topic: 'placed', text: '', again: false })
   })
   it('refuses what can’t be: an answer without a question, or a typing mistake', () => {

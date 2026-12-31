@@ -3,6 +3,7 @@ import { assert } from '../node/project.js'
 import { tools } from '../objects.js'
 import { redisTools } from '../redis/tools.js'
 import { exceptThrown } from '../sources.js'
+import { keepLines } from '../sse.js'
 import { homeOf } from './make.js'
 import { worldTools } from './tools.js'
 
@@ -52,6 +53,7 @@ const IDLE = 60_000
 /** A world that keeps running, for the window beside the editor. */
 export function playIn(world, words, spot = () => undefined) {
   let turn = Promise.resolve()
+  const lines = keepLines()
   /** One thing after the other, so that the drawing shows one click at a time. */
   const alone = work => { const mine = turn.then(work); turn = mine.catch(() => {}); return mine }
   async function shown(work) {
@@ -78,8 +80,11 @@ export function playIn(world, words, spot = () => undefined) {
   const states = () => Object.fromEntries([...world.services.values()].map(s => [s.name, !s.up ? 'off' : s.slow ? 'slow' : 'on']))
   return {
     states,
-    ask: ({ method, url, headers, body }) => alone(() => shown(async () => {
+    ask: ({ method, url, headers, body, line, left }) => alone(() => shown(async () => {
+      if (left) { lines.leave(left); return {} }
+      if (line) return lines.look(line)
       const { reply } = await world.run(() => world.ask('browser', `${world.find(world.front).url}${url}`, { method, headers, body }))
+      if (reply?.line) { const { line: begun, ...rest } = reply; return { ...rest, ...(/event-stream/.test(headers?.accept) && lines.keep(begun)) } }
       return reply ?? { status: 502, headers: { 'content-type': 'text/plain' }, text: `${world.front} doesn’t answer` }
     })),
     flip: ({ service, state }) => alone(() => shown(async () => {

@@ -651,7 +651,13 @@ export function createStore(rt, mapping, settings) {
       const outer = [open, session]
       open = null
       session = view && inView ? begin() : null
-      try { return work() } finally { if (session) end(session); [open, session] = outer }
+      let out
+      // An answer that goes on, line by line, hasn't been sent yet. So the session stays, together with its connection.
+      try { return out = work() } finally {
+        const mine = session
+        if (mine && out?.line?.open) out.line.after.push(() => end(mine)); else if (mine) end(mine)
+        ;[open, session] = outer
+      }
     },
 
     // ---- For two requests at the same moment, see crowd.js ----

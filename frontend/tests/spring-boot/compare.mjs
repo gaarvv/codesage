@@ -9,6 +9,7 @@
 //   npm run check:spring -- tests           only the ones in test-probes.mjs: what JUnit, Mockito, MockMvc and AssertJ say
 //   npm run check:spring -- "~filter"      only the ones with this in their name
 //   npm run check:spring -- background      only the ones in background-probes.mjs: what happens after the answer, or again and again
+//   npm run check:spring -- lines           only the ones in line-probes.mjs: answers that don't end (SseEmitter)
 //   LESSONS=<file> npm run check:spring -- spring-x   lessons that aren't on the map yet, from the file they're in
 //   npm run check:spring -- redis           only the ones in redis-probes.mjs (needs redis-server)
 //
@@ -28,14 +29,16 @@ import { promisify } from 'node:util'
 import { joinCourse } from '../../src/content/course.js'
 import { spring } from '../../src/content/courses/spring/index.js'
 import { assert } from '../../src/engine/node/project.js'
+import { listener } from '../../src/engine/sse.js'
 import { startApp } from '../../src/engine/spring/app.js'
 import { createRedis } from '../../src/engine/redis/server.js'
 import { forSuite } from '../../src/engine/sources.js'
 import { startRedis } from '../redis/real.mjs'
-import { ALONE, compile, forScripts, fromFiles, host, isJava, NO_SECURITY, ofMachine, realRequest, startFresh, write } from './host.mjs'
+import { ALONE, compile, forScripts, fromFiles, host, isJava, NO_SECURITY, ofMachine, realListen, realRequest, startFresh, write } from './host.mjs'
 import { BACKGROUND } from './background-probes.mjs'
 import { DATA } from './data-probes.mjs'
 import { JAVA, REFUSED } from './java-probes.mjs'
+import { LINES } from './line-probes.mjs'
 import { PROBES } from './probes.mjs'
 import { PRODUCTION } from './production-probes.mjs'
 import { REDIS } from './redis-probes.mjs'
@@ -60,7 +63,7 @@ for (const item of [...joinCourse('spring', spring).values(), ...drafts]) {
   if (item.example && !item.exampleOnly && !item.exampleIn) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: item.file ?? 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
 }
 const named = only.filter(o => o.startsWith('~')).map(o => o.slice(1))
-const addProbes = (word, list) => { if (!only.length || only.includes(word) || named.length) list.forEach((p, i) => (only.includes(word) || !named.length || named.some(n => p.name.includes(n))) && programs.push({ watch: p.watch, sql: p.sql, name: `${word}${i + 1}`, title: p.name, files: [...(p.code ? [{ name: 'App.java', code: p.code }] : []), ...(p.files ?? [])], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, browser: list === SECURITY, away: p.away })) }
+const addProbes = (word, list) => { if (!only.length || only.includes(word) || named.length) list.forEach((p, i) => (only.includes(word) || !named.length || named.some(n => p.name.includes(n))) && programs.push({ watch: p.watch, sql: p.sql, name: `${word}${i + 1}`, title: p.name, play: p.play, files: [...(p.code ? [{ name: 'App.java', code: p.code }] : []), ...(p.files ?? [])], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, browser: list === SECURITY, away: p.away })) }
 addProbes('probes', PROBES)
 addProbes('data', DATA)
 addProbes('security', SECURITY)
@@ -68,6 +71,7 @@ addProbes('java', JAVA)
 addProbes('redis', REDIS)
 addProbes('production', PRODUCTION)
 addProbes('background', BACKGROUND)
+addProbes('lines', LINES)
 
 const suites = !only.length || only.includes('tests') || named.length ? TESTS.map((t, i) => ({ ...t, name: `tests${i + 1}`, title: t.name })).filter(t => !named.length || only.includes('tests') || named.some(n => t.title.includes(n))) : []
 
@@ -95,6 +99,15 @@ const show = v => whole(v)?.slice(0, 400)
 /** Of a long list, only the lines that differ. */
 const differing = (a, b) => (typeof a.body === 'string' && typeof b.body === 'string' && a.body.includes('\n') ? differing({ body: a.body.split('\n') }, { body: b.body.split('\n') }) : Array.isArray(a.body) && Array.isArray(b.body) ? Array.from({ length: Math.max(a.body.length, b.body.length) }, (_, i) => i).filter(i => whole(a.body[i]) !== whole(b.body[i])).slice(0, 8).map(i => `line ${i + 1}\n      real: ${show(a.body[i])}\n      ours: ${show(b.body[i])}`).join('\n    ') : '')
 
+/** Shuts the real app down in peace. Gives back how long that took. */
+async function closing(jvm) { const began = performance.now(); await jvm.start('close'); return performance.now() - began }
+/** Everything that a program with a `play` says. */
+async function played(p, t) {
+  const said = []
+  try { await p.play({ ...t, say: (...x) => said.push(x.map(v => (typeof v === 'string' ? v : JSON.stringify(v) ?? 'nothing')).join(' ')) }) } catch (e) { said.push(`It breaks off: ${e.message}`) }
+  return said
+}
+
 let bad = 0
 let checks = 0
 const answers = {}
@@ -105,8 +118,9 @@ async function checkProgram(p, jvm) {
   const boot = async more => {
     const given = { ...p.settings, ...more }
     const settings = { ...fromFiles(p.name, p.files, given), ...given }
-    const said = await jvm.start(p.name, ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY]), ...ALONE.filter(([what]) => !p[what] && !(what === 'db' && text.includes('@Entity'))).map(([, a]) => `--${a}`), ...Object.entries({ ...forScripts(p.name, p.files), ...settings }).map(([k, v]) => `${ofMachine(k) ? 'ENV:' : '--'}${k}=${v}`))
-    return said.startsWith('port') ? { request: realRequest(said.slice(5), p.name, jvm) } : { failed: said }
+    // Between two checks, nobody should wait half a minute for lines that are still open.
+    const said = await jvm.start(p.name, ...(/\bSseEmitter\b/.test(text) && !p.play ? ['--server.shutdown=immediate'] : []), ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY]), ...ALONE.filter(([what]) => !p[what] && !(what === 'db' && text.includes('@Entity'))).map(([, a]) => `--${a}`), ...Object.entries({ ...forScripts(p.name, p.files), ...settings }).map(([k, v]) => `${ofMachine(k) ? 'ENV:' : '--'}${k}=${v}`))
+    return said.startsWith('port') ? { request: realRequest(said.slice(5), p.name, jvm), listen: realListen(said.slice(5)) } : { failed: said }
   }
   if (p.checks) {
     for (const [i, test] of p.checks.entries()) {
@@ -120,7 +134,7 @@ async function checkProgram(p, jvm) {
       const real = await boot(test.settings)
       if (test.refuses) { report(test.name, Boolean(real.failed), 'the real one has started'); continue }
       if (real.failed) { report(test.name, false, real.failed); continue }
-      try { await test.run({ request: real.request, http: real.request, meanwhile: during(real.request), forward: sleep, assert }); report(test.name, true) } catch (e) { report(test.name, false, e.message) }
+      try { await test.run({ request: real.request, http: real.request, listen: real.listen, stop: () => closing(jvm), meanwhile: during(real.request), forward: sleep, assert }); report(test.name, true) } catch (e) { report(test.name, false, e.message) }
     }
     return
   }
@@ -132,6 +146,14 @@ async function checkProgram(p, jvm) {
   try { mine = startApp(p.files, { settings: p.settings || {}, redis: redis[1] }) } catch (e) { mine = { failed: e.obj?.message ?? e.message } }
   if (p.fails || real.failed || mine.failed) { report('both should refuse to start', Boolean(real.failed) && Boolean(mine.failed) && Boolean(p.fails), `real: ${real.failed ?? 'started'}\n    ours: ${mine.failed ?? 'started'}`); return }
   report('both start', true)
+  if (p.play) {
+    const [a, b] = await Promise.all([
+      played(p, { http: real.request, listen: real.listen, forward: sleep, stop: () => closing(jvm) }),
+      played(p, { http: mine.request, listen: listener(mine.request, []), forward: ms => mine.forward(ms), stop: () => { const began = mine.rt.now(); mine.stop(); return mine.rt.now() - began } }),
+    ])
+    for (let i = 0; i < Math.max(a.length, b.length); i++) report(`line ${i + 1}`, a[i] === b[i], `real: ${a[i]}\n    ours: ${b[i]}`)
+    return
+  }
   const [ask, askOurs] = p.browser ? [visitor(real.request), visitor(mine.request)] : [real.request, mine.request]
   for (const [method, url, options] of p.requests) {
     if (method === 'WAIT') { await sleep(url); mine.forward?.(url); continue }
