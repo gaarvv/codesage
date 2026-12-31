@@ -47,7 +47,7 @@ const inPackage = id => id.replace(/[^a-z0-9]/gi, '').toLowerCase()
 
 const programs = []
 for (const item of joinCourse('spring', spring).values()) {
-  if (!wanted(item) || item.questions) continue
+  if (!wanted(item) || item.questions || item.file === 'Dockerfile') continue
   const files = item.checks ? Object.entries(item.solution).map(([name, code]) => ({ name, code })) : [{ name: item.file ?? 'App.java', code: item.solution }]
   const extra = (item.checks ?? item.tests).filter(c => !c.hereOnly).flatMap(c => c.with ?? []) // What a check brings along only adds something, so it can be there from the start.
   const all = [...files, ...(item.given ?? []), ...new Map(extra.map(f => [f.name, f])).values()]
@@ -96,9 +96,10 @@ const told = {}
 async function checkProgram(p, jvm) {
   const report = (what, ok, detail) => { checks++; if (!ok) { bad++; console.log(`✗ ${p.title}: ${what}\n    ${detail}`) } }
   const text = p.files.filter(isJava).map(f => f.code).join('\n')
-  const settings = { ...fromFiles(p.name, p.files, p.settings || {}), ...p.settings }
   const boot = async more => {
-    const said = await jvm.start(p.name, ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY]), ...ALONE.filter(([what]) => !p[what] && !(what === 'db' && text.includes('@Entity'))).map(([, a]) => `--${a}`), ...Object.entries({ ...forScripts(p.name, p.files), ...settings, ...more }).map(([k, v]) => `${ofMachine(k) ? 'ENV:' : '--'}${k}=${v}`))
+    const given = { ...p.settings, ...more }
+    const settings = { ...fromFiles(p.name, p.files, given), ...given }
+    const said = await jvm.start(p.name, ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY]), ...ALONE.filter(([what]) => !p[what] && !(what === 'db' && text.includes('@Entity'))).map(([, a]) => `--${a}`), ...Object.entries({ ...forScripts(p.name, p.files), ...settings }).map(([k, v]) => `${ofMachine(k) ? 'ENV:' : '--'}${k}=${v}`))
     return said.startsWith('port') ? { request: realRequest(said.slice(5), p.name, jvm) } : { failed: said }
   }
   if (p.checks) {
@@ -111,6 +112,7 @@ async function checkProgram(p, jvm) {
         continue
       }
       const real = await boot(test.settings)
+      if (test.refuses) { report(test.name, Boolean(real.failed), 'the real one has started'); continue }
       if (real.failed) { report(test.name, false, real.failed); continue }
       try { await test.run({ request: real.request, http: real.request, meanwhile: during(real.request), assert }); report(test.name, true) } catch (e) { report(test.name, false, e.message) }
     }

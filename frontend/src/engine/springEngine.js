@@ -159,6 +159,17 @@ function runSuite(test, sources) {
   return test.suite === 'passes' ? results.map(shown) : undefined
 }
 
+/** With which settings a check starts the app, as a step to look at. */
+const begins = (settings = {}) => ({ start: true, call: ['the app starts', Object.entries(settings).map(([k, v]) => `${k}=${v}`).join(' and ')].filter(Boolean).join(' with ') })
+/** The app must notice by itself, at the start, that these settings make no sense: `refuses` is what it should say then. */
+function refusing({ settings = {}, refuses }, all) {
+  let said = null
+  try { startApp(all.list, { settings }).stop() } catch (e) { said = explain(e, all).message }
+  if (said === null) throw new Error('The app has started, as if nothing were wrong. It should have refused.')
+  if (!refuses.test(said)) throw new Error(`It’s right that the app doesn’t start, but the reason should be another one. It says: ${said}`)
+  return `it refuses: ${said.replace(/^.*?: (?=Binding to target)/, '')}`
+}
+
 export async function grade({ level, code, files, beat = () => {} }) {
   if (isDocker(level)) return gradeImage(level, code, beat)
   const sources = sourcesOf(level, code, files)
@@ -187,6 +198,8 @@ export async function grade({ level, code, files, beat = () => {} }) {
         return { name, group, ok: true, trace }
       }
       if (test.suite) return { name, group, ok: true, own: runSuite(test, all) }
+      if (test.refuses || (test.settings && !level.checks)) trace.push(begins(test.settings))
+      if (test.refuses) { trace[0].gave = refusing(test, all); return { name, group, ok: true, trace } }
       const fresh = steps => { // every check gets a fresh app and a fresh database
         const made = startApp(all.list, { settings: test.settings, page: level.page, redis: createRedis() })
         const { request } = client(made, all, steps)

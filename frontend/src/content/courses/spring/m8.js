@@ -5,9 +5,6 @@ import { file } from './parts.js'
 import build from './sluice/build.js'
 import { catches, lessons as more, passes } from './trust.js'
 
-/** Checks that look at the log. Only the browser version hands it over. */
-const logged = (name, calls, look) => ({ name, hereOnly: true, run: async t => { await asks(name, ...calls).run(t); const complaint = look(t.logs.filter(l => l.level !== 'hint')); if (complaint) throw new Error(complaint) } })
-
 const FARES = `class FareService {
 
   int price(int zones, int age) {
@@ -358,104 +355,6 @@ class ReminderServiceTest {
     takeaway: 'If something is hard to test, it’s usually because it makes its own helpers. Let it ask for them in the constructor.',
   },
 
-  'spring-logs': {
-    mode: 'write',
-    story: 'It’s ten past three at night. Payments fail, the phone rings, and the log says: `here`, `here 2`, `null`.',
-    learn: [
-      'A **log** is the diary of your app. When something goes wrong, it’s often all you have.',
-      'Make a logger for each class: `private static final Logger log = LoggerFactory.getLogger(PaymentService.class);`.',
-      'Pick a level: `log.info` for what happened, `log.warn` for what’s strange but handled, `log.error` for what needs a person. `log.debug` stays hidden until you turn it on.',
-      'Put the facts in with `{}`: `log.info("Booking {} paid", id)`. Say **which** one. And never log passwords, card numbers or mails.',
-    ],
-    example: `@Service
-class DoorService {
-  private static final Logger log = LoggerFactory.getLogger(DoorService.class);
-
-  boolean open(int door, String code) {
-    if (!code.equals("4711")) {
-      log.warn("Door {}: wrong code", door);
-      return false;
-    }
-    log.info("Door {} opened", door);
-    return true;
-  }
-}`,
-    visual: travel(['request', 'open()', 'the log'],
-      [5, 0, 'door 3, code 1234', 'Somebody types a wrong code at door 3.'],
-      [6, 1, '1234 ≠ 4711', 'That’s refused. It isn’t an error of the program, but worth a line.'],
-      [7, 2, 'WARN Door 3: wrong code', 'The `{}` becomes the number of the door. The code isn’t in there, as others read logs too.'],
-      [10, 2, 'INFO Door 3 opened', 'The second try works, and that’s a normal line.', { tone: 'good' }],
-    ),
-    task: 'Replace the `println` lines. When a payment works, log `Booking 7 paid: 42` at `info`, with the booking and the amount. When the card is refused, log `Booking 7: card refused` at `warn`. The card number must never be in the log.',
-    starter: `@Service
-class PaymentService {
-  private final Bank bank;
-
-  PaymentService(Bank bank) {
-    this.bank = bank;
-  }
-
-  boolean pay(int booking, int amount, String card) {
-    System.out.println("here, card " + card);
-    boolean paid = bank.charge(card, amount);
-    System.out.println(paid);
-    return paid;
-  }
-}
-`,
-    solution: `@Service
-class PaymentService {
-  private static final Logger log = LoggerFactory.getLogger(PaymentService.class);
-
-  private final Bank bank;
-
-  PaymentService(Bank bank) {
-    this.bank = bank;
-  }
-
-  boolean pay(int booking, int amount, String card) {
-    boolean paid = bank.charge(card, amount);
-    if (paid) {
-      log.info("Booking {} paid: {}", booking, amount);
-    } else {
-      log.warn("Booking {}: card refused", booking);
-    }
-    return paid;
-  }
-}
-`,
-    given: [file('Bank.java', `/** Refuses every card that starts with 4000. */
-@Component
-class Bank {
-  boolean charge(String card, int amount) {
-    return !card.startsWith("4000");
-  }
-}
-
-@RestController
-class PaymentController {
-  private final PaymentService payments;
-
-  PaymentController(PaymentService payments) {
-    this.payments = payments;
-  }
-
-  @PostMapping("/payments")
-  boolean pay(@RequestParam int booking, @RequestParam int amount, @RequestParam String card) {
-    return payments.pay(booking, amount, card);
-  }
-}
-`)],
-    tests: [
-      asks('Paying still works', ['POST /payments?booking=7&amount=42&card=5100-1111', { body: true }], ['POST /payments?booking=8&amount=42&card=4000-1111', { body: false }]),
-      logged('A payment is logged at info', [['POST /payments?booking=7&amount=42&card=5100-1111', {}]], logs => (logs.some(l => l.level === 'log' && l.text === 'Booking 7 paid: 42') ? null : `The log should have the line “Booking 7 paid: 42”, but it has ${logs.length ? logs.map(l => `“${l.text}”`).join(', ') : 'nothing'}`)),
-      logged('A refused card is logged at warn', [['POST /payments?booking=8&amount=42&card=4000-1111', {}]], logs => (logs.some(l => l.level === 'warn' && l.text === 'Booking 8: card refused') ? null : 'The log should have the line “Booking 8: card refused”, at the level warn')),
-      logged('Nobody finds a card number in the log', [['POST /payments?booking=7&amount=42&card=5100-1111', {}], ['POST /payments?booking=8&amount=42&card=4000-1111', {}]], logs => (logs.some(l => /5100|4000/.test(l.text)) ? 'There’s a card number in the log' : null)),
-    ],
-    hints: ['First the logger: `private static final Logger log = LoggerFactory.getLogger(PaymentService.class);`.', 'Then an `if (paid)` with `log.info("Booking {} paid: {}", booking, amount);`.', 'And in the `else`: `log.warn("Booking {}: card refused", booking);`. Remove both `println` lines.'],
-    takeaway: 'Write logs for a tired person at night who has never seen your code. That person is probably you.',
-  },
-
   'spring-cache': {
     mode: 'write',
     story: 'The big board in the hall asks every second how many tickets were sold. Each time, the archive reads ten years of sales. The archive is not amused.',
@@ -672,8 +571,8 @@ const test = {
     ask('Why test a `@Query` against a database, and not with a mock of the repository?', ['With a mock, nobody ever runs the query', 'A mock is slower', 'Mockito can’t mock interfaces', 'A mock forgets its rows'], 'If you mock the repository, you test your own `thenReturn`. A mistake in the query stays where it is.'),
     ask('One test of 900 is red about every tenth time, and nobody has changed anything. What do you do?', ['Find out what’s different when it’s red', 'Run it again until it’s green', 'Delete it', 'Put `Thread.sleep(5000)` in front'], 'Mostly, it’s the clock, the order, chance, or two threads. If people get used to running it again, one day they’ll do that with a real mistake as well.'),
     ask('A test passes in the morning and fails at night. What’s the likely cause?', ['The code reads the real time', 'JUnit is tired', 'The database is slower at night', 'The test has no name'], 'Pass in a `Clock`, and use `Clock.fixed` in the test.'),
-    ask('Which line helps most at three in the morning?', ['`Booking 4711: payment refused, 42.00`', '`error!!!`', '`here 2`', '`Booking failed for ada@example.com, card 5100-1111`'], 'It says what happened, and to which booking. The last one does too, but it gives away private things.'),
-    ask('Which level fits “a customer typed a wrong password”?', ['`info` or `warn`: it’s normal, and handled', '`error`: somebody must get up', '`debug`: nobody may know', 'It should stop the app'], 'If every wrong password were an `error`, nobody would notice the real ones.'),
+    ask('What’s good about writing the test **before** the code?', ['You’ve seen it fail, so you know that it can', 'The code runs faster then', 'You need no other tests', 'JUnit demands it'], 'A test that has never been red may be checking nothing at all. And you’ve decided what the code should do before you’re in love with your solution.'),
+    ask('In a `@DataJpaTest`, the first test saves three trips. How many does the second one find?', ['None: after each test, everything is rolled back', 'Three', 'It depends on the names of the tests', 'It can’t start before the table is dropped'], 'Each test runs in a transaction that’s never committed. That way, no test depends on what another one has left behind.'),
     ask('What happens on the second call with the same city?', ['The method doesn’t run, and the remembered answer comes back', 'The method runs again', 'It throws, as the answer exists already', 'It waits until the first is done'], 'That’s the point of a cache: do the slow work once.', '@Cacheable("weather")\npublic String forecast(String city) { … }'),
     ask('A price is changed, but the app keeps showing the old one. What’s the likely cause?', ['A cache wasn’t emptied when the price changed', 'The database forgot it', 'The browser needs a new password', 'Prices can only change once a day'], 'Whoever changes the data has to evict the cached answer.'),
   ],
@@ -861,43 +760,6 @@ class RateController {
   int calls() { return bank.calls(); }
 }
 `)], tests: [asks('The bank is asked once', ['GET /rates/CAL', { body: 12 }], ['GET /rates/CAL', { body: 12 }], ['GET /calls', { body: 1 }]), asks('Each currency has its own rate', ['GET /rates/CAL', { body: 12 }], ['GET /rates/WES', { body: 7 }], ['GET /rates/CAL', { body: 12 }]), asks('A new rate is seen at once', ['GET /rates/CAL', { body: 12 }], ['PUT /rates/CAL?rate=13', {}], ['GET /rates/CAL', { body: 13 }], ['GET /calls', { body: 2 }])] },
-    { name: 'A useful log', task: 'Make `GateService` log with a logger. When a gate opens, log `Gate 4 opened` at `info`. When it’s stuck, log `Gate 4 is stuck` at `error`. No other lines, and no staff code in the log.', starter: `@Service
-class GateService {
-
-  boolean open(int gate, String staffCode) {
-    System.out.println("trying with " + staffCode);
-    boolean stuck = gate == 13;
-    return !stuck;
-  }
-}
-`, solution: `@Service
-class GateService {
-  private static final Logger log = LoggerFactory.getLogger(GateService.class);
-
-  boolean open(int gate, String staffCode) {
-    boolean stuck = gate == 13;
-    if (stuck) {
-      log.error("Gate {} is stuck", gate);
-    } else {
-      log.info("Gate {} opened", gate);
-    }
-    return !stuck;
-  }
-}
-`, given: [file('GateController.java', `@RestController
-class GateController {
-  private final GateService gates;
-
-  GateController(GateService gates) {
-    this.gates = gates;
-  }
-
-  @PostMapping("/gates/{gate}")
-  boolean open(@PathVariable int gate, @RequestParam String code) {
-    return gates.open(gate, code);
-  }
-}
-`)], tests: [logged('Gate 4 opened, at info', [['POST /gates/4?code=s3cret', { body: true }]], logs => (logs.some(l => l.level === 'log' && l.text === 'Gate 4 opened') ? null : 'The log should have the line “Gate 4 opened”')), logged('Gate 13 is stuck, at error', [['POST /gates/13?code=s3cret', { body: false }]], logs => (logs.some(l => l.level === 'error' && l.text === 'Gate 13 is stuck') ? null : 'The log should have the line “Gate 13 is stuck”, at the level error')), logged('One line for each try, and nothing secret', [['POST /gates/4?code=s3cret', { body: true }], ['POST /gates/5?code=s3cret', { body: true }]], logs => (logs.some(l => /s3cret/.test(l.text)) ? 'The staff code is in the log' : logs.length === 2 ? null : `There should be 2 lines in the log, but there are ${logs.length}`)), { ...gives('Gates still open', 'POST /gates/4?code=x', true), run: async t => { await gives('Gates still open', 'POST /gates/4?code=x', true).run(t); if (t.logs && !t.logs.length) throw new Error('It opens, but nothing is in the log') } }] },
   ],
 }
 
