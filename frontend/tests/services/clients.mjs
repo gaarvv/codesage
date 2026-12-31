@@ -33,6 +33,7 @@ const versioned = use => {
   return ['1', '1.0', '1.1', '1.2', '1.9', '2', '2.0.0', '2.1', '3', 'v2', 'x', '', null].flatMap(v => ['/trips', '/any', '/late', '/old'].map(p => (
     v === null ? ['GET', p] : where === 'header' ? ['GET', p, { headers: { [name]: v } }] : where === 'query-parameter' ? ['GET', `${p}?${name}=${v}`] : where === 'path-segment' ? ['GET', `/${v}${p}`] : ['GET', p, { headers: { accept: `application/json;${name}=${v}` } }]))).concat(where === 'header' ? [['POST', '/trips', { headers: { [name]: '2' }, body: { place: 'Rye', cents: 1 } }], ['POST', '/trips', { headers: { [name]: '1' }, body: {} }]] : [])
 }
+const MOVED = { 'GET /old': { status: 302, headers: { location: '/new?a=1' } }, 'POST /old': { status: 302, headers: { location: '/new' } }, 'PUT /old': { status: 301, headers: { location: '/new' } }, 'DELETE /old': { status: 303, headers: { location: '/new' } }, 'POST /keep': { status: 307, headers: { location: '/new' } }, 'PUT /keep': { status: 308, headers: { location: '/new' } }, 'GET /round': { status: 302, headers: { location: '/round' } }, 'GET /lost': { status: 302 }, 'GET /same': { status: 304, headers: { location: '/new' } }, 'GET /new': echo, 'POST /new': echo, 'PUT /new': echo }
 const RECORDS = 'record Weather(String place, int degrees, String sky) { } record Place(String name) { } record Made(Long id) { }'
 export const PROGRAMS = [
   program('a builder that Spring hands out', `${RECORDS}
@@ -160,6 +161,30 @@ interface WeatherClient { @GetExchange("/at/{place}") Weather at(@PathVariable S
   @GetMapping("/{path}") Object ask(@PathVariable String path) { return http.get().uri("/" + path).retrieve().body(String.class); }
   @GetMapping("/post") Object post() { return http.post().uri("/bad").retrieve().body(String.class); } }`,
   [...get('/none', '/broken', '/text', '/nowhere', '/post'), ['DO', t => t.stop('weather')], ...get('/text')], { peers: { weather: WEATHER }, advice: false }),
+
+  program('sent somewhere else', `
+@RestController class Front { private final RestClient http; Front(RestClient.Builder b, @Value("\${WEATHER_URL}") String url) { http = b.baseUrl(url).build(); }
+  @RequestMapping("/{path}") Object ask(HttpMethod method, @PathVariable String path, @RequestBody(required = false) byte[] body) { RestClient.RequestBodySpec q = http.method(method).uri("/" + path).header("X-Key", "k"); if (body != null) q.contentType(MediaType.TEXT_PLAIN).body(body);
+    return q.exchange((x, a) -> List.of(a.getStatusCode().value(), String.valueOf(a.getHeaders().getFirst("Location")), new String(a.getBody().readAllBytes()))); } }`,
+  [...get('/old', '/lost', '/same', '/round'), ...[['POST', '/old'], ['PUT', '/old'], ['DELETE', '/old'], ['POST', '/keep'], ['PUT', '/keep']].map(([m, p]) => [m, p, m === 'DELETE' ? {} : { rawBody: 'hello', headers: { 'content-type': 'text/plain' } }])], { peers: { weather: MOVED } }),
+
+  program('sent somewhere else, and staying at home', `
+@RestController class Front { private final RestClient http; Front(RestClient.Builder b, @Value("\${WEATHER_URL}") String url) { http = b.baseUrl(url).build(); }
+  @RequestMapping("/{path}") Object ask(HttpMethod method, @PathVariable String path, @RequestBody(required = false) byte[] body) { RestClient.RequestBodySpec q = http.method(method).uri("/" + path).header("X-Key", "k"); if (body != null) q.contentType(MediaType.TEXT_PLAIN).body(body);
+    return q.exchange((x, a) -> List.of(a.getStatusCode().value(), String.valueOf(a.getHeaders().getFirst("Location")), new String(a.getBody().readAllBytes()))); } }`,
+  [...get('/old', '/lost', '/same', '/round'), ...[['POST', '/old'], ['PUT', '/old'], ['DELETE', '/old'], ['POST', '/keep'], ['PUT', '/keep']].map(([m, p]) => [m, p, m === 'DELETE' ? {} : { rawBody: 'hello', headers: { 'content-type': 'text/plain' } }])], { peers: { weather: MOVED }, settings: 'spring.http.clients.redirects=dont-follow\n' }),
+
+  program('sent somewhere else, without the help of Spring Boot', `
+@RestController class Front { private final RestClient http; Front(RestClient.Builder b, @Value("\${WEATHER_URL}") String url) { http = RestClient.create(url); }
+  @RequestMapping("/{path}") Object ask(HttpMethod method, @PathVariable String path, @RequestBody(required = false) byte[] body) { RestClient.RequestBodySpec q = http.method(method).uri("/" + path).header("X-Key", "k"); if (body != null) q.contentType(MediaType.TEXT_PLAIN).body(body);
+    return q.exchange((x, a) -> List.of(a.getStatusCode().value(), String.valueOf(a.getHeaders().getFirst("Location")), new String(a.getBody().readAllBytes()))); } }`,
+  [...get('/old', '/lost', '/same', '/round'), ...[['POST', '/old'], ['PUT', '/old'], ['DELETE', '/old'], ['POST', '/keep'], ['PUT', '/keep']].map(([m, p]) => [m, p, m === 'DELETE' ? {} : { rawBody: 'hello', headers: { 'content-type': 'text/plain' } }])], { peers: { weather: MOVED } }),
+
+  program('sent somewhere, and a request read piece by piece', `
+@RestController class Front {
+  @RequestMapping("/read/{n}") Object read(@PathVariable int n, HttpServletRequest q) throws IOException { InputStream in = q.getInputStream(); byte[] first = in.readNBytes(n); byte[] rest = in.readAllBytes(); return List.of(q.getContentLengthLong(), first.length, rest.length, new String(first), in.read()); }
+  @RequestMapping("/names") Object names(@RequestHeader HttpHeaders h, HttpServletRequest q) { List<String> names = new ArrayList<>(); for (String n : h.headerNames()) if (n.toLowerCase().startsWith("x-")) names.add(n.toLowerCase() + "=" + String.join("|", h.get(n))); Collections.sort(names); HttpHeaders own = new HttpHeaders(); own.add("Set-Cookie", "a=1"); own.add("Set-Cookie", "b=2"); own.addAll(h); own.remove("x-one"); own.set("x-two", "changed"); return List.of(names, own.getFirst("X-TWO"), own.containsHeader("X-One"), own.get("set-cookie"), q.getRemoteAddr().isEmpty(), q.getScheme()); } }`,
+  [['POST', '/read/3', { rawBody: 'hello', headers: { 'content-type': 'text/plain' } }], ['POST', '/read/99', { rawBody: 'hello', headers: { 'content-type': 'text/plain' } }], ['POST', '/read/0', { rawBody: 'hello', headers: { 'content-type': 'text/plain' } }], ['PUT', '/read/2', { body: { a: 'é' } }], ['GET', '/read/3'], ['GET', '/names', { headers: { 'X-One': '1', 'X-Two': 'a, b', 'x-three': '3' } }]], {}),
 
   program('one comes while another is still busy', `
 @RestController class Front { private final RestClient http; private final AtomicInteger inside = new AtomicInteger(); private final Semaphore two = new Semaphore(2); Front(RestClient.Builder b, @Value("\${WEATHER_URL}") String url) { http = b.baseUrl(url).build(); }

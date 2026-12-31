@@ -421,6 +421,25 @@ class Lru<K, V> extends LinkedHashMap<K, V> { private final int max; Lru(int max
     say(night.toOffsetDateTime(), night.plusHours(1).toOffsetDateTime(), night.plusHours(1).toOffsetDateTime().getOffset(), night.toOffsetDateTime().toLocalDateTime(), night.toOffsetDateTime().toInstant());
     say(ChronoUnit.HOURS.between(night, night.plusDays(1)), ChronoUnit.DAYS.between(night, night.plusDays(1)), night.isBefore(night.plusHours(1)));
     say(LocalDateTime.of(2027, 3, 28, 1, 30).atZone(ZoneId.of("Europe/London")), LocalDateTime.of(2027, 3, 28, 1, 30).atZone(ZoneId.of("UTC")).toOffsetDateTime(), LocalDateTime.of(2027, 3, 28, 1, 30, 5).atZone(ZoneId.of("Asia/Kolkata")).toOffsetDateTime());`),
+  java('java: a clock that is turned by hand, and lengths of time', `
+    HandClock c = new HandClock(Instant.parse("2027-01-14T23:30:00Z"), ZoneOffset.UTC);
+    say(c.millis(), LocalDate.now(c), LocalDateTime.now(c.withZone(ZoneId.of("Asia/Kolkata"))), ZonedDateTime.now(c), Instant.now(c));
+    c.turn(Duration.ofMinutes(45)); say(LocalTime.now(c), LocalDate.now(c), c.instant(), c.asked());
+    Clock d = c; say(d.getZone(), d.instant().equals(c.instant()), d instanceof HandClock);
+    Clock e = new Clock() { public Instant instant() { return Instant.EPOCH; } public ZoneId getZone() { return ZoneOffset.UTC; } public Clock withZone(ZoneId z) { return this; } };
+    say(e.millis(), LocalDate.now(e));
+    Duration x = Duration.ofMillis(65100); say(x, x.toNanos(), x.plus(Duration.ofSeconds(5)), x.minus(Duration.ofMinutes(2)), x.multipliedBy(3), x.dividedBy(4), x.dividedBy(Duration.ofSeconds(10)), x.negated(), x.isPositive(), x.negated().abs(), x.plusMillis(1).minusSeconds(65), Duration.ofMillis(300).plusMillis(3), Duration.ZERO.isPositive());
+    say(Duration.ofSeconds(-65), Duration.ofMillis(-1500).toMillis(), Duration.ofMillis(-1500).toSeconds(), Duration.ofHours(25).plusDays(1), Duration.ofMillis(1).dividedBy(1000));
+    for (int by : new int[]{0, 1, -1, 4, -7, 8, 3}) { List<Integer> l = new ArrayList<>(List.of(1, 2, 3, 4)); Collections.rotate(l, by); say(by, l); }`, `
+class HandClock extends Clock {
+  private Instant now; private final ZoneId zone; private int asked;
+  HandClock(Instant now, ZoneId zone) { this.now = now; this.zone = zone; }
+  void turn(Duration by) { now = now.plus(by); }
+  @Override public Instant instant() { asked++; return now; }
+  @Override public ZoneId getZone() { return zone; }
+  @Override public Clock withZone(ZoneId z) { return new HandClock(now, z); }
+  int asked() { return asked; }
+}`),
   java('java: the class of an exception', `
     try { throw new IllegalStateException("x"); } catch (RuntimeException e) {
       say(e.getClass() == IllegalStateException.class, e.getClass().equals(RuntimeException.class), e.getClass().getName(), IllegalStateException.class.getName(), Map.of(IllegalStateException.class, 1).get(e.getClass()), e.getClass().getSuperclass() == RuntimeException.class);
@@ -433,6 +452,7 @@ class Lru<K, V> extends LinkedHashMap<K, V> { private final int max; Lru(int max
 /** Mistakes that Java's compiler catches. Both must refuse them; ours has to say why in these words. */
 
 export const REFUSED = [
+  ['a clock that is not finished', 'class Hand extends Clock { public Instant instant() { return Instant.EPOCH; } public ZoneId getZone() { return ZoneOffset.UTC; } }', /Hand extends Clock, but has no withZone\(\)/],
   ['a method that Object keeps for itself', 'class A { long wait(long seconds) { return seconds; } }', /wait\(\) is final in Object/],
   ['a method like one of Object, but private', 'class A { private void notify() { } }', /notify\(\) is final in Object/],
   ['an annotation without the value it needs', '@interface Named { String value(); } @Named class A { }', /@Named needs a value for value/],

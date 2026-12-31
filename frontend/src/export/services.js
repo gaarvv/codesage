@@ -75,11 +75,12 @@ const TOPIC = String.raw`(?:["']([\w.-]+)["']|([A-Z][A-Z_]*)\b)`
 const SAYS = new RegExp(String.raw`\b(?:publish|\w*[kK]afka\w*\.send)\(\s*${TOPIC}`, 'g')
 const HEARS = new RegExp(String.raw`(?:\blisten\(\s*["'][^"']*["']\s*,|\btopics\s*=\s*\{?)\s*${TOPIC}`, 'g')
 
+const settingOf = name => name.toUpperCase().replaceAll('-', '_')
 /** What a service needs from the outside, read from its code. */
 function needsOf(files, names) {
   const text = Object.entries(files).filter(([f]) => !/\.test\.js$|Tests?\.java$/.test(f)).map(([f, t]) => (/\.(js|java)$/.test(f) ? bare(t) : t)).join('\n')
   return {
-    asks: names.filter(n => new RegExp(`\\b${n.toUpperCase()}_URL\\b`).test(text)),
+    asks: names.filter(n => new RegExp(`\\b${settingOf(n)}_URL\\b`).test(text)),
     kafka: /process\.env\.KAFKA\b|\$\{KAFKA:/.test(text),
     stores: /process\.env\.DATABASE_URL\b|@Entity\b/.test(text),
     secrets: [...new Set(text.match(/\b[A-Z]+_SECRET\b/g))],
@@ -87,9 +88,12 @@ function needsOf(files, names) {
   }
 }
 
-const inCompose = (name, { asks, kafka, stores, secrets }, java, ports) => {
+/** @param copy with several copies of one folder: the name of this one, and its own settings */
+const inCompose = (name, { asks, kafka, stores, secrets }, java, ports, copy) => {
   const settings = [
-    ...asks.map(n => `${n.toUpperCase()}_URL: http://${n}:${ports[n]}`),
+    copy && `SELF_NAME: ${copy.name}`,
+    ...Object.entries(copy?.settings ?? {}).map(([n, value]) => `${n}: "${value}"`),
+    ...asks.map(n => `${settingOf(n)}_URL: http://${n}:${ports[n]}`),
     kafka && 'KAFKA: kafka:9092',
     ...secrets.map(s => `${s}: \${${s}:-only-for-trying-out}`),
     ...(!stores ? [] : java
@@ -98,7 +102,7 @@ const inCompose = (name, { asks, kafka, stores, secrets }, java, ports) => {
   ].filter(Boolean)
   const waits = [stores && 'database', kafka && 'kafka'].filter(Boolean)
   return [
-    `  ${name}:`, `    build: ${name}`,
+    `  ${copy?.name ?? name}:`, `    build: ${name}`,
     // Without this, Node.js doesn't hear that it should stop, and Docker waits for ten seconds.
     !java && '    init: true',
     ports[name] === 8080 && '    ports:\n      - "127.0.0.1:8080:8080"',
@@ -122,18 +126,24 @@ function nodeService(files, { repo }, name) {
 }
 
 /** Who asks whom, and who hears what from whom. */
-const drawing = (names, needs) => ['flowchart LR', '  you([You]) --> door',
-  ...names.flatMap(n => needs[n].asks.map(other => `  ${n} --> ${other}`)),
+const drawing = (names, needs, front, finds = {}) => ['flowchart LR', `  you([You]) --> ${front}`,
+  ...names.flatMap(n => [...needs[n].asks, ...(finds[n] ?? [])].map(other => `  ${n} --> ${other}`)),
   ...names.flatMap(n => needs[n].says.flatMap(topic => names.filter(o => needs[o].hears.includes(topic)).map(o => `  ${n} -. ${topic} .-> ${o}`))),
 ].join('\n')
 
-/** @param build `services` are its names, and `ports` where each of them listens. The one at 8080 has the page. */
-export function servicesProject({ files, given, build, project, stage, site, page, home }) {
-  const java = build.language === 'java'
+/**
+ * @param build `services` are its names, and `ports` where each of them listens. The one at 8080 has the page.
+ *              `copies` are folders that run several times: { folder: { name: settings } }
+ *              `finds` says who else asks whom, without an address in the settings: { asker: [names] }
+ * @param more  what the README says at the end
+ */
+export function servicesProject({ files, given, build, project, stage, site, page, home, more = [] }) {
+  const java = (build.language ?? (build.kind === 'spring' && 'java')) === 'java'
   const all = { ...Object.fromEntries(given.map(g => [g.name, g.code])), ...files }
   const names = Object.keys(build.ports).filter(n => Object.keys(all).some(f => f.startsWith(`${n}/`)))
   const parts = Object.fromEntries(names.map(n => [n, Object.fromEntries(Object.entries(all).filter(([f]) => f.startsWith(`${n}/`)).map(([f, t]) => [f.slice(n.length + 1), t]))]))
   const needs = Object.fromEntries(names.map(n => [n, needsOf(parts[n], names)]))
+  const copiesOf = n => Object.entries(build.copies?.[n] ?? {}).map(([name, settings]) => ({ name, settings }))
   const stores = names.filter(n => needs[n].stores)
   const events = names.some(n => needs[n].kafka)
   const out = {}
@@ -147,9 +157,10 @@ export function servicesProject({ files, given, build, project, stage, site, pag
     Object.assign(out, Object.fromEntries(Object.entries({ ...scripts, Dockerfile: java ? JAVA_IMAGE : NODE_IMAGE, '.dockerignore': java ? 'target/\n' : 'node_modules/\n', ...inside }).map(([f, t]) => [`${name}/${f}`, t])))
   }
   const answers = n => (java ? springRoutes : nodeRoutes)(parts[n]).map(r => `\`${r.verb} ${r.path}\``).join(', ')
-  const [away, tested] = [build.services.findLast(n => needs[n]?.hears.length) ?? names.at(-1), names.filter(n => Object.keys(out).some(f => f.startsWith(`${n}/`) && /Test\.java$|\.test\.js$/.test(f)))]
+  const last = names.at(-1)
+  const [away, tested] = [build.services.findLast(n => needs[n]?.hears.length) ?? copiesOf(last)[0]?.name ?? last, names.filter(n => Object.keys(out).some(f => f.startsWith(`${n}/`) && /Test\.java$|\.test\.js$/.test(f)))]
   const topic = names.flatMap(n => needs[n].says)[0]
-  const secrets = names.flatMap(n => needs[n].secrets)
+  const secrets = [...new Set(names.flatMap(n => needs[n].secrets))]
   return {
     'README.md': readme({
       project, stage, site,
@@ -165,12 +176,13 @@ export function servicesProject({ files, given, build, project, stage, site, pag
       ],
       test: tested.map(n => `(cd ${n} && ${java ? 'mvn test' : 'npm install && npm test'})`).join('\n'),
       more: [
-        '## How it fits together', 'A line is a question that waits for an answer. A dotted line is an event: whoever sends it doesn’t wait for anybody.', code(drawing(names, needs), 'mermaid'),
-        `| Service | What it answers | Its data |\n| --- | --- | --- |\n${names.map(n => `| \`${n}\` | ${answers(n) || 'passes everything on'} | ${needs[n].stores ? `the database \`${n}\`` : 'none'} |`).join('\n')}`,
+        '## How it fits together', 'A line is a question that waits for an answer. A dotted line is an event: whoever sends it doesn’t wait for anybody.', code(drawing(names, needs, names.find(n => build.ports[n] === 8080), build.finds), 'mermaid'),
+        `| Service | What it answers | Its data |\n| --- | --- | --- |\n${names.map(n => `| \`${n}\`${copiesOf(n).length ? `, which runs as ${copiesOf(n).map(c => `\`${c.name}\``).join(', ')}` : ''} | ${answers(n) || 'passes everything on'} | ${needs[n].stores ? `the database \`${n}\`` : 'none'} |`).join('\n')}`,
+        ...more,
       ],
     }),
     '.gitignore': java ? 'target/\n.env\n.idea/\n.vscode/\n' : 'node_modules/\n.env\n',
-    'compose.yaml': `# Starts everything: docker compose up --build\nservices:\n${[...names.map(n => inCompose(n, needs[n], java, build.ports)), stores.length && DATABASE.trimEnd(), events && KAFKA.trimEnd()].filter(Boolean).join('\n\n')}\n${stores.length || events ? `\nvolumes:\n${[stores.length && '  data:', events && '  events:'].filter(Boolean).join('\n')}\n` : ''}`,
+    'compose.yaml': `# Starts everything: docker compose up --build\nservices:\n${[...names.flatMap(n => (copiesOf(n).length ? copiesOf(n) : [undefined]).map(copy => inCompose(n, needs[n], java, build.ports, copy))), stores.length && DATABASE.trimEnd(), events && KAFKA.trimEnd()].filter(Boolean).join('\n\n')}\n${stores.length || events ? `\nvolumes:\n${[stores.length && '  data:', events && '  events:'].filter(Boolean).join('\n')}\n` : ''}`,
     ...(stores.length && { 'databases.sql': `-- Postgres runs this once, when it starts for the first time.\n${stores.map(n => `CREATE DATABASE ${n};\n`).join('')}` }),
     ...out,
   }

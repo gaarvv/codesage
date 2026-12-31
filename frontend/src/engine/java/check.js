@@ -3,7 +3,7 @@
 import { JavaError } from './parser.js'
 import { createLibrary, ELSEWHERE, LIBRARY_TYPES, TABLES } from './library.js'
 import { isLabel, META } from './reflect.js'
-import { constantOf, createTypes, elementOf, FACES, gives, givesStatic, isBox, isPrimitive, isText, libraryThrows, NOTHING, plain, together, type } from './types.js'
+import { constantOf, createTypes, elementOf, FACES, gives, givesStatic, HALF_DONE, isBox, isPrimitive, isText, libraryThrows, NOTHING, plain, together, type } from './types.js'
 import { called, didYouMean, EXCEPTIONS, showType } from './values.js'
 
 const PRIMITIVES = new Set(['int', 'long', 'double', 'float', 'boolean', 'char', 'byte', 'short', 'void', 'var'])
@@ -668,7 +668,7 @@ export function check(program, known) {
         if (wanted && !isParam(wanted.name) && !isParam(m.returns.name) && (isPrimitive(wanted) || isPrimitive(m.returns) || wanted.name === 'void' || m.returns.name === 'void') && showType(wanted) !== showType(m.returns)) fail(`${m.name}() gives back ${show(wanted)} in ${called(home)}, but ${show(m.returns)} here`, m.line, 'Both must promise the same.')
         for (const t of m.throws) if (isChecked(t.name) && !theirs.throws.some(x => isA(t.name, x.name) !== false)) fail(`${m.name}() in ${called(home)} doesn’t say it can throw ${show(t)}`, m.line, `Add throws ${show(t)} there too, or let ${show(t)} extend RuntimeException.`)
       }
-      const library = [cls, ...above].flatMap(c => parentsOf(c)).find(p => !classes.has(p.name) && FACES[p.name]?.includes(`${m.name}/${m.params.length}`))
+      const library = [cls, ...above].flatMap(c => parentsOf(c)).find(p => !classes.has(p.name) && (FACES[p.name] ?? HALF_DONE[p.name])?.includes(`${m.name}/${m.params.length}`))
       if (library && cls.kind !== 'interface' && !m.mods.has('public')) fail(`${m.name}() must be public, because it is in ${library.name}`, m.line, `Write public in front of ${showType(m.returns)}.`)
     }
     if (cls.kind === 'interface' || cls.mods.has('abstract') || (cls.kind === 'enum' && cls.constants.length && cls.constants.every(c => c.body))) return
@@ -683,9 +683,9 @@ export function check(program, known) {
       const near = cls.methods.find(x => x.name === missing.name)
       fail(`${claim(home)} has no ${missing.name}()`, cls.line, near ? `Its ${missing.name}() takes other values. It must take (${missing.params.map(p => `${show(swapped(p.type, names) ?? p.type)} ${p.name}`).join(', ')}).` : null)
     }
-    for (const c of [cls, ...above]) for (const p of parentsOf(c)) for (const job of FACES[p.name] ?? []) {
+    for (const c of [cls, ...above]) for (const p of parentsOf(c)) for (const job of FACES[p.name] ?? HALF_DONE[p.name] ?? []) {
       const [name, count] = job.split('/')
-      if (!classes.has(p.name) && ![cls, ...above].some(x => x.methods.some(m => m.name === name && m.params.length === Number(count) && (m.body || x.kind === 'interface')))) fail(`${cls.spot ? `This ${p.name}` : `${what} says it implements ${p.name}, but`} has no ${name}()`, cls.line)
+      if (!classes.has(p.name) && ![cls, ...above].some(x => x.methods.some(m => m.name === name && m.params.length === Number(count) && (m.body || x.kind === 'interface')))) fail(`${cls.spot ? `This ${p.name}` : `${what} ${p.name in HALF_DONE ? 'extends' : 'says it implements'} ${p.name}, but`} has no ${name}()`, cls.line)
     }
   }
 
@@ -758,4 +758,4 @@ export function check(program, known) {
 }
 
 /** Classes of the library that a class can extend, or that can be made on the spot. */
-const LIBRARY_CLASSES = new Set(['Object', 'Thread', 'ArrayList', 'LinkedList', 'ArrayDeque', 'PriorityQueue', 'HashMap', 'LinkedHashMap', 'TreeMap', 'HashSet', 'LinkedHashSet', 'TreeSet', 'Stack', 'ConcurrentHashMap', 'InputStream', 'OutputStream'])
+const LIBRARY_CLASSES = new Set(['Object', 'Thread', 'ArrayList', 'LinkedList', 'ArrayDeque', 'PriorityQueue', 'HashMap', 'LinkedHashMap', 'TreeMap', 'HashSet', 'LinkedHashSet', 'TreeSet', 'Stack', 'ConcurrentHashMap', 'InputStream', 'OutputStream', 'Clock'])

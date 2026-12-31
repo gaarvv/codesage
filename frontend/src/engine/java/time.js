@@ -23,9 +23,10 @@ export function installTime(rt) {
     const region = /^(Z|[+-])/.test(zone) ? '' : `[${zone}]`
     return new Native('ZonedDateTime', { rank: at, zone, offset, wall: wall.rank, same: `ZonedDateTime:${at}:${zone}`, show: () => `${wall.show()}${o}${region}`, json: () => `${wall.json()}${o}` })
   }
-  const duration = seconds => {
-    const [h, m, s] = [Math.trunc(seconds / 3600), Math.trunc(seconds / 60) % 60, seconds % 60]
-    return make('Duration', seconds, seconds === 0 ? 'PT0S' : `PT${h ? `${h}H` : ''}${m ? `${m}M` : ''}${s ? `${s}S` : ''}`)
+  const duration = exact => {
+    const seconds = Math.round(exact * 1e9) / 1e9
+    const [h, m, s] = [Math.trunc(seconds / 3600), Math.trunc(seconds / 60) % 60, (seconds % 60).toFixed(9).replace(/\.?0+$/, '').replace(/^-0$/, '0')]
+    return make('Duration', seconds, seconds === 0 ? 'PT0S' : `PT${h ? `${h}H` : ''}${m ? `${m}M` : ''}${s !== '0' ? `${s}S` : ''}`)
   }
   /** Two kinds of unreadable: letters where none belong, or numbers that no clock and no calendar has. */
   const bad = (text, at = 0) => rt.raise('DateTimeParseException', `Text '${text}' could not be parsed at index ${at}`)
@@ -64,13 +65,18 @@ export function installTime(rt) {
     ZonedDateTime: text => { const [, at, offset, region] = /^(.+?)(Z|[+-]\d\d:\d\d)(?:\[(.+)\])?$/.exec(text) ?? bad(text); return zoned(momentOf(region ?? offset, read.LocalDateTime(at).rank), region ?? offset) },
     Instant: text => { const ms = Date.parse(text); return Number.isNaN(ms) || !/Z$/.test(text) ? bad(text) : instant(ms / 1000) },
   }
-  const now = clock => (clock ? clock.read() : rt.now() / 1000)
+  /** A clock that somebody has written themselves is a Clock inside, too. */
+  const own = c => c?.base ?? c
+  const now = clock => (clock ? own(clock).read() : rt.now() / 1000)
   const isPlace = v => v?.type === 'ZoneId' || v?.type === 'ZoneOffset'
   // Without a clock, dates and times are those of the place where the program runs, as in real Java. An Instant is the same everywhere.
   const here = () => now() - new Date(rt.now()).getTimezoneOffset() * 60
-  const wall = clock => Math.floor(clock ? (clock.local ? here() : isPlace(clock) ? now() + offsetAt(clock.text, now()) : clock.read() + (clock.zone ? offsetAt(clock.zone, clock.read()) : 0)) : here())
-  const zoneOf = c => (isPlace(c) ? c.text : c?.zone ?? (c && !c.local ? 'Z' : Intl.DateTimeFormat().resolvedOptions().timeZone))
+  const placed = (at, zone) => at + (zone ? offsetAt(zone, at) : 0)
+  const wall = given => { const clock = own(given); return Math.floor(clock ? (clock.local ? here() : isPlace(clock) ? now() + offsetAt(clock.text, now()) : placed(clock.read(), clock.zone)) : here()) }
+  const zoneOf = given => { const c = own(given); return (isPlace(c) ? c.text : c?.zone ?? (c && !c.local ? 'Z' : Intl.DateTimeFormat().resolvedOptions().timeZone)) }
   const clock = (type, get, zone = null) => new Native('Clock', { read: get, zone, show: () => type })
+  /** What a class gets that extends Clock: it says what time it is, and we ask it. */
+  rt.clockOf = obj => Object.defineProperty(clock('own', () => rt.invoke(obj, 'instant', []).rank), 'zone', { get: () => rt.invoke(obj, 'getZone', []).text })
 
   const stamps = {
     LocalDate: { now: c => date(Math.floor(wall(c) / DAY)), of: (y, m, d) => date(dayFrom(null, y, m, d)) },
@@ -152,7 +158,11 @@ export function installTime(rt) {
       toLocalDate: a => date(Math.floor(a.wall / DAY)), toLocalTime: a => time(a.wall), toLocalDateTime: a => dateTime(a.wall), toInstant: a => instant(a.rank), toEpochSecond: a => Math.floor(a.rank), getZone: a => placeOf(a.zone), getOffset: offsetOf, toOffsetDateTime: a => offsetDateTime(a.rank, a.offset), truncatedTo: (a, u) => { const wall = cutTo(a.wall, u); return zoned(momentsOf(a.zone, wall).find(at => at === wall - a.offset) ?? momentOf(a.zone, wall), a.zone) }, withZoneSameInstant: (a, z) => zoned(a.rank, z.text),
     },
     Instant: { truncatedTo: (a, u) => instant(cutTo(a.rank, u)), ...order, ...steps(instant, { Seconds: 1 }), plus: (a, d) => instant(a.rank + d.rank), minus: (a, d) => instant(a.rank - d.rank), plusMillis: (a, n) => instant(a.rank + n / 1000), minusMillis: (a, n) => instant(a.rank - n / 1000), getEpochSecond: a => Math.floor(a.rank), toEpochMilli: a => Math.round(a.rank * 1000), atZone: (a, z) => zoned(a.rank, z.text) },
-    Duration: { ...order, toMinutes: d => Math.trunc(d.rank / 60), toHours: d => Math.trunc(d.rank / 3600), toDays: d => Math.trunc(d.rank / DAY), getSeconds: d => Math.floor(d.rank), toSeconds: d => Math.floor(d.rank), toMillis: d => Math.round(d.rank * 1000), isNegative: d => d.rank < 0, isZero: d => d.rank === 0 },
+    Duration: { ...order, toMinutes: d => Math.trunc(d.rank / 60), toHours: d => Math.trunc(d.rank / 3600), toDays: d => Math.trunc(d.rank / DAY), getSeconds: d => Math.floor(d.rank), toSeconds: d => Math.floor(d.rank), toMillis: d => Math.floor(Math.round(d.rank * 1e9) / 1e6), toNanos: d => Math.round(d.rank * 1e9), isNegative: d => d.rank < 0, isPositive: d => d.rank > 0,
+      plus: (a, b) => duration(a.rank + b.rank), minus: (a, b) => duration(a.rank - b.rank), multipliedBy: (a, n) => duration(a.rank * n), negated: a => duration(-a.rank), abs: a => duration(Math.abs(a.rank)),
+      dividedBy: (a, b) => (typeof b === 'object' ? Math.trunc(a.rank / b.rank) : duration(Math.trunc(Math.round(a.rank * 1e9) / b) / 1e9)),
+      ...Object.fromEntries(Object.entries({ Millis: 0.001, Seconds: 1, Minutes: 60, Hours: 3600, Days: DAY }).flatMap(([unit, size]) => [[`plus${unit}`, (a, n) => duration(a.rank + n * size)], [`minus${unit}`, (a, n) => duration(a.rank - n * size)]])),
+      isZero: d => d.rank === 0 },
     Clock: { instant: c => instant(c.read()), millis: c => Math.round(c.read() * 1000), withZone: (c, z) => clock(c.show(), c.read, z.text), getZone: c => placeOf(zoneOf(c)) },
   })
   rt.extraStatics.UUID = { randomUUID: () => new Native('UUID', { text: crypto.randomUUID() }) }

@@ -14,7 +14,7 @@ import { createRedis } from './redis/server.js'
 import { redisTools } from './redis/tools.js'
 import { createSources, exceptThrown, extras, forSuite, inOrder, look, MISFIT, spotIn, spotOf } from './sources.js'
 import { startServices } from './spring/services.js'
-import { servicesIn } from './world/make.js'
+import { castOf } from './world/make.js'
 import { createWorld } from './world/world.js'
 import { complaintIn, playIn, sceneOf } from './world/scene.js'
 
@@ -53,7 +53,10 @@ function client(app, sources, trace = []) {
 /** An exception that nobody caught, in words. */
 const uncaught = (sources, { text, hint, line }) => `${sources.find(line).where}${text.replace(/\b(java\.lang|org\.springframework\.web\.client)\./g, '')}${hint ? `. ${hint}` : ''}`
 /** Several services, for the levels that have them (see world/world.js). */
-const openWorld = (level, sources, settings) => startServices(servicesIn(level, sources.list.map(f => f.name)), sources.list, { settings, page: level.page, peers: level.peers, topics: level.topics })
+const openWorld = (level, sources, { settings, everybody } = {}) => {
+  const { names, peers } = castOf(level, sources.list.map(f => f.name), everybody)
+  return startServices(names, sources.list, { settings, page: level.page, peers, topics: level.topics, copies: level.copies, murmurs: level.murmurs })
+}
 
 export const warm = async () => true
 
@@ -120,7 +123,7 @@ export async function open({ level, files }) {
   const sources = sourcesOf({ ...level, given: level?.given?.filter(g => !g.forChecks) }, undefined, files) // The judge stays at home, and so does its clock.
   try {
     if (level?.services) {
-      running = { world: playIn(await openWorld(level, sources), e => uncaught(sources, e), e => spotOf(e, sources)) }
+      running = { world: playIn(await openWorld(level, sources, { everybody: true }), e => uncaught(sources, e), e => spotOf(e, sources)) }
       return { ok: true, states: running.world.states() }
     }
     const app = startApp(sources.list, { page: level?.page })
@@ -199,15 +202,15 @@ export async function grade({ level, code, files, beat = () => {} }) {
     let world
     const trace = []
     try {
-      if (level.services) {
-        world = await openWorld(level, all, test.settings)
+      if (level.services && !test.suite) {
+        world = await openWorld(level, all, test)
         app = world
         const tell = e => explain(e, all).message
         await test.run(sceneOf({ world, level, trace, words: e => uncaught(all, e), spot: e => spotOf(e, all), objectsOf: made => javaObjects(made.app.rt, tell), redis: made => made.app.redis.template }))
         said ??= { ok: true, logs: app.logs }
         return { name, group, ok: true, trace }
       }
-      if (test.suite) return { name, group, ok: true, own: runSuite(test, all) }
+      if (test.suite) return { name, group, ok: true, own: runSuite(test, level.services ? { ...all, list: all.list.filter(f => f.name.startsWith(`${level.services[0]}/`)) } : all) }
       if (test.refuses || (test.settings && !level.checks)) trace.push(begins(test.settings))
       if (test.refuses) { trace[0].gave = refusing(test, all); return { name, group, ok: true, trace } }
       const fresh = steps => { // every check gets a fresh app and a fresh database

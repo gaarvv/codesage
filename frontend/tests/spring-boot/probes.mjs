@@ -25,6 +25,10 @@ const ONLY_BOOK = BOOK.slice(0, BOOK.indexOf('\n}\n') + 3)
 
 const TIMED = '@Retention(RetentionPolicy.RUNTIME) @interface Timed { String value() default "x"; }\n'
 export const PROBES = [
+  { name: 'an answer that is put together bit by bit', code: controller(`
+  @GetMapping("/one/{n}") ResponseEntity<String> one(@PathVariable int n) { var answer = ResponseEntity.status(503); if (n > 0) { answer.header("Retry-After", String.valueOf(n)); } if (n > 1) { answer.eTag("v" + n); answer.contentType(MediaType.TEXT_HTML); } return answer.body("no"); }
+  @GetMapping("/cookies") ResponseEntity<String> cookies() { return ResponseEntity.ok().header("X-Two", "1").header("X-Two", "2").header("X-Three", "a", "b").eTag("W/\\"w\\"").body("yes"); }
+  @GetMapping("/more") ResponseEntity<Void> more() { HttpHeaders h = new HttpHeaders(); h.add("X-A", "1"); var answer = ResponseEntity.accepted().header("X-A", "0").headers(h); h.set("X-A", "2"); answer.headers(x -> x.add("X-B", "3")); return answer.build(); }`), watch: ['retry-after', 'etag', 'x-two', 'x-three', 'x-a', 'x-b'], requests: get('/one/0', '/one/1', '/one/2', '/cookies', '/more') },
   { name: 'filters around a request', code: `@Component class Diary { final List<String> lines = new ArrayList<>(); }
 @Component @Order(2) class Second extends OncePerRequestFilter {
   private final Diary diary; Second(Diary diary) { this.diary = diary; }

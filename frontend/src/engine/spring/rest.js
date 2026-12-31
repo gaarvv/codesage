@@ -18,12 +18,14 @@ const SAFE = /[A-Za-z0-9\-._~]/
 /** What Spring leaves as it is in the text of an address: in a path, and in the value of a query. */
 const IN_PATH = /[A-Za-z0-9\-._~!$&'()*+,;=:@/]/
 const IN_VALUE = /[A-Za-z0-9\-._~!$'()*+,;:@/?]/
+/** “Look over there.” Boot's clients do so by themselves. */
+const MOVED = [301, 302, 303, 307, 308]
 /** Java's own client looks after these by itself, and says nothing when somebody else sets them. */
 const ITS_OWN = ['connection', 'content-length', 'expect', 'host', 'upgrade']
 /** Several values of one header stand under each other in here. On their way they're in one line, except for cookies. */
 export const inOneLine = headers => Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, k === 'set-cookie' || typeof v !== 'string' ? v : v.replaceAll('\n', ', ')]))
 
-/** @param boot what Spring Boot gives to each client it helps to build: { limit, customize(builder) } */
+/** @param boot what Spring Boot gives to each client it helps to build: { limit, follow, customize(builder) } */
 export function installRest(rt, { world, name, boot }) {
   const { raise } = rt
   const call = (handler, method, ...args) => (handler instanceof JObj ? rt.invoke(handler, method, args) : rt.fn(handler)(...args))
@@ -140,9 +142,15 @@ export function installRest(rt, { world, name, boot }) {
     }
   }
   /** One question on its way over the network. */
-  function transmit(r) {
+  function transmit(r, hops = 0) {
     if (rt.inTransaction?.() && !warned) { warned = true; rt.log('hint', `This asks ${new URL(r.url).hostname} while a transaction is open. Until the answer is here, a connection to the database is taken, and nothing is really written down. Ask before the transaction, or after it.`) }
     const { reply, fail, to } = world.askNow(name, r.url, { method: r.method, headers: Object.fromEntries(Object.entries(inOneLine(r.headers)).filter(([k]) => !ITS_OWN.includes(k))), body: r.body }, r.limit)
+    // Only clients that Spring Boot builds go where they're sent. Then nobody hears of the 302 in between.
+    if (reply && r.follow && MOVED.includes(reply.status) && hops < 4) {
+      if (!reply.headers.location) return raise('IOException', 'Invalid redirection', `${to} says ${reply.status}, but not where to go.`)
+      const asGet = reply.status === 303 || (reply.status < 303 && r.method === 'POST')
+      return transmit({ ...r, url: new URL(reply.headers.location, r.url).href, ...(asGet && { method: 'GET', body: undefined }) }, hops + 1)
+    }
     if (reply) return reply
     const [error, message, hint] = {
       off: ['ConnectException', null, `Nobody answers at ${to}. Is it running?`], unknown: ['ConnectException', null, `Nobody knows a computer called ${to}.`],
@@ -176,11 +184,11 @@ export function installRest(rt, { world, name, boot }) {
   const start = more => new Native('RestClient', { ...copy({ ...NOTHING, ...more }), type: 'RestClient' })
   /** Whoever changes a builder changes it for everybody who has it. That's why Spring hands out a new one each time. */
   const builder = more => new Native('RestClientBuilder', { ...copy({ ...NOTHING, ...more }), type: 'RestClientBuilder' })
-  const bootBuilder = (limit = boot.limit) => { const b = builder({ limit }); boot.customize(b); return b }
+  const bootBuilder = (limit = boot.limit) => { const b = builder({ limit, follow: boot.follow }); boot.customize(b); return b }
   rt.extraStatics.RestClient = { create: (base = '') => (base instanceof Native && base.type === 'RestClient' ? base : start({ base: rt.str(base) })), builder: () => builder() }
   const setting = f => (b, ...a) => { f(b, ...a); return b }
   rt.extraMethods.RestClientBuilder = {
-    baseUrl: setting((b, base) => { b.base = rt.str(base) }), requestFactory: setting((b, f) => { b.limit = f.limit ?? Infinity }), defaultHeader: setting((b, k, ...v) => { b.headers[low(k)] = v.map(rt.str).join('\n') }),
+    baseUrl: setting((b, base) => { b.base = rt.str(base) }), requestFactory: setting((b, f) => { b.limit = f.limit ?? Infinity; b.follow = false }), defaultHeader: setting((b, k, ...v) => { b.headers[low(k)] = v.map(rt.str).join('\n') }),
     defaultHeaders: setting((b, f) => { rt.fn(f)(headersOf(b.headers)) }), defaultStatusHandler: setting((b, test, handler) => { b.handlers.push([test, handler]) }),
     requestInterceptor: setting((b, i) => { b.interceptors.push(i) }), requestInterceptors: setting((b, f) => { const l = new JList([...b.interceptors], false, 'ArrayList'); rt.fn(f)(l); b.interceptors = [...l.items] }),
     defaultApiVersion: setting((b, v) => { b.version = v }), apiVersionInserter: setting((b, i) => { b.versioning = i }), apply: setting((b, f) => { rt.fn(f)(b) }),

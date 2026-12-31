@@ -76,23 +76,24 @@ export default function AppWindow({ build, files, loses, active }) {
       if (!frame.current || source !== frame.current.contentWindow || data?.type !== 'ask') return // Only our own page gets an answer.
       const print = lines => { if (lines?.length) setLogs(all => [...all, ...lines].slice(-LINES)) }
       const now = click.current
-      const fresh = !now.open++ && performance.now() - now.ended > SAME_CLICK
+      // Some pages keep looking by themselves. That's not a click, and it doesn't make the next one part of the last.
+      const byItself = build.looks?.test(`${data.method} ${data.url}`)
+      const fresh = byItself || (!now.open++ && performance.now() - now.ended > SAME_CLICK)
       try {
         const { status, headers, text, thrown, spot, logs: printed, talk: words, meanwhile = [], states } = await app.link.ask(data)
-        if (states) { setSaid(all => told(all, { looks: data.method === 'GET', talk: words }, meanwhile, fresh)); setApp(a => (a.number === app.number ? { ...a, states } : a)) }
+        if (states) { setSaid(all => told(all, { looks: byItself ?? data.method === 'GET', talk: words }, meanwhile, fresh)); setApp(a => (a.number === app.number ? { ...a, states } : a)) }
         print([...printed, ...(thrown ? [{ level: 'error', text: thrown, spot: point(spot, app.files) }] : [])])
         source.postMessage({ type: 'answer', id: data.id, status, headers, text }, '*')
       } catch (e) {
         print([{ level: 'error', text: `${data.method} ${data.url}: ${e.message}` }])
         source.postMessage({ type: 'answer', id: data.id, failed: e.message }, '*')
       } finally {
-        now.open--
-        now.ended = performance.now()
+        if (!byItself) { now.open--; now.ended = performance.now() }
       }
     }
     addEventListener('message', answer)
     return () => removeEventListener('message', answer)
-  }, [app, point])
+  }, [app, build, point])
 
   // A page that has done something looks at everything again. That isn’t what the click was about.
   const talk = useMemo(() => { const acts = said.filter(s => !s.looks); return (acts.length ? acts : said).flatMap(s => s.talk) }, [said])

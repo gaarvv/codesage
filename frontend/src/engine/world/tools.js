@@ -39,6 +39,8 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e), s
     http: (...a) => knock(world.front, ...a),
     at: name => ({ http: (...a) => knock(name, ...a) }),
     now: () => world.now,
+    /** Where a service can be reached. In a check, never write it down yourself: outside the browser, it’s another one. */
+    address: name => world.find(name).url,
     forward: ms => some('time passes:', ms < 90_000 ? `${ms / 1000} second${ms === 1000 ? '' : 's'}` : `${Math.round(ms / 60_000)} minutes`, () => world.forward(ms)),
     // ---- Trouble ----
     stop: (...names) => Promise.all(names.map(n => some('stop', n, async () => { world.note({ kind: 'stops', from: n }); await world.stop(n) }))),

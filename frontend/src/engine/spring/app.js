@@ -98,7 +98,16 @@ function installHttp(rt) {
     const headers = a.find((v, i) => i < a.length - 1 && v?.type === 'HttpHeaders')
     return entity(codeOf(a.at(-1)), a.length > 1 && a[0] !== headers ? a[0] : null, headers ? { ...headers.list } : {})
   }
-  rt.extraMethods.BodyBuilder = { body: (b, v) => entity(b.code, v, b.headers), build: b => entity(b.code, b.given ?? null, b.headers), header: (b, k, ...v) => builder(b.code, { ...b.headers, [k.toLowerCase()]: v.map(rt.str).join('\n') }), contentType: (b, m) => builder(b.code, { ...b.headers, 'content-type': m.text }), headers: (b, h) => { if (h?.type === 'HttpHeaders') return builder(b.code, { ...b.headers, ...h.list }); const own = rt.headersOf({ ...b.headers }); rt.fn(h)(own); return builder(b.code, own.list) }, location: (b, uri) => builder(b.code, { ...b.headers, location: rt.str(uri) }) }
+  // A builder is one thing that changes, as in real Spring. So its answer may be thrown away.
+  const own = b => rt.headersOf(b.headers)
+  const change = f => (b, ...a) => { f(b, ...a); return b }
+  rt.extraMethods.BodyBuilder = {
+    body: (b, v) => entity(b.code, v, { ...b.headers }), build: b => entity(b.code, b.given ?? null, { ...b.headers }),
+    header: change((b, k, ...v) => { for (const one of v) rt.extraMethods.HttpHeaders.add(own(b), k, one) }),
+    headers: change((b, h) => { if (h?.type === 'HttpHeaders') Object.assign(b.headers, h.list); else rt.fn(h)(own(b)) }),
+    contentType: change((b, m) => { b.headers['content-type'] = m.text }), location: change((b, uri) => { b.headers.location = rt.str(uri) }),
+    eTag: change((b, tag) => { b.headers.etag = /^(W\/)?"/.test(tag) ? tag : `"${tag}"` }),
+  }
   rt.extraMethods.ResponseEntity = { getBody: e => e.body, getStatusCode: e => Object.values(status).find(s => s.code === e.code), getHeaders: e => rt.headersOf(e.headers), hasBody: e => e.body !== null }
   installAddresses(rt)
   rt.extraStatics.SpringApplication = { run: () => null } // It runs already.
@@ -170,6 +179,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   const limitOf = text => (text === undefined ? Infinity : rt.extraMethods.Duration.toMillis(fromText(filledIn(text), { name: 'Duration', args: [], dims: 0 })))
   const rest = installRest(rt, { world, name: called, boot: {
     get limit() { return limitOf(told.look('spring.http.clients.read-timeout')) },
+    get follow() { return !/^dont-?_?follow$/i.test(filledIn(told.look('spring.http.clients.redirects') ?? '')) },
     customize: b => inOrder(matching({ name: 'RestClientCustomizer' })).map(get).forEach(c => (c instanceof JObj ? rt.invoke(c, 'customize', [b]) : rt.fn(c)(b))),
   } })
   const interfaces = installInterfaces(rt, { rest, constant, told, filled: text => filledIn(text), limitOf, configurers: () => inOrder(matching({ name: 'RestClientHttpServiceGroupConfigurer' })).map(get) })

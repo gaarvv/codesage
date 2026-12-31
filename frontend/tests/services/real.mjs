@@ -57,7 +57,7 @@ async function relay(from, to, world) {
       // Cut off after a few letters. If nothing came at all, Java's client would ask for a GET again by itself.
       if (!reply || to.lose) { if (to.lose) to.lose--; call.fail = 'lost'; return req.socket.end('HTTP/1.1 2') }
       call.status = reply.status
-      const own = Object.fromEntries(Object.entries(reply.headers).filter(([k]) => !['connection', 'keep-alive', 'transfer-encoding', 'content-length'].includes(k)))
+      const own = Object.fromEntries(Object.entries(reply.headers).filter(([k]) => !['connection', 'keep-alive', 'transfer-encoding', 'content-length'].includes(k)).map(([k, v]) => [k, k === 'set-cookie' ? [v].flat().flatMap(c => c.split('\n')) : v]))
       res.writeHead(reply.status, own).end(reply.text || undefined)
     })
   }
@@ -71,12 +71,12 @@ async function relay(from, to, world) {
 /**
  * @param kind   java or js. @param names  the services with a program in them. @param level  as in the course
  * @param files  every file by name. For Java, `homes` has the package of each service instead, and `jvms` a Java process.
+ * @param peers  who else is there, and answers what a check says. @param settings  more of them, for one check
  * @param empty  throws away the database of a service. Java has its own in the folder.
  * @param folder where the programs are written. Errors know their place by /app at its end.
  */
-export async function realWorld({ kind, level, names, files, homes, jvms, kafka, postgres, redis, empty, folder, lane }) {
+export async function realWorld({ kind, level, names, peers = [], settings: more = {}, files, homes, jvms, kafka, postgres, redis, empty, folder, lane }) {
   const world = { services: new Map(), calls: [] }
-  const peers = level.peers ?? []
   for (const name of [...names, ...peers]) world.services.set(name, { name, up: false, slow: 0, lose: 0, dies: null, port: await freePort(), relays: [] })
   const urls = {} // from, to → where to ask
   const connect = async from => {
@@ -108,7 +108,7 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
   }
   async function startJava(s) {
     if (s.dead) { await jvms[s.name].renew(); s.dead = false }
-    const settings = Object.entries(env(s.name)).filter(([k]) => k !== 'PORT').map(([k, v]) => `--${k}=${v}`)
+    const settings = Object.entries({ ...env(s.name), ...more }).filter(([k]) => k !== 'PORT').map(([k, v]) => `--${k}=${v}`)
     const told = await jvms[s.name].start(homes[s.name], NO_SECURITY, `--server.port=${s.port}`, `--spring.datasource.url=jdbc:h2:file:${folder}/${s.name}/data;WRITE_DELAY=0`, '--spring.jpa.hibernate.ddl-auto=update', '--server.shutdown=immediate', '--spring.kafka.consumer.properties.session.timeout.ms=1500', '--spring.kafka.consumer.heartbeat-interval=300ms', ...(redis ? [`--spring.data.redis.port=${redis.port}`] : []), ...settings)
     if (!told.startsWith('port')) throw new Error(`${s.name} didn’t start: ${told}`)
   }
@@ -176,7 +176,7 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
   }
   const t = {
     assert, logs: said, ...own, http: (...a) => knock(names[0], ...a), at: name => ({ http: (...a) => knock(name, ...a), ...(name !== home && names.includes(name) && kind === 'js' && objects(name)) }),
-    now: () => Date.now(), forward: ms => (ms <= 3000 ? wait(ms) : skip('time that passes')),
+    now: () => Date.now(), address: name => urls[home][name], forward: ms => (ms <= 3000 ? wait(ms) : skip('time that passes')),
     start: async (...list) => { for (const n of list) await start(n) }, stop: (...list) => Promise.all(list.map(stop)), restart: async n => { await stop(n); await start(n) },
     slow: (n, ms) => { world.services.get(n).slow = ms }, during(n, ...works) { const replies = []; world.services.get(n).during = async () => { for (const w of works) replies.push(await w()) }; return replies }, lose: (n, count = 1) => { world.services.get(n).lose = count },
     dies: (n, plan) => (plan.telling ? skip('dying before an event') : void (world.services.get(n).dies = plan)),

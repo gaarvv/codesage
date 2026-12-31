@@ -42,7 +42,7 @@ for (const line of LINES) {
       const build = inLanguage(course.get(m.build.id), language)
       const id = language ? `${m.id}-${language}` : m.id
       const folder = save(id, takeHome({ line, build, files: build.solution, site: 'https://codesage.example', traffic: drawn && homeOf(build, build.solution) }))
-      jobs.push({ id, folder, build, tools: TOOLS[drawn ? 'traffic' : build.services ? `services-${language}` : language ? `design-${language}` : line.id] })
+      jobs.push({ id, folder, build, tools: TOOLS[drawn ? 'traffic' : build.services ? `services-${language ?? 'java'}` : language ? `design-${language}` : line.id] })
     }
   }
 }

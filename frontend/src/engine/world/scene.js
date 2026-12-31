@@ -56,7 +56,11 @@ export function playIn(world, words, spot = () => undefined) {
   const alone = work => { const mine = turn.then(work); turn = mine.catch(() => {}); return mine }
   async function shown(work) {
     world.talk.length = 0
-    await world.forward(Math.min(IDLE, Math.max(0, Date.now() - world.now)))
+    const now = Date.now()
+    const gap = Math.max(0, now - world.now)
+    // After a long break, nobody makes up for every round of a timer. Java knows how to skip, JavaScript only gets a minute.
+    if (!world.clock) for (const s of world.services.values()) s.app?.skipTo?.(now)
+    await world.forward(world.clock ? Math.min(IDLE, gap) : gap)
     world.now = Math.max(world.now, Date.now())
     await world.kafka.settle()
     await world.clock?.calm()

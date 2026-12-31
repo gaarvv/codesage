@@ -15,8 +15,11 @@ export class Died extends Error { constructor(name) { super(`${name} died`); thi
 const NEVER = () => new Promise(() => {})
 const reads = text => { try { return JSON.parse(text) } catch { return text === '' ? undefined : text } }
 
-/** @param clock  for JavaScript: see clock.js. Without one, time is only a number that goes up. */
-export function createWorld({ start = Date.now(), clock: makeClock = null } = {}) {
+/**
+ * @param clock    for JavaScript: see clock.js. Without one, time is only a number that goes up.
+ * @param murmurs  requests that nobody wants to see in the drawing, such as a heartbeat every two seconds
+ */
+export function createWorld({ start = Date.now(), clock: makeClock = null, murmurs = null } = {}) {
   const services = new Map()
   const talk = []
   const calls = []
@@ -123,7 +126,8 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
     const here = s && Number(url.port || 80) === PORT
     call.to = here ? s.name : url.host
     calls.push(call)
-    note({ kind: 'ask', id: call.id, from, to: call.to, text: `${method} ${path}`, body: reads(call.body) })
+    call.hushed = Boolean(murmurs?.test(`${method} ${path}`))
+    if (!call.hushed) note({ kind: 'ask', id: call.id, from, to: call.to, text: `${method} ${path}`, body: reads(call.body) })
     if (!here) return end(call, { fail: s || ['localhost', '127.0.0.1'].includes(url.hostname) ? 'off' : 'unknown' })
     if (!s.up) return end(call, { fail: 'off' })
     if (s.inside >= CIRCLE) throw (world.circle = new Error(`${s.name} is asked again and again before it can answer: ${[...new Set(calls.slice(-6).map(c => c.from))].join(' asks ')} asks ${s.name}. Somebody has to answer without asking.`))
@@ -136,7 +140,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
     if (call.fail || call.reply) return call // Whoever asked has given up already.
     if (reply && call.method === 'HEAD') reply = { ...reply, text: '' }
     Object.assign(call, { fail, reply, ms: world.now - call.at })
-    note({ kind: fail ?? 'reply', id: call.id, from: call.to, to: call.from, text: reply ? String(reply.status) : '', ...(reply && { body: reads(reply.text), bad: reply.status >= 400 }), ms: call.ms })
+    if (!call.hushed) note({ kind: fail ?? 'reply', id: call.id, from: call.to, to: call.from, text: reply ? String(reply.status) : '', ...(reply && { body: reads(reply.text), bad: reply.status >= 400 }), ms: call.ms })
     return call
   }
   /** The one who asks goes out in the middle of it. */

@@ -500,6 +500,7 @@ export function createRuntime(program) {
   }
   /** A class that extends ArrayList or HashMap keeps a real one inside. */
   function libraryPart(obj, name, args, line) {
+    if (name === 'Clock') return rt.clockOf(obj)
     const make = rt.extraConstruct[name] ?? library.construct[name]
     if (!make) throw new JavaError(`${name} can’t be extended here`, line)
     const base = make(...args)

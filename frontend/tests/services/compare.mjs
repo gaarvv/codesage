@@ -4,6 +4,7 @@
 //   KAFKA_HOME=/path/to/kafka npm run check:services                  (needs Java 21, Maven, Node.js 22, Postgres and Redis too)
 //   KAFKA_HOME=/path/to/kafka npm run check:services -- design-m10    only one module, one item, or "example"
 //
+// LESSONS=/absolute/file.js takes the lessons of a file that isn't in the course yet, or its build.
 // ONLY=java or ONLY=js runs one of the languages, and TIMES=1 says how long each check took.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -16,7 +17,7 @@ import { design } from '../../src/content/courses/design/index.js'
 import { spring } from '../../src/content/courses/spring/index.js'
 import { inLanguage } from '../../src/content/language.js'
 import { extras } from '../../src/engine/sources.js'
-import { folder as filesOf, servicesIn } from '../../src/engine/world/make.js'
+import { castOf, folder as filesOf } from '../../src/engine/world/make.js'
 import { startPostgres } from '../postgres.mjs'
 import { createClient, startRedis } from '../redis/real.mjs'
 import { compile, host, startFresh, write } from '../spring-boot/host.mjs'
@@ -38,9 +39,9 @@ const jobs = { java: [], js: [] }
 function add(id, item, language, code) {
   const mine = typeof code === 'string' ? { [item.file]: code } : code
   const all = { ...Object.fromEntries((item.given ?? []).map(f => [f.name, f.code])), ...mine }
-  for (const check of (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly)) {
+  for (const check of (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly && !c.suite)) {
     const files = { ...all, ...Object.fromEntries(extras(item, check).map(f => [f.name, f.code])) }
-    jobs[language].push({ title: `${id} ${language}: ${check.name}`, item, check, files, names: servicesIn(item, Object.keys(files)) })
+    jobs[language].push({ title: `${id} ${language}: ${check.name}`, item, check, files, ...castOf(item, Object.keys(files)) })
   }
 }
 if (!only.length || only.includes('example')) for (const [language, files] of Object.entries({ java, js })) add('example', level(language === 'java' ? 'spring' : 'node', CHECKS), language, files)
@@ -49,6 +50,8 @@ for (const plain of joinCourse('design', design).values()) {
   if (!plain.services || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
   for (const language of ['java', 'js']) { const item = inLanguage(plain, language); add(item.id, item, language, item.solution) }
 }
+const notYet = process.env.LESSONS ? (await import(process.env.LESSONS)).default : {}
+for (const [id, item] of Object.entries(notYet.lessons ?? { build: notYet })) if (item.services && (!only.length || only.includes(id))) add(id, item, 'java', typeof item.solution === 'string' ? item.solution : { ...item.solution })
 for (const item of joinCourse('spring', spring).values()) if (item.services && (!only.length || only.includes(item.id) || only.includes(item.module))) add(item.id, item, 'java', item.solution)
 
 let bad = 0
@@ -60,7 +63,7 @@ async function once(job, options) {
   let world
   let problem = null
   try {
-    world = await realWorld({ level: job.item, names: job.names, files: job.files, ...options })
+    world = await realWorld({ level: job.item, names: job.names, peers: job.peers, settings: job.check.settings, files: job.files, ...options })
     await job.check.run(world.t)
   } catch (e) { if (e instanceof Skip) { skipped.push(`${job.title} (${e.message})`); total-- } else problem = `${e.message}\n    ${(world?.said ?? []).slice(-6).join('    ').trimEnd()}` }
   await world?.close()

@@ -361,8 +361,10 @@ export function routes(files) {
   const path = args => /"([^"]*)"/.exec(args ?? '')?.[1] ?? ''
   return Object.values(files).flatMap(text => {
     const plain = bare(text)
-    const controllers = [...plain.matchAll(HEAD)].filter(m => /@(RestController|Controller|RequestMapping)\b/.test(m[1])).map(m => ({ at: m.index, base: path(/@RequestMapping\(([^)]*)\)/.exec(m[1])?.[1]) }))
-    return [...plain.matchAll(/@(Get|Post|Put|Patch|Delete)Mapping(?:\(([^)]*)\))?/g)].map(({ index, 1: verb, 2: args }) => address(verb.toUpperCase(), (controllers.findLast(c => c.at < index)?.base ?? '') + path(args)))
+    const controllers = [...plain.matchAll(HEAD)].filter(m => /@(RestController|Controller|RequestMapping)\b/.test(m[1])).map(m => ({ at: m.index, end: m.index + m[0].length, base: path(/@RequestMapping\(([^)]*)\)/.exec(m[1])?.[1]) }))
+    const isOfClass = at => controllers.some(c => c.at <= at && at < c.end)
+    return [...plain.matchAll(/@(Get|Post|Put|Patch|Delete|Request)Mapping(?:\(([^)]*)\))?/g)].filter(m => m[1] !== 'Request' || !isOfClass(m.index))
+      .map(({ index, 1: verb, 2: args }) => address(verb === 'Request' ? 'ANY' : verb.toUpperCase(), (controllers.findLast(c => c.at < index)?.base ?? '') + path(args)))
   })
 }
 

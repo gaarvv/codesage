@@ -31,6 +31,9 @@ export const FACES = {
   AutoCloseable: ['close/0'], Closeable: ['close/0'], Consumer: ['accept/1'], BiConsumer: ['accept/2'], CommandLineRunner: ['run/1'], InvocationHandler: ['invoke/3'],
 }
 
+/** Java's own classes that somebody can extend, and what's still missing in them. */
+export const HALF_DONE = { Clock: ['instant/0', 'getZone/0', 'withZone/1'] }
+
 export const ABOVE = {
   ArrayList: ['List'], CopyOnWriteArrayList: ['List'], Stack: ['List'], LinkedList: ['List', 'Deque'], List: ['Collection'], ArrayDeque: ['Deque'], Deque: ['Queue'], PriorityQueue: ['Queue'], Queue: ['Collection'],
   HashSet: ['Set'], LinkedHashSet: ['HashSet'], TreeSet: ['SortedSet'], NavigableSet: ['SortedSet'], SortedSet: ['Set'], EnumSet: ['Set'], KeySetView: ['Set'], Set: ['Collection'], Collection: ['Iterable'], Iterable: [],
@@ -38,14 +41,14 @@ export const ABOVE = {
   SecretKeySpec: ['SecretKey'], SecretKey: [],
   ReentrantLock: ['Lock'], Lock: [], ReentrantReadWriteLock: ['ReadWriteLock'], ReadWriteLock: [], Semaphore: [],
   CompletableFuture: ['Future'], Future: [], ExecutorService: ['Executor'], Executor: [], CountDownLatch: [], ThreadLocal: [], Thread: [], TimeUnit: [],
-  ByteArrayInputStream: ['InputStream'], BufferedInputStream: ['InputStream'], InputStream: [], ByteArrayOutputStream: ['OutputStream'], BufferedOutputStream: ['OutputStream'], OutputStream: [],
+  ZoneOffset: ['ZoneId'], ZoneId: [], ByteArrayInputStream: ['InputStream'], BufferedInputStream: ['InputStream'], InputStream: [], ByteArrayOutputStream: ['OutputStream'], BufferedOutputStream: ['OutputStream'], OutputStream: [],
 }
 /** What the library's own methods throw, if Java wants somebody to deal with it. */
 const LIBRARY_THROWS = Object.fromEntries(Object.entries({
   'Thread.sleep': 'InterruptedException', 'Semaphore.acquire': 'InterruptedException', 'Lock.lockInterruptibly': 'InterruptedException', 'ReentrantLock.lockInterruptibly': 'InterruptedException', 'Callable.call': 'Exception',
   'Constructor.newInstance': 'InstantiationException IllegalAccessException InvocationTargetException', 'Method.invoke': 'IllegalAccessException InvocationTargetException', 'Class.getDeclaredMethod': 'NoSuchMethodException', 'Class.getDeclaredConstructor': 'NoSuchMethodException', 'Field.get': 'IllegalAccessException', 'Field.set': 'IllegalAccessException',
   'ClientHttpRequestExecution.execute': 'IOException', 'ClientHttpResponse.getStatusCode': 'IOException', 'ClientHttpResponse.getStatusText': 'IOException', 'ClientHttpResponse.getBody': 'IOException',
-  'FilterChain.doFilter': 'IOException ServletException', 'HttpServletResponse.sendError': 'IOException', 'HttpServletResponse.getWriter': 'IOException',
+  'FilterChain.doFilter': 'IOException ServletException', 'HttpServletRequest.getInputStream': 'IOException', 'HttpServletResponse.sendError': 'IOException', 'HttpServletResponse.getWriter': 'IOException',
   'Thread.join': 'InterruptedException', 'Future.get': 'InterruptedException ExecutionException', 'CompletableFuture.get': 'InterruptedException ExecutionException', 'CountDownLatch.await': 'InterruptedException', 'TimeUnit.sleep': 'InterruptedException',
   'ExecutorService.awaitTermination': 'InterruptedException', 'ExecutorService.invokeAll': 'InterruptedException',
   ...Object.fromEntries(['InputStream', 'BufferedInputStream'].flatMap(c => ['read', 'readNBytes', 'readAllBytes', 'available', 'skip', 'reset', 'close'].map(m => [`${c}.${m}`, 'IOException']))),
@@ -104,7 +107,7 @@ const GIVES = Object.fromEntries(Object.entries({
   OngoingStubbing: 'OngoingStubbing<0> thenReturn thenThrow thenAnswer thenCallRealMethod then', Stubber: 'Stubber doReturn doThrow doAnswer doNothing', ArgumentCaptor: '0 capture getValue; List<0> getAllValues', RepetitionInfo: 'int getCurrentRepetition getTotalRepetitions', TestInfo: 'String getDisplayName',
   MockMvc: 'ResultActions perform', ResultActions: 'ResultActions andExpect andExpectAll andDo; MvcResult andReturn', MvcResult: 'MockHttpServletResponse getResponse', MockHttpServletResponse: 'int getStatus; String getContentAsString getHeader getContentType getErrorMessage getRedirectedUrl',
   ZonedDateTime: 'int getHour getMinute getSecond getYear getMonthValue getDayOfMonth compareTo; boolean isBefore isAfter isEqual; LocalDateTime toLocalDateTime; LocalDate toLocalDate; LocalTime toLocalTime; Instant toInstant; long toEpochSecond; ZonedDateTime plusDays minusDays plusWeeks minusWeeks plusHours minusHours plusMinutes minusMinutes plusSeconds minusSeconds plus minus withZoneSameInstant truncatedTo; ZoneId getZone; OffsetDateTime toOffsetDateTime; DayOfWeek getDayOfWeek', ZoneId: 'String getId',
-  Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis; boolean isNegative isZero', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter; Instant truncatedTo', Clock: 'Instant instant; long millis',
+  Duration: 'long toMinutes toHours toDays getSeconds toSeconds toMillis toNanos; int compareTo; boolean isNegative isZero isPositive; Duration plus minus plusMillis plusSeconds plusMinutes plusHours plusDays minusMillis minusSeconds minusMinutes multipliedBy negated abs', Instant: 'long getEpochSecond toEpochMilli; boolean isBefore isAfter; Instant truncatedTo', Clock: 'Instant instant; long millis; ZoneId getZone; Clock withZone',
 }).map(([name, text]) => [name, read(text)]))
 const STATIC = Object.fromEntries(Object.entries({
   Integer: 'int hashCode parseInt compare signum sum max min; Integer valueOf; String toString toBinaryString toOctalString toHexString', Long: 'long parseLong sum max min; int hashCode compare signum; Long valueOf; String toString toBinaryString toOctalString toHexString', Double: 'double parseDouble sum max min; int hashCode compare; Double valueOf; String toString',

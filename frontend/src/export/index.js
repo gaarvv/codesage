@@ -33,7 +33,11 @@ function designProject({ build, files, project, ...rest }) {
 export const formerProject = ({ line, files, site }) => springProject({ files, given: [], project: line.former, stage: 'It’s from an earlier version of the course, where one project grew over all of the modules.', site })
 
 /** A module's own project, in a course with one language. The package is named after it. */
-const ownProject = ({ build, files, project, ...rest }) => MAKERS[build.kind]({ files, given: [...partsOf(build), ...(build.home ?? [])], project, page: build.page, home: project.repo.replace(/\W/g, ''), more: build.ideas && [...(build.readme ?? []), '## What could come next', build.ideas.map(x => `- ${x}`).join('\n')], ...rest })
+function ownProject({ build, files, project, ...rest }) {
+  const more = build.ideas && [...(build.readme ?? []), '## What could come next', build.ideas.map(x => `- ${x}`).join('\n')]
+  const own = { files, given: [...partsOf(build), ...(build.home ?? [])], project, page: build.page, home: project.repo.replace(/\W/g, ''), more, ...rest }
+  return build.services ? servicesProject({ ...own, build }) : MAKERS[build.kind](own)
+}
 
 /**
  * @param line    the course

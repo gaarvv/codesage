@@ -486,6 +486,21 @@
   "25 1 true",
   "2027-03-28T02:30+01:00[Europe/London] 2027-03-28T01:30Z 2027-03-28T01:30:05+05:30"
  ],
+ "java: a clock that is turned by hand, and lengths of time": [
+  "1799969400000 2027-01-14 2027-01-15T05:00 2027-01-14T23:30Z 2027-01-14T23:30:00Z",
+  "00:15 2027-01-15 2027-01-15T00:15:00Z 7",
+  "Z true true",
+  "0 1970-01-01",
+  "PT1M5.1S 65100000000 PT1M10.1S PT-54.9S PT3M15.3S PT16.275S 6 PT-1M-5.1S true PT1M5.1S PT0.101S PT0.303S false",
+  "PT-1M-5S -1500 -2 PT49H PT0.000001S",
+  "0 [1, 2, 3, 4]",
+  "1 [4, 1, 2, 3]",
+  "-1 [2, 3, 4, 1]",
+  "4 [1, 2, 3, 4]",
+  "-7 [4, 1, 2, 3]",
+  "8 [1, 2, 3, 4]",
+  "3 [2, 3, 4, 1]"
+ ],
  "java: the class of an exception": [
   "true false java.lang.IllegalStateException java.lang.IllegalStateException 1 true",
   "java.lang.String java.util.NoSuchElementException NoSuchElementException true true",

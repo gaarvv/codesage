@@ -24,7 +24,8 @@ export function scripted(routes) {
       const said = typeof route.answer === 'function' ? route.answer({ params, query: Object.fromEntries(new URLSearchParams(search)), headers, body: body === '' ? undefined : parse(body) }) : route.answer
       if (!isAnswer(said)) return reply(said === undefined ? 204 : 200, said)
       const made = reply(said.status, said.body)
-      return { ...made, headers: { ...made.headers, ...said.headers } }
+      const more = Object.fromEntries(Object.entries(said.headers ?? {}).map(([k, v]) => [k, Array.isArray(v) ? v.join('\n') : v])) // several cookies, for example
+      return { ...made, headers: { ...made.headers, ...more } }
     },
     stop() {},
   }
