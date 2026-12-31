@@ -38,6 +38,9 @@ export function installThreads(rt) {
     }
     return out
   }
+  // Each request that comes while another isn't finished has a thread of its own.
+  const web = [main]
+  rt.webThread = i => (web[i] ??= new Native('Thread', { name: `http-nio-8080-exec-${i + 1}`, done: Infinity }))
   rt.onThread = (thread, work) => { const before = current; current = thread; try { return work() } finally { current = before } }
   const never = () => { throw new JavaError('This waits for something that never comes', rt.line) }
   const waitFor = at => { if (at === Infinity) never(); if (at > rt.now()) rt.pass(at - rt.now()) }

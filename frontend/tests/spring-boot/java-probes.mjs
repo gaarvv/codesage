@@ -421,6 +421,12 @@ class Lru<K, V> extends LinkedHashMap<K, V> { private final int max; Lru(int max
     say(night.toOffsetDateTime(), night.plusHours(1).toOffsetDateTime(), night.plusHours(1).toOffsetDateTime().getOffset(), night.toOffsetDateTime().toLocalDateTime(), night.toOffsetDateTime().toInstant());
     say(ChronoUnit.HOURS.between(night, night.plusDays(1)), ChronoUnit.DAYS.between(night, night.plusDays(1)), night.isBefore(night.plusHours(1)));
     say(LocalDateTime.of(2027, 3, 28, 1, 30).atZone(ZoneId.of("Europe/London")), LocalDateTime.of(2027, 3, 28, 1, 30).atZone(ZoneId.of("UTC")).toOffsetDateTime(), LocalDateTime.of(2027, 3, 28, 1, 30, 5).atZone(ZoneId.of("Asia/Kolkata")).toOffsetDateTime());`),
+  java('java: the class of an exception', `
+    try { throw new IllegalStateException("x"); } catch (RuntimeException e) {
+      say(e.getClass() == IllegalStateException.class, e.getClass().equals(RuntimeException.class), e.getClass().getName(), IllegalStateException.class.getName(), Map.of(IllegalStateException.class, 1).get(e.getClass()), e.getClass().getSuperclass() == RuntimeException.class);
+    }
+    say(String.class.getName(), NoSuchElementException.class.getName(), NoSuchElementException.class.getSimpleName(), IllegalStateException.class.isInstance(new IllegalStateException()), RuntimeException.class.isAssignableFrom(IllegalStateException.class));
+    say(Instant.MIN, Instant.MAX, Instant.MIN.isBefore(Instant.EPOCH), Instant.MAX.isAfter(Instant.now()), Instant.MIN.equals(Instant.MIN));`),
 ]
 
 

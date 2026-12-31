@@ -20,7 +20,12 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e), s
     const sent = rawBody ?? (body === undefined ? undefined : JSON.stringify(body))
     const before = world.now
     told() // What was before belongs to something else.
-    const call = await world.run(() => world.ask(YOU, `${s.url}${url}`, { method, headers: { ...(sent !== undefined && { 'content-type': 'application/json' }), ...headers }, body: sent }))
+    const around = world.meanwhile
+    const mine = (world.meanwhile = [])
+    let asked
+    try { asked = world.run(() => world.ask(YOU, `${s.url}${url}`, { method, headers: { ...(sent !== undefined && { 'content-type': 'application/json' }), ...headers }, body: sent })) } finally { world.meanwhile = around }
+    const call = await asked
+    await Promise.all(mine)
     if (world.clock) await world.clock.calm() // What it left running gets its turn too.
     if (world.circle) throw world.circle
     const { reply, fail } = call
@@ -43,6 +48,16 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e), s
     wipe: async name => { trace.push({ call: `${name} loses its data, and starts again with nothing` }); world.note({ kind: 'wiped', from: name }); await world.wipe(name); await world.start(name); if (await kafka.settle()) trace.push({ call: 'every event is told again', ...note('upset') }) },
     slow: (name, ms) => { trace.push({ call: ms ? `${name} takes ${ms / 1000} s to answer` : `${name} is quick again` }); world.find(name).slow = ms },
     lose: (name, count = 1) => { trace.push({ call: count ? `${name} does its work, but its answer gets lost${count === Infinity ? ', every time' : count > 1 ? `, ${count} times` : ''}` : `the answers of ${name} arrive again` }); world.find(name).lose = count },
+    /**
+     * The next time somebody asks `name`, these requests come before it answers, one after the other. Gives back a list
+     * in which their replies stand afterwards: const [other] = t.during('stock', () => t.http('GET', '/b')) is too early,
+     * so keep the list, send the request that asks stock, and then look into it.
+     */
+    during(name, ...works) {
+      const replies = []
+      world.find(name).during = () => { trace.push({ call: `while ${name} is still thinking about its answer:` }); return Promise.all(works.map((w, i) => w().then(r => { replies[i] = r }))) }
+      return replies
+    },
     dies: (name, plan) => { trace.push({ call: `${name} will die ${plan.telling ? `just before it says something in ${plan.telling}` : `while it asks ${plan.asking}`}` }); world.find(name).dies = plan },
     // ---- What they said ----
     calls: (to, wanted = '') => world.calls.filter(c => c.to === to && `${c.method} ${c.path}`.startsWith(wanted)).map(c => ({ from: c.from, method: c.method, path: c.path, headers: c.headers, body: parse({ text: c.body, headers: { 'content-type': 'json' } }), status: c.reply?.status, fail: c.fail })),

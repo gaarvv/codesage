@@ -13,12 +13,14 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { joinCourse } from '../../src/content/course.js'
 import { design } from '../../src/content/courses/design/index.js'
+import { spring } from '../../src/content/courses/spring/index.js'
 import { inLanguage } from '../../src/content/language.js'
 import { extras } from '../../src/engine/sources.js'
 import { folder as filesOf, servicesIn } from '../../src/engine/world/make.js'
 import { startPostgres } from '../postgres.mjs'
 import { createClient, startRedis } from '../redis/real.mjs'
 import { compile, host, startFresh, write } from '../spring-boot/host.mjs'
+import { clientChecks } from './clients.mjs'
 import { CHECKS, java, js, level, services } from './example.js'
 import { startKafka } from './kafka.mjs'
 import { realWorld, Skip } from './real.mjs'
@@ -42,10 +44,12 @@ function add(id, item, language, code) {
   }
 }
 if (!only.length || only.includes('example')) for (const [language, files] of Object.entries({ java, js })) add('example', level(language === 'java' ? 'spring' : 'node', CHECKS), language, files)
+if (!only.length || only.includes('clients')) for (const item of clientChecks(process.env.ONE)) add('clients', item, 'java', {})
 for (const plain of joinCourse('design', design).values()) {
   if (!plain.services || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
   for (const language of ['java', 'js']) { const item = inLanguage(plain, language); add(item.id, item, language, item.solution) }
 }
+for (const item of joinCourse('spring', spring).values()) if (item.services && (!only.length || only.includes(item.id) || only.includes(item.module))) add(item.id, item, 'java', item.solution)
 
 let bad = 0
 let total = 0
@@ -69,7 +73,7 @@ async function once(job, options) {
 async function check(job, options) {
   const began = performance.now()
   let problem = await once(job, options)
-  if (problem) {
+  if (problem && !/^Ours: |\n +real: /.test(problem)) {
     const first = problem
     await Promise.all([options.kafka.fresh(), options.redis.fresh()])
     for (const name of job.names) await options.empty?.(name)

@@ -21,6 +21,7 @@ const PACKAGE = {
   'org.opentest4j.': ['AssertionFailedError', 'MultipleFailuresError'],
   'java.lang.': ['Throwable', 'Error', 'AssertionError', 'IllegalThreadStateException', 'Exception', 'RuntimeException', 'IllegalArgumentException', 'IllegalStateException', 'NullPointerException', 'UnsupportedOperationException', 'ArithmeticException', 'ClassCastException', 'IndexOutOfBoundsException', 'ArrayIndexOutOfBoundsException', 'StringIndexOutOfBoundsException', 'NegativeArraySizeException', 'NumberFormatException', 'IllegalMonitorStateException', 'StackOverflowError', 'InterruptedException', 'CloneNotSupportedException'],
   'java.util.': ['NoSuchElementException', 'ConcurrentModificationException', 'EmptyStackException'], 'java.util.concurrent.': ['TimeoutException', 'ExecutionException', 'CompletionException', 'CancellationException', 'RejectedExecutionException'], 'java.time.': ['DateTimeException'], 'java.time.format.': ['DateTimeParseException'], 'java.io.': ['IOException', 'EOFException', 'UnsupportedEncodingException'], 'java.net.': ['ConnectException'], 'java.security.': ['GeneralSecurityException', 'NoSuchAlgorithmException', 'InvalidKeyException'], 'java.net.http.': ['HttpTimeoutException'],
+  'org.springframework.web.accept.': ['MissingApiVersionException', 'InvalidApiVersionException', 'NotAcceptableApiVersionException'], 'org.springframework.web.servlet.resource.': ['NoResourceFoundException'],
   'jakarta.servlet.': ['ServletException'], 'jakarta.validation.': ['ValidationException', 'ConstraintDefinitionException'],
   'org.springframework.web.client.': Object.keys(EXCEPTIONS).filter(n => /^(RestClient|ResourceAccess|UnknownContentType|HttpStatusCode|HttpClientError|HttpServerError)/.test(n)),
 }
@@ -622,7 +623,7 @@ export function createRuntime(program) {
     const { cls } = ref
     const own = cls ? findMethods(cls, name) : []
     if (!own.length) {
-      if (name === 'getName') return cls?.name ?? ref.name
+      if (name === 'getName') { const id = cls?.name ?? ref.name; const home = IN_LANG.includes(id) ? 'java.lang.' : packageOf(id); return home + (home ? id.replace('.', '$') : id) }
       if (name === 'isInstance') return args[0] !== null && fits(args[0], { name: cls?.name ?? ref.name, args: [], dims: 0 })
       if (name === 'cast') return cast(args[0], { name: cls?.name ?? ref.name, args: [], dims: 0 }, line)
       if (name === 'getEnumConstants' && cls?.kind === 'enum') return new JArray(valuesOf(ref))
@@ -926,7 +927,11 @@ export function createRuntime(program) {
       if (node.on.t === 'super') { const spot = parentOf(env.cls) && spotsOf(parentOf(env.cls))[node.name]; if (spot) return read(env.self, spot) }
       return field(evaluate(node.on, env), node.name, node.line, env)
     },
-    classLiteral: node => (node.array ? new ClassRef(node.name, classes.get(node.name) ?? null, node.array) : classRef(node.name) ?? refOf(node.name)),
+    classLiteral: node => {
+      const cls = classes.get(node.name)
+      if (node.array) return new ClassRef(node.name, cls ?? null, node.array)
+      return cls?.native && rt.isA(cls, 'Throwable') ? refOf(called(cls), cls) : classRef(node.name) ?? refOf(node.name) // The same one that getClass() gives.
+    },
     lambda: (node, env) => (node.face ? asObject(lambda(node, env), classes.get(node.face)) : lambda(node, env)),
     methodRef: (node, env) => (node.face ? asObject(methodRef(node, env), classes.get(node.face)) : methodRef(node, env)),
     binary,

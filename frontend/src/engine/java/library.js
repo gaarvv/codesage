@@ -409,7 +409,10 @@ export function createLibrary(rt) {
   const parseWhole = (s, big = false) => (/^[+-]?\d+$/.test(s ?? '') && (big || (Number(s) <= 2147483647 && Number(s) >= -2147483648)) ? Number(s) : raise('NumberFormatException', s === null ? 'Cannot parse null string: null' : `For input string: "${s}"`))
   const text = i => raise('StringIndexOutOfBoundsException', i)
   /** Java writes $1 for a group, as JavaScript does, but a plain & means nothing there. */
-  const pattern = (x, flags) => new RegExp(x, flags)
+  const pattern = (x, flags = '') => {
+    const [all, told = ''] = /^\(\?([ims]+)\)/.exec(x) ?? [''] // (?i) at the front is for the whole pattern. JavaScript has it behind.
+    return new RegExp(x.slice(all.length), flags + told)
+  }
 
   // ---- Streams take one value at a time, so they can be endless ----
   const take = s => { if (s.used) raise('IllegalStateException', 'stream has already been operated upon or closed', 'A stream can be used once. Call stream() again.'); s.used = true; return s.items }
@@ -510,7 +513,7 @@ export function createLibrary(rt) {
       contains: (s, x) => s.includes(str(x)), startsWith: (s, x, at = 0) => at >= 0 && at <= s.length && s.startsWith(x, at), endsWith: (s, x) => s.endsWith(x),
       equalsIgnoreCase: (s, x) => s.toLowerCase() === x?.toLowerCase(), indexOf: (s, x, at) => s.indexOf(typeof x === 'number' ? String.fromCharCode(x) : str(x), at), lastIndexOf: (s, x) => s.lastIndexOf(typeof x === 'number' ? String.fromCharCode(x) : str(x)),
       replace: (s, a, b) => s.replaceAll(str(a), () => str(b)), replaceAll: (s, a, b) => s.replace(pattern(a, 'g'), b), replaceFirst: (s, a, b) => s.replace(pattern(a), b),
-      matches: (s, x) => new RegExp(`^(?:${x})$`).test(s), repeat: (s, n) => (n < 0 ? raise('IllegalArgumentException', `count is negative: ${n}`) : s.repeat(n)), concat: (s, x) => s + x,
+      matches: (s, x) => { const p = pattern(x); return new RegExp(`^(?:${p.source})$`, p.flags).test(s) }, repeat: (s, n) => (n < 0 ? raise('IllegalArgumentException', `count is negative: ${n}`) : s.repeat(n)), concat: (s, x) => s + x,
       substring: (s, a, b = s.length) => (a < 0 || b > s.length || a > b ? text(`begin ${a}, end ${b}, length ${s.length}`) : s.slice(a, b)),
       charAt: (s, i) => (i < 0 || i >= s.length ? text(`Index ${i} out of bounds for length ${s.length}`) : new Chr(s[i])),
       split: (s, x, most) => { const parts = s.split(pattern(x)); if (most > 0 && parts.length > most) { let rest = s; for (let i = 0; i < most - 1; i++) rest = rest.replace(pattern(x), '\0').split('\0').slice(1).join('\0'); return array([...parts.slice(0, most - 1), rest], 'String') } if (!most) while (parts.length > 1 && parts.at(-1) === '') parts.pop(); return array(parts, 'String') },

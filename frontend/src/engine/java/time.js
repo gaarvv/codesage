@@ -61,6 +61,7 @@ export function installTime(rt) {
   const read = {
     LocalDate: text => date(dayOf(text, true)), LocalTime: text => time(clockOf(text, 0)),
     LocalDateTime: text => { fields(text, 0, 4, '-', 2, '-', 2, 'T'); const time = clockOf(text, 11); return dateTime(dayOf(text) * DAY + time) },
+    ZonedDateTime: text => { const [, at, offset, region] = /^(.+?)(Z|[+-]\d\d:\d\d)(?:\[(.+)\])?$/.exec(text) ?? bad(text); return zoned(momentOf(region ?? offset, read.LocalDateTime(at).rank), region ?? offset) },
     Instant: text => { const ms = Date.parse(text); return Number.isNaN(ms) || !/Z$/.test(text) ? bad(text) : instant(ms / 1000) },
   }
   const now = clock => (clock ? clock.read() : rt.now() / 1000)
@@ -87,7 +88,7 @@ export function installTime(rt) {
     systemDefault: () => placeOf(Intl.DateTimeFormat().resolvedOptions().timeZone),
   }
   rt.extraConstants.Duration = { ZERO: duration(0) }
-  rt.extraConstants.Instant = { EPOCH: instant(0) }
+  rt.extraConstants.Instant = { EPOCH: instant(0), MIN: make('Instant', -31557014167219200, '-1000000000-01-01T00:00:00Z'), MAX: make('Instant', 31556889864403199, '+1000000000-12-31T23:59:59.999999999Z') }
   rt.extraConstants.ZoneOffset = { UTC: new Native('ZoneOffset', { text: 'Z', show: () => 'Z' }) }
   rt.extraMethods.ZoneId = { getId: z => z.text }
   rt.moments = { zoned, dateTime, instant }

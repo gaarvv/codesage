@@ -44,6 +44,7 @@ export const ABOVE = {
 const LIBRARY_THROWS = Object.fromEntries(Object.entries({
   'Thread.sleep': 'InterruptedException', 'Semaphore.acquire': 'InterruptedException', 'Lock.lockInterruptibly': 'InterruptedException', 'ReentrantLock.lockInterruptibly': 'InterruptedException', 'Callable.call': 'Exception',
   'Constructor.newInstance': 'InstantiationException IllegalAccessException InvocationTargetException', 'Method.invoke': 'IllegalAccessException InvocationTargetException', 'Class.getDeclaredMethod': 'NoSuchMethodException', 'Class.getDeclaredConstructor': 'NoSuchMethodException', 'Field.get': 'IllegalAccessException', 'Field.set': 'IllegalAccessException',
+  'ClientHttpRequestExecution.execute': 'IOException', 'ClientHttpResponse.getStatusCode': 'IOException', 'ClientHttpResponse.getStatusText': 'IOException', 'ClientHttpResponse.getBody': 'IOException',
   'FilterChain.doFilter': 'IOException ServletException', 'HttpServletResponse.sendError': 'IOException', 'HttpServletResponse.getWriter': 'IOException',
   'Thread.join': 'InterruptedException', 'Future.get': 'InterruptedException ExecutionException', 'CompletableFuture.get': 'InterruptedException ExecutionException', 'CountDownLatch.await': 'InterruptedException', 'TimeUnit.sleep': 'InterruptedException',
   'ExecutorService.awaitTermination': 'InterruptedException', 'ExecutorService.invokeAll': 'InterruptedException',

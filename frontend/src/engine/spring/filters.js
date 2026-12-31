@@ -44,6 +44,7 @@ export function installServlets(rt, me) {
     getMethod: ask(q => q.verb), getRequestURI: ask(q => q.path), getServletPath: ask(q => q.path), getQueryString: ask(q => q.search || null), getHeader: ask((q, k) => q.headers[k.toLowerCase()] ?? null), getParameter: ask((q, k) => q.query.get(k)),
     getAttribute: ask((q, k) => q.notes.get(k) ?? null), setAttribute: ask((q, k, v) => { if (v === null) q.notes.delete(k); else q.notes.set(k, v) }), removeAttribute: ask((q, k) => { q.notes.delete(k) }),
     getContentLength: ask(size), getContentLengthLong: ask(size), getContentType: ask(q => q.headers['content-type'] ?? (q.body === undefined ? null : 'application/json')), getRemoteAddr: ask(() => '127.0.0.1'),
+    getScheme: ask(() => 'http'), getProtocol: ask(() => 'HTTP/1.1'), isSecure: ask(() => false), getServerName: ask(q => (q.headers.host ?? 'localhost').split(':')[0]), getServerPort: ask(q => Number((q.headers.host ?? '').split(':')[1] ?? 80)), getRequestURL: ask(q => `http://${q.headers.host ?? 'localhost'}${q.path}`),
     getUserPrincipal: () => me(), getRemoteUser: () => me()?.name ?? null,
     getCookies: ask(q => { const all = Object.entries(cookiesOf(q.headers.cookie)); return all.length ? new JArray(all.map(([name, value]) => cookie(name, value))) : null }),
   }

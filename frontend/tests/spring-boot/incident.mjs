@@ -3,7 +3,7 @@
 //   node tests/spring-boot/incident.mjs spring-fault-null     (needs Java 21, and npm run check:spring once before)
 //
 // The lesson's starter runs as a project of its own. `alarm` lists the requests that go wrong, as
-// ['GET /price?type=week', body], or as ['WAIT 5s']. Line numbers are those of the editor, where nobody sees any imports.
+// ['GET /price?type=week', body, headers], or as ['WAIT 5s']. Line numbers are those of the editor, where nobody sees any imports.
 // With `crowd: 10`, the first one is sent ten times at the same moment, and the others while those wait.
 // `slow` holds settings that make something slow, only here.
 // With `threads: 1`, so many of the threads that are in your code come after the log.
@@ -52,11 +52,11 @@ const until = async (test, ms = 20_000) => { const end = Date.now() + ms; while 
 await until(() => /Started Application|APPLICATION FAILED|Application run failed/.test(said))
 const began = /Started Application/.test(said) && !level.wholeLog ? said.length : 0
 const crowd = []
-for (const [n, [line, body]] of (level.alarm ?? []).entries()) {
+for (const [n, [line, body, sent]] of (level.alarm ?? []).entries()) {
   const [method, url] = line.split(/ (.*)/)
   if (method === 'WAIT') { await new Promise(r => setTimeout(r, parseFloat(url) * 1000)); continue }
   if (level.crowd && !n) { for (let i = 0; i < level.crowd; i++) crowd.push(fetch(`http://localhost:${port}${url}`, { method }).catch(() => {})); await new Promise(r => setTimeout(r, 1500)); continue }
-  const r = await fetch(`http://localhost:${port}${url}`, { method, body: body && JSON.stringify(body), headers: body && { 'content-type': 'application/json' } }).catch(e => { if (level.heap) return { status: 500 }; throw e })
+  const r = await fetch(`http://localhost:${port}${url}`, { method, body: body && JSON.stringify(body), headers: { ...(body && { 'content-type': 'application/json' }), ...sent } }).catch(e => { if (level.heap) return { status: 500 }; throw e })
   if (level.heap && r.status >= 500) break // It's full. From here on, all it does is look for a free corner.
   if (!check && !level.heap) console.log(`${line} -> ${r.status} ${(await r.text()).slice(0, 300)}`)
 }
@@ -71,6 +71,12 @@ if (check) {
   // What a line says, without the time and the thread in front.
   const said = l => /(?:Exception encountered |Resolved \[|\*\*\*|Caused by: ).*/.exec(l)?.[0] ?? l.trim()
   const wanted = level.log.split('\n').filter(l => !/\(\w+Tests?\.java:/.test(l)).filter(l => own.test(l) || /^(Caused by: )?[\w.]+(Exception|Error)\b|Resolved \[|Exception encountered |^Parameter \d|^Consider |^ {4}- \w+: defined in/.test(l))
+  // A log without any exception: then it's about how often each class says what.
+  if (!wanted.length) {
+    const own = list => list.map(l => new RegExp(`${home.replaceAll('.', '\\.')}\\.\\w+ +: .*`).exec(l)?.[0]).filter(Boolean).join('\n')
+    console.log(own(lines) === own(level.log.split('\n')) ? `✓ ${id}: the same lines as in a real log` : `✗ ${id}: a real Spring Boot says\n${own(lines)}`)
+    process.exit()
+  }
   const missing = wanted.filter(l => !lines.some(x => said(x) === said(l)))
   console.log(missing.length ? `✗ ${id}: a real Spring Boot doesn’t say\n${missing.join('\n')}` : `✓ ${id}: ${wanted.length} lines as in a real log`)
   process.exit(missing.length ? 1 : 0)

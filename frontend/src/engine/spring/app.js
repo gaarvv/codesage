@@ -11,6 +11,7 @@ import { createDatabase, DATA_TYPES } from './data.js'
 import { EVENT_PRELUDE, EVENT_TYPES, installEvents } from './events.js'
 import { isMigration } from './migrations.js'
 import { createFilters, doorOf, FILTER_TYPES, FILTERS_PRELUDE, installServlets, requestOf, responseOf } from './filters.js'
+import { installInterfaces, INTERFACE_PRELUDE, INTERFACE_TYPES } from './interfaces.js'
 import { fromJson, installMapper, JSON_TYPES, toJson } from './json.js'
 import { installThat } from './assertj.js'
 import { installJunit, isTestClass } from './junit.js'
@@ -21,7 +22,8 @@ import { installMetrics, METRIC_TYPES } from './metrics.js'
 import { installMocks } from './mockito.js'
 import { installMockMvc } from './mockmvc.js'
 import { installRedis, REDIS_TYPES } from './redis.js'
-import { installRest, REST_TYPES } from './rest.js'
+import { installVersions, VERSION_TYPES } from './versions.js'
+import { inOneLine, installRest, REST_PRELUDE, REST_TYPES } from './rest.js'
 import { installRetries, RETRY_TYPES } from './retries.js'
 import { installRules, RULE_TYPES, RULES_PRELUDE } from './rules.js'
 import { createBinder, gather, readSettings, secondsOf, suitsProfile } from './settings.js'
@@ -44,7 +46,7 @@ const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadab
 const ENDS = { HIGHEST_PRECEDENCE: -2147483648, LOWEST_PRECEDENCE: 2147483647 }
 const placeIn = v => (v?.t === 'binary' && '+-'.includes(v.op) ? placeIn(v.left) + (v.op === '+' ? 1 : -1) * placeIn(v.right) : ENDS[constant(v)] ?? Number(constant(v) ?? Infinity))
 /** Types of the library that learners extend or implement. They come along, written in Java, when somebody uses them. */
-const PRELUDES = { ...RULES_PRELUDE, ...FILTERS_PRELUDE, ...HEALTH_PRELUDE, ...EVENT_PRELUDE, ...STAGE_PRELUDE }
+const PRELUDES = { ...RULES_PRELUDE, ...FILTERS_PRELUDE, ...HEALTH_PRELUDE, ...EVENT_PRELUDE, ...STAGE_PRELUDE, ...REST_PRELUDE, ...INTERFACE_PRELUDE }
 function addLibrary(program, text) {
   for (const [name, code] of Object.entries(PRELUDES)) {
     if (!new RegExp(`\\b${name}\\b`).test(text) || program.types.some(t => t.name === name)) continue
@@ -92,9 +94,12 @@ function installHttp(rt) {
     accepted: () => builder(202), internalServerError: () => builder(500), unprocessableContent: () => builder(422), created: uri => builder(201, { location: rt.str(uri) }),
     of: o => (o instanceof Native && o.type === 'ProblemDetail' ? new Native('BodyBuilder', { code: o.code, headers: {}, given: o }) : o.value === null ? entity(404) : entity(200, o.value)),
   }
-  rt.extraConstruct.ResponseEntity = (...a) => (a.length === 1 ? entity(codeOf(a[0])) : entity(codeOf(a.at(-1)), a[0]))
-  rt.extraMethods.BodyBuilder = { body: (b, v) => entity(b.code, v, b.headers), build: b => entity(b.code, b.given ?? null, b.headers), header: (b, k, v) => builder(b.code, { ...b.headers, [k.toLowerCase()]: v }), contentType: (b, m) => builder(b.code, { ...b.headers, 'content-type': m.text }), headers: (b, h) => builder(b.code, { ...b.headers, ...h.list }), location: (b, uri) => builder(b.code, { ...b.headers, location: rt.str(uri) }) }
-  rt.extraMethods.ResponseEntity = { getBody: e => e.body, getStatusCode: e => Object.values(status).find(s => s.code === e.code), getHeaders: e => new Native('HttpHeaders', { list: e.headers }) }
+  rt.extraConstruct.ResponseEntity = (...a) => {
+    const headers = a.find((v, i) => i < a.length - 1 && v?.type === 'HttpHeaders')
+    return entity(codeOf(a.at(-1)), a.length > 1 && a[0] !== headers ? a[0] : null, headers ? { ...headers.list } : {})
+  }
+  rt.extraMethods.BodyBuilder = { body: (b, v) => entity(b.code, v, b.headers), build: b => entity(b.code, b.given ?? null, b.headers), header: (b, k, ...v) => builder(b.code, { ...b.headers, [k.toLowerCase()]: v.map(rt.str).join('\n') }), contentType: (b, m) => builder(b.code, { ...b.headers, 'content-type': m.text }), headers: (b, h) => { if (h?.type === 'HttpHeaders') return builder(b.code, { ...b.headers, ...h.list }); const own = rt.headersOf({ ...b.headers }); rt.fn(h)(own); return builder(b.code, own.list) }, location: (b, uri) => builder(b.code, { ...b.headers, location: rt.str(uri) }) }
+  rt.extraMethods.ResponseEntity = { getBody: e => e.body, getStatusCode: e => Object.values(status).find(s => s.code === e.code), getHeaders: e => rt.headersOf(e.headers), hasBody: e => e.body !== null }
   installAddresses(rt)
   rt.extraStatics.SpringApplication = { run: () => null } // It runs already.
   const problem = (code, detail = null) => {
@@ -139,7 +144,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   const rt = createRuntime(programOf(java))
   const notes = new Map() // what a thread remembers for its lines in the log
   const wantsActuator = java.some(f => WANTS_ACTUATOR.test(f.code)) || texts.some(f => WANTS_ACTUATOR.test(f.code)) || Object.keys(given).some(k => k.startsWith('management.'))
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, 'ObjectProvider', 'Environment'])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, ...INTERFACE_TYPES, ...VERSION_TYPES, 'ObjectProvider', 'Environment'])
   rt.now = () => world.now
   rt.pass = ms => world.passTo(world.now + ms) // Whoever has something to do meanwhile gets a turn.
   rt.setApart = world.aside
@@ -162,7 +167,12 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   rt.extraConstants.Ordered = ENDS
   installCron(rt)
   const redis = installRedis(rt, server)
-  const rest = installRest(rt, { world, name: called })
+  const limitOf = text => (text === undefined ? Infinity : rt.extraMethods.Duration.toMillis(fromText(filledIn(text), { name: 'Duration', args: [], dims: 0 })))
+  const rest = installRest(rt, { world, name: called, boot: {
+    get limit() { return limitOf(told.look('spring.http.clients.read-timeout')) },
+    customize: b => inOrder(matching({ name: 'RestClientCustomizer' })).map(get).forEach(c => (c instanceof JObj ? rt.invoke(c, 'customize', [b]) : rt.fn(c)(b))),
+  } })
+  const interfaces = installInterfaces(rt, { rest, constant, told, filled: text => filledIn(text), limitOf, configurers: () => inOrder(matching({ name: 'RestClientHttpServiceGroupConfigurer' })).map(get) })
   const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown })
   const bornAt = world.now
   const db = createDatabase(rt, settings)
@@ -265,6 +275,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     ...own.filter(isBeanClass).map(c => ({ id: c.name, cls: c, make: () => build(c) })),
     ...own.filter(c => db.isRepository(c)).map(c => ({ id: c.name, cls: c, make: () => db.createRepository(c) })),
     ...own.filter(isBeanClass).flatMap(c => c.methods.filter(m => mark(m, 'Bean') && inProfile(m)).map(m => ({ id: `${c.name}.${m.name}`, method: m.name, marks: m, type: m.returns.name, cls: rt.classes.get(m.returns.name), make: () => rt.invokeMethod(get(sources.find(s => s.id === c.name)), m, m.params.map(p => inject(p, m.name, m.line))) }))),
+    ...(slice && slice.kind !== 'whole' ? [] : interfaces.importedBy(own.filter(isBeanClass))),
   ]
   // Classes with @ConfigurationProperties are beans as well, once somebody asks for them.
   // A ${…} that leads nowhere stays as it is there: the app starts, with a setting that says "${DATABASE_URL}".
@@ -356,6 +367,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     if (type.name === 'HttpSecurity') return security.http()
     if (type.name === 'AuthenticationConfiguration') return security.managers
     if (type.name === 'MeterRegistry' && !matching(type).length) return metrics.registry
+    if (type.name === 'RestClientBuilder' && !matching(type).length) return rest.bootBuilder()
     if (type.name === 'Environment' && !cls0(type)) return new Native('Environment')
     if (JSON_TYPES.includes(type.name) && !matching(type).length) return mapper
     if (type.name === 'StringRedisTemplate') return redis.template
@@ -400,6 +412,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   }
 
   // ---- Routes ----
+  const versions = installVersions(rt, { told, status: STATUS, handlers: () => matching({ name: 'ApiVersionDeprecationHandler' }).map(get) })
   const clean = p => `/${p}`.replace(/\/+/g, '/').replace(/(.)\/$/, '$1')
   const pathsOf = a => { const v = constant(a?.args.value ?? a?.args.path); return v === undefined ? [''] : [].concat(v) }
   const routes = []
@@ -423,9 +436,10 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
         const bad = [...full.matchAll(VARIABLE)].find(([, , fits]) => grouped(fits))
         const length = full.replace(VARIABLE, '#').length
         const shape = `${verb} ${full.replace(VARIABLE, (_, name, fits) => `{${fits ?? ''}}`)}`
-        const twin = routes.find(r => r.shape === shape)
+        const version = versions.mapped(constant(a.args.version) ?? constant(mark(cls, 'RequestMapping')?.args.version), m.line)
+        const twin = routes.find(r => r.shape === shape && r.version?.text === version?.text && r.version?.open === version?.open)
         if (twin) throw new JavaError(`Two methods both answer ${verb} ${full}: ${twin.method.name} and ${m.name}`, m.line, 'Change the path or the verb of one of them.')
-        routes.push({ verb, full, pattern, names, shape, length, open: Boolean(open), bad: bad?.[2], cls, method: m, body: web || mark(m, 'ResponseBody'), ruled: m.params.some(rules.hasRule) })
+        routes.push({ verb, full, pattern, names, shape, length, version, open: Boolean(open), bad: bad?.[2], cls, method: m, body: web || mark(m, 'ResponseBody'), ruled: m.params.some(rules.hasRule) })
       }
       for (const p of m.params) {
         if (mark(p, 'PathVariable') && !pathsOf(a).concat(pathsOf(mark(cls, 'RequestMapping'))).some(x => [...x.matchAll(VARIABLE), ...x.matchAll(/\{\*(\w+)\}/g)].some(([, name]) => name === (plain(constant(mark(p, 'PathVariable').args.value ?? mark(p, 'PathVariable').args.name)) ?? p.name)))) {
@@ -497,7 +511,8 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     if (p.type.name === 'HttpMethod') return rt.extraStatics.HttpMethod.valueOf(req.verb)
     if (p.type.name === 'HttpServletRequest') return requestOf(req)
     if (p.type.name === 'HttpServletResponse') return responseOf(req)
-    if (p.type.name === 'HttpHeaders') return rest.headersOf(req.headers)
+    // Without @RequestHeader, Spring makes a new and empty one, and says nothing.
+    if (p.type.name === 'HttpHeaders') return rest.headersOf(mark(p, 'RequestHeader') ? { ...req.headers } : {})
     const named = a => plain(constant(a.args.value ?? a.args.name)) ?? p.name
     const convert = (text, name) => {
       try { return fromText(text, p.type) } catch { return rt.raise('MethodArgumentTypeMismatchException', `Failed to convert value '${text}' of ${name} to ${showType(p.type)}`) }
@@ -525,6 +540,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     if (mark(p, 'RequestBody')) {
       if (req.test && req.body && p.type.name !== 'String' && !/json/.test(req.headers['content-type'] ?? '')) rt.raise('HttpMediaTypeNotSupportedException', `Content-Type '${req.headers['content-type'] ?? ''}' is not supported`, 'Say what you send: .contentType(MediaType.APPLICATION_JSON).')
       if (!req.body && constant(mark(p, 'RequestBody').args.required) === false) return null
+      if (p.type.name === 'byte' && p.type.dims === 1 && req.body) return rt.bytesOf(req.body)
       if (!req.body || req.body.trim() === 'null') rt.raise('HttpMessageNotReadableException', 'Required request body is missing')
       if (p.type.name === 'String') return req.body
       let v
@@ -538,6 +554,12 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     return rt.raise('IllegalStateException', `Spring doesn’t know where ${p.name} comes from`, `Mark ${p.name} with @RequestBody, @PathVariable or @RequestParam.`)
   }
 
+  /** Bytes go out as they are. If they say they're JSON, they're shown as what they mean. */
+  function plainBytes(status, text, headers) {
+    if (text === '') return { status, body: undefined, headers }
+    if (/json/.test(headers['content-type'])) try { const body = JSON.parse(text); return { status, body, headers, ...(typeof body === 'string' && { quoted: true }) } } catch { /* Then it isn't. */ }
+    return { status, body: text, headers }
+  }
   const errorBody = (status, path) => ({ timestamp: new Date(rt.now()).toISOString(), status, error: REASON[status] ?? 'Error', path })
   function respond(value, method) {
     const fixed = mark(method, 'ResponseStatus')
@@ -547,7 +569,9 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     if (v instanceof Native && v.type === 'BodyBuilder') rt.raise('IllegalStateException', 'The ResponseEntity was never finished', 'End it with .build() or .body( … ).')
     if (v instanceof Native && v.type === 'ResponseEntity') ({ code: status, body: v, headers } = v)
     if (v instanceof Native && v.type === 'ProblemDetail' && !fixed && value === v) status = v.code
+    headers = inOneLine(headers)
     if (v === undefined || v === null) return { status, body: undefined, headers }
+    if (v instanceof JArray && v.of?.name === 'byte') return plainBytes(status, rt.textOf(v.items), { 'content-type': 'application/octet-stream', ...headers })
     if (typeof v === 'string') return { status, body: v, headers }
     if (v instanceof Native && v.type === 'ProblemDetail') headers = { 'content-type': 'application/problem+json', ...headers }
     rt.doubles = []
@@ -573,7 +597,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   const PROBLEMS = {
     MethodArgumentNotValidException: () => 'Invalid request content.', HttpMessageNotReadableException: () => 'Failed to read request', HandlerMethodValidationException: () => 'Validation failure',
     MissingServletRequestParameterException: e => { const [name] = /'[\w-]+'/.exec(e.message) ?? []; return name ? `Required parameter ${name} is not present.` : e.message }, MethodArgumentTypeMismatchException: e => { const [, value, name] = /value '(.*)' of (\w+)/s.exec(e.message); return `Failed to convert '${name}' with value: '${value}'` },
-    ResponseStatusException: e => e.reason,
+    ResponseStatusException: e => e.reason, HttpRequestMethodNotSupportedException: e => `Method '${e.verb}' is not supported.`, NoResourceFoundException: e => `No static resource ${e.place}.`,
   }
   const inProblems = settings['spring.mvc.problemdetails.enabled'] === 'true'
   const asProblem = (status, detail) => respond(rt.problem(status, detail), null)
@@ -586,7 +610,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
       if (cls === undefined) continue
       if (cls === null) {
         const known = rt.chain(obj.cls).find(c => c.name in PROBLEMS)
-        if (known) return asProblem(obj.status ?? HTTP_ERRORS[known.name], PROBLEMS[known.name](obj))
+        if (known) { const reply = asProblem(obj.status ?? HTTP_ERRORS[known.name], PROBLEMS[known.name](obj)); return { ...reply, headers: { ...reply.headers, ...(obj.allowed && { allow: obj.allowed.allow }) } } }
         continue
       }
       // A class may also answer for what stands behind the exception, its cause.
@@ -632,14 +656,16 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
    * caught, and `handled` one that a method with @ExceptionHandler made a 500 of.
    */
   /** `ms` is how long it took, on the clock in here. `queries` is how often it asked the database, and `sql` is what. */
+  let inside = 0
   function request(...sent) {
     const began = world.now
+    const work = () => security.fresh(() => db.inRequest(() => answer(...sent)))
     const around = db.said.splice(0) // Another request may be in the middle of its work.
     try {
-      const reply = security.fresh(() => db.inRequest(() => answer(...sent)))
+      const reply = inside++ ? rt.onThread(rt.webThread(inside - 1), work) : work()
       world.passTo(world.now) // What is due now, and what the request has handed over.
       return Object.assign(reply, { ms: world.now - began, sql: [...db.said], queries: db.said.length })
-    } finally { db.said.splice(0, Infinity, ...around) }
+    } finally { inside--; db.said.splice(0, Infinity, ...around) }
   }
   function asRequest(verb, url, { body, rawBody, headers = {} } = {}) {
     const [path, search = ''] = url.split('?')
@@ -651,8 +677,10 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   }
   function answer(...sent) {
     const req = asRequest(...sent)
+    req.headers = { host: `${world.has(called) ? called : 'localhost'}:8080`, ...req.headers }
     const began = world.now
     const reply = respondTo(req)
+    if (req.verb === 'HEAD' && reply.body !== undefined) Object.assign(reply, { headers: { 'content-type': typeof reply.body === 'string' && !reply.quoted ? 'text/plain;charset=UTF-8' : 'application/json', ...reply.headers }, body: undefined }) // All but the body
     if (wantsActuator) count(req, reply, world.now - began)
     return reply
   }
@@ -712,26 +740,57 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     const reply = find(req)
     return { ...reply, headers: { ...cross.headers, ...reply.headers } }
   }
+  /** An answer from an old version says that it's old. */
+  const byeTo = (version, reply) => (version ? { ...reply, headers: { ...inOneLine(versions.farewell(version)), ...reply.headers } } : reply)
   function find(req) {
+    const reply = look(req)
+    // Who wants application/json;v=2 gets it under the same name.
+    const wanted = versions.on && /^\s*(application\/json\s*;[^,*]+)$/.exec(req.headers.accept ?? '')
+    return wanted && !reply.errorPage && !reply.headers?.['content-type'] && reply.body !== undefined ? { ...reply, headers: { ...reply.headers, 'content-type': wanted[1] } } : reply
+  }
+  /** What may be done at an address. A method that takes everything says nothing about it, unless it's the only one. */
+  function optionsOf(here) {
+    const named = here.filter(r => r.verb !== 'ANY').flatMap(r => (r.verb === 'GET' ? ['GET', 'HEAD'] : [r.verb]))
+    return named.length ? [...new Set([...named, 'OPTIONS'])] : ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'QUERY']
+  }
+  function look(req) {
     const { verb, path } = req
     req.passed = true
     // "/" shows index.html, unless a method answers it. And a method for /{name} catches index.html as well.
-    if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return find({ ...req, path: '/index.html' })
+    if (path === '/' && page && !routes.some(r => r.pattern.test('/'))) return look({ ...req, path: '/index.html' })
     const room = actuator?.answer(req)
     if (room) {
       req.matched = room.at
       return room.failed ? handleError(room.failed, null, path, req) : room
     }
     const here = routes.filter(r => r.pattern.test(path))
-    const [route, rival] = here.filter(r => r.verb === verb || r.verb === 'ANY')
+    // A GET answers HEAD as well. And what may be done here (OPTIONS) is something Spring says by itself.
+    let fits = here.filter(r => r.verb === verb || (r.verb === 'ANY' && verb !== 'OPTIONS') || (r.verb === 'GET' && verb === 'HEAD'))
+    let version = null
+    if (versions.on && fits.length) try {
+      version = versions.asked(req)
+      fits = versions.choose(fits, version)
+      if (fits.length) versions.check(fits[0], version)
+      else here.length = 0
+    } catch (e) { return handleError(e, null, path, req) }
+    const [route, rival] = fits
     const puzzled = route?.bad ? ['IllegalArgumentException', `No capture groups allowed in the constraint regex: ${route.bad}`, 'Write (?: … ) instead of ( … ).']
-      : rival && rival.verb === route.verb && rival.names.length === route.names.length && rival.length === route.length ? ['IllegalStateException', `Ambiguous handler methods mapped for '${path}': {${route.method.name}(), ${rival.method.name}()}`, 'Two paths fit this address equally well. Change one of them.'] : null
+      : rival && rival.verb === route.verb && rival.version?.text === route.version?.text && rival.names.length === route.names.length && rival.length === route.length ? ['IllegalStateException', `Ambiguous handler methods mapped for '${path}': {${route.method.name}(), ${rival.method.name}()}`, 'Two paths fit this address equally well. Change one of them.'] : null
     if (puzzled) try { rt.raise(...puzzled) } catch (e) { return handleError(e, route, path, req) }
     if (!here.length && page && verb === 'GET' && path === '/index.html') return { status: 200, body: page, headers: { 'content-type': 'text/html' } }
-    if (!route && here.length && verb === 'OPTIONS') return { status: 200, body: undefined, headers: { allow: [...new Set(here.flatMap(r => (r.verb === 'GET' ? ['GET', 'HEAD'] : [r.verb]))), 'OPTIONS'].join() } }
+    if (!route && here.length && verb === 'OPTIONS') return { status: 200, body: undefined, headers: { allow: optionsOf(here).join() } }
     if (!route && here.length) req.passed = false // Found, but not for this method: such a request is counted without an address.
-    if (!route && inProblems) return { ...asProblem(here.length ? 405 : 404, here.length ? `Method '${verb}' is not supported.` : `No static resource ${path.slice(1)}.`), noRoute: true }
-    if (!route) return { status: here.length ? 405 : 404, body: errorBody(here.length ? 405 : 404, path), headers: {}, noRoute: true, errorPage: true }
+    if (!route) {
+      // For Spring that's an exception as well. So a method with @ExceptionHandler(Exception.class) answers it, too.
+      const code = here.length ? 405 : 404
+      const allowed = here.length ? { allow: [...new Set(here.map(r => r.verb))].join(', ') } : {}
+      try {
+        rt.throwObject(here.length ? rt.makeException('HttpRequestMethodNotSupportedException', `Request method '${verb}' is not supported`, { status: code, verb, allowed }) : rt.makeException('NoResourceFoundException', `No static resource ${path.replace(/^\/+/, '')} for request '${path}'.`, { status: code, place: path.replace(/^\/+/, '') }))
+      } catch (e) {
+        const reply = handleError(e, null, path, req)
+        return reply.errorPage ? { status: code, body: errorBody(code, path), headers: allowed, noRoute: true, errorPage: true } : { ...reply, noRoute: true }
+      }
+    }
     req.matched = route.full
     if (!route.body) throw new JavaError(`${route.cls.name} is a @Controller, so Spring looks for a web page named after what it returns`, route.cls.line, 'Use @RestController to send the value itself.')
     const params = Object.fromEntries(route.pattern.exec(path).slice(1).map((v, i) => [route.names[i], decodeURIComponent(v)]))
@@ -740,10 +799,10 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
       const args = method.params.map(p => argument(p, route, req, params))
       const errors = route.ruled ? method.params.flatMap((p, i) => rules.violationsAt(p, args[i], p.name)) : []
       if (errors.length) rt.throwObject(rt.makeException('HandlerMethodValidationException', '400 BAD_REQUEST "Validation failure"', { status: 400, errors }))
-      return respond(rt.invoke(get(sources.find(s => s.id === route.cls.name)), method.name, args, method.line), method)
+      return byeTo(version, respond(rt.invoke(get(sources.find(s => s.id === route.cls.name)), method.name, args, method.line), method))
     } catch (e) {
       if (!(e instanceof Thrown)) throw e
-      return handleError(e, route, path, req)
+      return byeTo(version, handleError(e, route, path, req))
     }
   }
   const through = createFilters(rt, { sources, get, placeOf, rowFor: req => guard?.rowFor(req) ?? null })

@@ -29,7 +29,7 @@ export function installReflect(rt, { NO, refOf, coerce, evaluate, prepare }) {
     const cls = classes.get(t.name)
     if (t.dims) return new ClassRef(t.name, cls ?? null, t.dims)
     if (!cls && !PRIMITIVE.has(t.name) && /^[A-Z]\w?$/.test(t.name)) return refOf('Object') // T
-    return cls ? refOf(called(cls), cls.native ? null : cls) : refOf(t.name)
+    return cls ? refOf(called(cls), cls.native && !rt.isA(cls, 'Throwable') ? null : cls) : refOf(t.name)
   }
   const nameOf = ref => ref.cls?.name ?? ref.name
   const isUnder = (low, high) => (nameOf(high) === 'Object' ? !PRIMITIVE.has(low.name) : low.cls ? rt.isA(low.cls, nameOf(high)) : low.name === high.name || under(low.name, high.name) || Boolean(rt.also[low.name]?.includes(high.name)) || (classes.has(low.name) && rt.isA(classes.get(low.name), high.name)))

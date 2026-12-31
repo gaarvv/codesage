@@ -50,6 +50,7 @@ async function relay(from, to, world) {
       const dies = plan?.asking === to.name && (!plan.path || req.url.startsWith(plan.path)) && (!plan.method || plan.method === req.method)
       const pull = () => { world.services.get(from).dies = null; world.kill(from); res.destroy() }
       if (dies && plan.before) return pull()
+      if (to.during) { const work = to.during; to.during = null; await work() }
       const reply = await (to.handle ? to.handle({ method: req.method, path: req.url, headers, body }) : ask(to.port, { method: req.method, path: req.url, headers, body })).catch(() => null)
       if (dies) return pull()
       if (to.slow) await wait(to.slow)
@@ -177,7 +178,7 @@ export async function realWorld({ kind, level, names, files, homes, jvms, kafka,
     assert, logs: said, ...own, http: (...a) => knock(names[0], ...a), at: name => ({ http: (...a) => knock(name, ...a), ...(name !== home && names.includes(name) && kind === 'js' && objects(name)) }),
     now: () => Date.now(), forward: ms => (ms <= 3000 ? wait(ms) : skip('time that passes')),
     start: async (...list) => { for (const n of list) await start(n) }, stop: (...list) => Promise.all(list.map(stop)), restart: async n => { await stop(n); await start(n) },
-    slow: (n, ms) => { world.services.get(n).slow = ms }, lose: (n, count = 1) => { world.services.get(n).lose = count },
+    slow: (n, ms) => { world.services.get(n).slow = ms }, during(n, ...works) { const replies = []; world.services.get(n).during = async () => { for (const w of works) replies.push(await w()) }; return replies }, lose: (n, count = 1) => { world.services.get(n).lose = count },
     dies: (n, plan) => (plan.telling ? skip('dying before an event') : void (world.services.get(n).dies = plan)),
     calls: (to, wanted = '') => world.calls.filter(c => c.to === to && `${c.method} ${c.path}`.startsWith(wanted)), get talk() { return skip('the drawing') },
     settle, events: heardIn, tell: (topic, k, value) => kafka.send(topic, k === null ? null : String(k), typeof value === 'string' ? value : JSON.stringify(value)),

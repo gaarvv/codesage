@@ -8,11 +8,13 @@ import { CRON_TYPES } from './cron.js'
 import { DATA_TYPES, REPOSITORIES } from './data.js'
 import { EVENT_PRELUDE, EVENT_TYPES } from './events.js'
 import { FILTER_TYPES } from './filters.js'
+import { INTERFACE_ANNOTATIONS, INTERFACE_PRELUDE, INTERFACE_TYPES } from './interfaces.js'
 import { JSON_TYPES } from './json.js'
 import { KAFKA_TYPES } from './kafka.js'
 import { METRIC_TYPES } from './metrics.js'
 import { REDIS_TYPES } from './redis.js'
-import { REST_TYPES } from './rest.js'
+import { REST_PRELUDE, REST_TYPES } from './rest.js'
+import { VERSION_TYPES } from './versions.js'
 import { RETRY_TYPES } from './retries.js'
 import { RULE_TYPES } from './rules.js'
 import { SECURITY_TYPES } from './security.js'
@@ -56,9 +58,9 @@ export const KNOWN = {
     'Autowired', 'Bean', 'Primary', 'Transactional', 'Valid', 'Validated', 'NotNull', 'NotBlank', 'NotEmpty', 'Min', 'Max', 'Positive', 'PositiveOrZero', 'Size', 'Email', 'Pattern',
     'Negative', 'NegativeOrZero', 'DecimalMin', 'DecimalMax', 'Future', 'FutureOrPresent', 'Past', 'PastOrPresent', 'AssertTrue', 'AssertFalse', 'Constraint',
     'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'OneToMany', 'JoinColumn', 'EntityGraph', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param', 'Lock',
-    'EnableWebSecurity', 'EnableMethodSecurity', 'PreAuthorize', 'PostAuthorize', 'AuthenticationPrincipal', 'CrossOrigin', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Caching', 'CacheConfig', 'Async', 'EnableAsync', 'EventListener', 'TransactionalEventListener', 'Retryable', 'ConcurrencyLimit', 'EnableResilientMethods', 'Profile', 'ConfigurationProperties', 'ConfigurationPropertiesScan', 'EnableConfigurationProperties', 'DefaultValue', ...TEST_ANNOTATIONS, 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
+    'EnableWebSecurity', 'EnableMethodSecurity', 'PreAuthorize', 'PostAuthorize', 'AuthenticationPrincipal', 'CrossOrigin', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Caching', 'CacheConfig', 'Async', 'EnableAsync', 'EventListener', 'TransactionalEventListener', 'Retryable', 'ConcurrencyLimit', 'EnableResilientMethods', 'Profile', 'ConfigurationProperties', 'ConfigurationPropertiesScan', 'EnableConfigurationProperties', 'DefaultValue', ...TEST_ANNOTATIONS, 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', ...INTERFACE_ANNOTATIONS, 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, ...Object.keys(EVENT_PRELUDE), ...Object.keys(STAGE_PRELUDE), 'HealthIndicator', 'AbstractHealthIndicator', 'MDC', 'Environment', 'SpringApplication', 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, ...INTERFACE_TYPES, ...VERSION_TYPES, ...[EVENT_PRELUDE, STAGE_PRELUDE, REST_PRELUDE, INTERFACE_PRELUDE].flatMap(Object.keys), 'HealthIndicator', 'AbstractHealthIndicator', 'MDC', 'Environment', 'SpringApplication', 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
   inTests: IN_TESTS,
 }
 
@@ -130,6 +132,16 @@ export const MORE_IMPORTS = [
   [/\b(Mac|SecretKey\w*|SecureRandom|MessageDigest|StandardCharsets|\w+(Security|Algorithm|Key)Exception)\b/, ['java.nio.charset.StandardCharsets', 'java.security.*', 'javax.crypto.*', 'javax.crypto.spec.SecretKeySpec']],
   [/RedisTemplate|TypedTuple|\b(Value|Hash|List|Set|ZSet)Operations\b|\bRedis\w+Exception/, ['org.springframework.data.redis.*', 'org.springframework.data.redis.core.*', 'org.springframework.data.redis.core.ZSetOperations.TypedTuple']],
   [/\bRestClient|HttpClientErrorException|HttpServerErrorException|ResourceAccessException|ParameterizedTypeReference/, ['org.springframework.core.ParameterizedTypeReference', 'org.springframework.http.client.*', 'org.springframework.web.client.*']],
+  [/\bHttpRequest\b|\bClientHttpRe(quest|sponse)\b/, ['org.springframework.http.client.*', 'java.io.IOException']],
+  [/@(Http|Get|Post|Put|Patch|Delete)Exchange\b/, ['org.springframework.web.service.annotation.*']],
+  [/@ImportHttpServices\b/, ['org.springframework.web.service.registry.ImportHttpServices']],
+  [/\bHttpServiceProxyFactory\b/, ['org.springframework.web.client.support.RestClientAdapter', 'org.springframework.web.service.invoker.HttpServiceProxyFactory']],
+  [/\bRestClientHttpServiceGroupConfigurer\b/, ['org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer']],
+  [/\bHttpTimeoutException\b/, ['java.net.http.HttpTimeoutException']],
+  [/\bRestClientCustomizer\b/, ['org.springframework.boot.restclient.RestClientCustomizer']],
+  [/\bApiVersionInserter\b/, ['org.springframework.web.client.ApiVersionInserter']],
+  [/\b(Standard)?ApiVersionDeprecationHandler\b/, ['org.springframework.web.accept.ApiVersionDeprecationHandler', 'org.springframework.web.accept.StandardApiVersionDeprecationHandler']],
+  [/\bUriBuilder\b/, ['org.springframework.web.util.UriBuilder']],
   [/\bKafka(Template|Listener|Headers)\b|\bConsumerRecord\b/, ['org.apache.kafka.clients.consumer.ConsumerRecord', 'org.springframework.kafka.annotation.KafkaListener', 'org.springframework.kafka.core.KafkaTemplate', 'org.springframework.kafka.support.KafkaHeaders', 'org.springframework.messaging.handler.annotation.*']],
   [/\bRecordMessageConverter\b/, ['org.springframework.kafka.support.converter.*']],
   [/\bHttpServletRequest\b/, ['jakarta.servlet.http.HttpServletRequest']],

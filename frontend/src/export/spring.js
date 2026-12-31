@@ -115,8 +115,15 @@ export const PACKAGES = {
   'org.springframework.orm.jpa': 'JpaSystemException',
   'org.springframework.data.repository': 'CrudRepository ListCrudRepository',
   'org.springframework.data.repository.query': 'Param',
-  'org.springframework.http': 'ResponseEntity HttpStatus HttpStatusCode HttpHeaders HttpMethod MediaType ProblemDetail',
-  'org.springframework.http.client': 'JdkClientHttpRequestFactory SimpleClientHttpRequestFactory',
+  'org.springframework.http': 'ResponseEntity HttpStatus HttpStatusCode HttpHeaders HttpMethod HttpRequest MediaType ProblemDetail',
+  'org.springframework.http.client': 'JdkClientHttpRequestFactory SimpleClientHttpRequestFactory ClientHttpRequestInterceptor ClientHttpRequestExecution ClientHttpResponse',
+  'org.springframework.boot.restclient': 'RestClientCustomizer',
+  'org.springframework.web.accept': 'ApiVersionDeprecationHandler StandardApiVersionDeprecationHandler MissingApiVersionException InvalidApiVersionException NotAcceptableApiVersionException',
+  'org.springframework.web.client.support': 'RestClientAdapter RestClientHttpServiceGroupConfigurer',
+  'org.springframework.web.service.annotation': 'HttpExchange GetExchange PostExchange PutExchange PatchExchange DeleteExchange',
+  'org.springframework.web.service.invoker': 'HttpServiceProxyFactory',
+  'org.springframework.web.service.registry': 'ImportHttpServices',
+  'org.springframework.web.servlet.resource': 'NoResourceFoundException',
   'org.springframework.http.converter': 'HttpMessageNotReadableException HttpMessageNotWritableException',
   'org.springframework.kafka': 'KafkaException',
   'org.springframework.kafka.annotation': 'KafkaListener',
@@ -174,10 +181,10 @@ export const PACKAGES = {
   'org.springframework.transaction.support': 'TransactionTemplate',
   'org.springframework.validation': 'FieldError ObjectError BindingResult',
   'org.springframework.validation.annotation': 'Validated',
-  'org.springframework.web': 'HttpMediaTypeNotSupportedException',
+  'org.springframework.web': 'HttpRequestMethodNotSupportedException HttpMediaTypeNotSupportedException',
   'org.springframework.web.bind': 'MethodArgumentNotValidException MissingServletRequestParameterException',
   'org.springframework.web.bind.annotation': 'RestController RestControllerAdvice ControllerAdvice RequestMapping GetMapping PostMapping PutMapping PatchMapping DeleteMapping PathVariable RequestParam RequestBody RequestHeader ResponseStatus ResponseBody ExceptionHandler CrossOrigin',
-  'org.springframework.web.client': 'RestClient RestClientException ResourceAccessException UnknownContentTypeException RestClientResponseException HttpStatusCodeException HttpClientErrorException HttpServerErrorException',
+  'org.springframework.web.client': 'RestClient ApiVersionInserter RestClientException ResourceAccessException UnknownContentTypeException RestClientResponseException HttpStatusCodeException HttpClientErrorException HttpServerErrorException',
   'org.springframework.web.filter': 'OncePerRequestFilter',
   'org.springframework.web.method.annotation': 'MethodArgumentTypeMismatchException HandlerMethodValidationException',
   'org.springframework.web.server': 'ResponseStatusException',
@@ -243,6 +250,7 @@ export const PARENT = `  <parent>
 /** What a pom.xml has to name, for the code in `all`. */
 export const dependencies = (all, postgres, scripts = false) => [
   starter('webmvc'),
+  /\bRestClient\.Builder\b|springframework\.boot\.restclient|web\.service\.registry/.test(all) && starter('restclient'),
   /jakarta\.validation/.test(all) && starter('validation'),
   /jakarta\.persistence|springframework\.data\.(?!redis)/.test(all) && `${starter('data-jpa')}
     <dependency>

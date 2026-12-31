@@ -547,7 +547,7 @@ export function parse(code, firstLine = 1) {
       const { line } = peek()
       if (accept('.')) {
         if (is('<')) typeArgs()
-        if (accept('class')) { node = { t: 'classLiteral', name: node.name, line }; continue }
+        if (accept('class')) { node = { t: 'classLiteral', name: WITH_PARTS.has(node.on?.name) ? `${node.on.name}.${node.name}` : node.name, line }; continue }
         if (accept('new')) fail('Inner class creation isn’t available here')
         if (is('this') || is('super')) { node = { t: tokens[p++].v, of: node.name, line }; continue } // Outer.this, Greeter.super
         const id = name('a method or field name')

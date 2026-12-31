@@ -75,7 +75,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
    *              handle answers with { status, headers, text }.
    */
   world.add = (name, make) => {
-    const service = { name, up: false, slow: 0, lose: 0, dies: null, inside: 0, app: null, kept: undefined, forget: null, url: `http://${name}:${PORT}`, make }
+    const service = { name, up: false, slow: 0, lose: 0, dies: null, during: null, inside: 0, app: null, kept: undefined, forget: null, url: `http://${name}:${PORT}`, make }
     services.set(name, service)
     return service
   }
@@ -134,6 +134,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
   }
   function end(call, { fail, reply }) {
     if (call.fail || call.reply) return call // Whoever asked has given up already.
+    if (reply && call.method === 'HEAD') reply = { ...reply, text: '' }
     Object.assign(call, { fail, reply, ms: world.now - call.at })
     note({ kind: fail ?? 'reply', id: call.id, from: call.to, to: call.from, text: reply ? String(reply.status) : '', ...(reply && { body: reads(reply.text), bad: reply.status >= 400 }), ms: call.ms })
     return call
@@ -148,6 +149,10 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
   world.die = name => die({ from: name })
   const isLost = s => { if (!s.lose) return false; s.lose--; return true }
 
+  /** What a check wants to happen while somebody is still busy with an answer. */
+  world.meanwhile = []
+  const happens = s => { const { during } = s; s.during = null; const work = during?.(); world.meanwhile.push(work); return work }
+
   /** One question in Java. Gives back a call with a `reply`, or with a `fail`: off, unknown, late or lost. */
   world.askNow = (from, target, request, limit = Infinity) => {
     const call = begin(from, target, request)
@@ -157,7 +162,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
     const began = world.now
     let reply = null
     s.inside++
-    try { reply = s.app.handle(call) } catch (e) { if (!(e instanceof Died && e.service === s.name)) throw e } finally { s.inside-- }
+    try { if (s.during) happens(s); reply = s.app.handle(call) } catch (e) { if (!(e instanceof Died && e.service === s.name)) throw e } finally { s.inside-- }
     if (call.dies) { die(call); throw new Died(from) }
     const took = world.now - began + TRIP + s.slow
     if (took <= limit) world.passTo(began + took); else world.now = began + limit
@@ -176,6 +181,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
       world.open++
       let reply
       try {
+        if (s.during) await happens(s)
         reply = await Promise.race([s.app.handle(call), s.gone.then(() => null)])
         if (call.dies) { die(call); return NEVER() }
         await clock.sleep(TRIP + s.slow)
