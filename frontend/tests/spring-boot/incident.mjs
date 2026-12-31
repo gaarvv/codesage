@@ -77,11 +77,11 @@ const own = new RegExp(`^\\s+at ${home.replaceAll('.', '\\.')}`)
 const lines = said.slice(began).replaceAll(`${root}/classes`, `/srv/${home.split('.').pop()}/classes`).replaceAll(`${root}/src/main/resources`, `/srv/${home.split('.').pop()}/classes`).split('\n').map(l => l.replace(/\((\w+\.java):(\d+)\)/, (whole, file, n) => (file in moved ? `(${file}:${n - moved[file]})` : whole)).replace(/ ~?\[.*?\.jar:.*?\]$| ~?\[classes\/:na\]$| ~?\[na:na\]$/, '').replace(/\t/g, '    ')).filter(l => !own.test(l) || !/\$\$|Application\.main/.test(l))
 if (check) {
   // What a line says, without the time and the thread in front.
-  const said = l => /(?:Exception encountered |Resolved \[|\*\*\*|Caused by: ).*/.exec(l)?.[0] ?? l.trim()
+  const said = l => (/(?:Exception encountered |Resolved \[|\*\*\*|Caused by: ).*/.exec(l)?.[0] ?? l.trim()).replace(/after \d+ms/, 'after …ms')
   const wanted = level.log.split('\n').filter(l => !/\(\w+Tests?\.java:/.test(l)).filter(l => own.test(l) || /^(Caused by: )?[\w.]+(Exception|Error)\b|Resolved \[|Exception encountered |^Parameter \d|^Consider |^ {4}- \w+: defined in/.test(l))
   // A log without any exception: then it's about how often each class says what.
   if (!wanted.length) {
-    const own = list => list.map(l => new RegExp(`${home.replaceAll('.', '\\.')}\\.\\w+ +: .*`).exec(l)?.[0]).filter(Boolean).join('\n')
+    const own = list => list.map(l => new RegExp(`${home.replaceAll('.', '\\.')}\\.\\w+ +: .*`).exec(l)?.[0].replace(/(T\d\d:\d\d:)\d\d$/, '$1…')).filter(Boolean).join('\n')
     console.log(own(lines) === own(level.log.split('\n')) ? `✓ ${id}: the same lines as in a real log` : `✗ ${id}: a real Spring Boot says\n${own(lines)}`)
     process.exit()
   }

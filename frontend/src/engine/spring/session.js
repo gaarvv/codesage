@@ -31,6 +31,9 @@ export function createStore(rt, mapping, settings) {
   const ask = sql => { connect(); turns?.step(); said.push(sql); if (loud) rt.log('log', `Hibernate: ${sql}`) }
   const table = cls => { if (!tables.has(cls.name)) tables.set(cls.name, { cls, rows: new Map(), next: 1, rest: new Map() }); return tables.get(cls.name) }
   const handle = (cls, id) => `${cls.name}:${rt.key(id)}`
+  /** Classes that share one table, such as an old and a new version of the same thing. Each sees the columns that it knows. */
+  const twins = new Map() // class → the others
+  const place = (cls, id) => `${describe(cls).table}:${rt.key(id)}`
   const idOf = obj => (obj.standIn ? obj.standIn.id : obj.f[describe(obj.cls).id.name])
   const rowAt = (cls, id) => table(cls).rows.get(rt.key(id))
   /** Two links are equal if they point to the same row, no matter how often it was loaded. */
@@ -208,15 +211,18 @@ export function createStore(rt, mapping, settings) {
     return v
   }
   const raws = new WeakMap()
+  const known = (cls, row) => Object.fromEntries(describe(cls).columns.map(f => [f.column, plain(row[f.name], f)]))
   /** A row by the names of its columns. What the entity doesn't know keeps the value it had, or gets the one the table gives. */
   function raw(cls, row) {
     if (raws.has(row)) return raws.get(row)
     const about = describe(cls)
-    const kept = table(cls).rest.get(rt.key(row[about.id.name])) ?? {}
-    const out = { ...Object.fromEntries((schema.get(about.table)?.columns ?? []).filter(c => !(c.name in kept)).map(c => [c.name, c.start ? c.start({}) : null])), ...kept, ...Object.fromEntries(about.columns.map(f => [f.column, plain(row[f.name], f)])) }
+    const now = twins.has(cls) && rowAt(cls, row[about.id.name])
+    const kept = (now && now !== row ? raw(cls, now) : table(cls).rest.get(rt.key(row[about.id.name]))) ?? {}
+    const out = { ...Object.fromEntries((schema.get(about.table)?.columns ?? []).filter(c => !(c.name in kept)).map(c => [c.name, c.start ? c.start({}) : null])), ...kept, ...known(cls, row) }
     raws.set(row, out)
     return out
   }
+  const fromRaw = (cls, mine) => { const row = Object.fromEntries(describe(cls).columns.map(f => [f.name, fromPlain(mine[f.column] ?? null, f)])); raws.set(row, mine); return row }
   /** The table Hibernate makes for an entity if nobody else does. */
   function tableFor(cls) {
     const about = describe(cls)
@@ -227,7 +233,7 @@ export function createStore(rt, mapping, settings) {
   }
   const byTable = new Map() // table name → class
   const rawRows = name => (byTable.has(name) ? [...table(byTable.get(name)).rows.values()].map(r => raw(byTable.get(name), r)) : schema.get(name)?.rows ?? [])
-  const refused = (e, sql) => rt.raise('DataIntegrityViolationException', `could not execute statement [${e.message}; SQL statement:\n${sql} [${e.code}]] [${sql}]; SQL [${sql}]${e.state === '22001' ? '' : `; constraint [${e.constraint ?? 'null'}]`}`, e.hint)
+  const refused = (e, sql) => rt.raise('DataIntegrityViolationException', `could not execute statement [${e.message}; SQL statement:\n${sql} [${e.code}]] [${sql}]; SQL [${sql}]${e.state === '22001' ? '' : `; constraint [${e.constraint ?? /^NULL not allowed for column "(.*)"/.exec(e.message)?.[1] ?? 'null'}]`}`, e.hint)
   function checkRow(cls, row, sql) {
     const about = describe(cls)
     const rules = schema.get(about.table)
@@ -243,7 +249,7 @@ export function createStore(rt, mapping, settings) {
       // Somebody else has written the same, and isn't done yet. Whether that's a problem is only clear when they are.
       const unseen = hidden.filter(h => h.cls === cls && h.row).map(h => ({ ...h, raw: raw(cls, h.row) }))
       const rival = unseen.find(h => rules.unique.some(u => String(u) !== String(rules.key) && u.every(c => mine[c] !== null && h.raw[c] === mine[c])))
-      if (rival) { blocked(rival.tx, handle(cls, rival.row[about.id.name]), cls, sql); checkRow(cls, row, sql) }
+      if (rival) { blocked(rival.tx, place(cls, rival.row[about.id.name]), cls, sql); checkRow(cls, row, sql) }
     } catch (e) { if (!(e instanceof MigrationError)) throw e; refused(e, sql) }
   }
 
@@ -252,7 +258,7 @@ export function createStore(rt, mapping, settings) {
   const hidden = [] // what others have written, and may still take back: { tx, cls, row }
   /** Nobody else may change a row before the transaction that did is over. Reading it is fine: you see it as it was. */
   function claim(cls, id, sql) {
-    const at = handle(cls, id)
+    const at = place(cls, id)
     const by = claims.get(at)
     if (by && by !== open) blocked(by, at, cls, sql)
     if (open) { claims.set(at, open); turns?.took(at) }
@@ -291,8 +297,12 @@ export function createStore(rt, mapping, settings) {
     const { rows } = table(cls)
     const k = rt.key(id)
     claim(cls, id, 'update')
-    if (open && !open.before.has(at)) open.before.set(at, [rows, k, rows.get(k), cls])
-    if (row) rows.set(k, row); else rows.delete(k)
+    // Whoever shares the table sees it as well, in the shape they know.
+    const all = [[at, rows, row, cls], ...(twins.get(cls) ?? []).map(c => [handle(c, id), table(c).rows, row && fromRaw(c, raw(cls, row)), c])]
+    for (const [name, its, now, c] of all) {
+      if (open && !open.before.has(name)) open.before.set(name, [its, k, its.get(k), c])
+      if (now) its.set(k, now); else its.delete(k)
+    }
   }
   function rowOf(obj) {
     const row = {}
@@ -409,7 +419,7 @@ export function createStore(rt, mapping, settings) {
     session.gone.clear()
   }
   /** Before a question, the changes that could matter for it are written. */
-  const before = (...all) => { if (open && !open.readOnly && !open.isOver) flush(new Set(all.map(c => c.name))) }
+  const before = (...all) => { if (open && !open.readOnly && !open.isOver) flush(new Set(all.flatMap(c => [c, ...(twins.get(c) ?? [])]).map(c => c.name))) }
 
   /** save(): a new object is taken in, of any other the session gets a copy. */
   function save(cls, obj) {
@@ -575,6 +585,14 @@ export function createStore(rt, mapping, settings) {
   /** The tables are there before the first question: made from the entities, or by the scripts. */
   function prepare(classes, files, kept) {
     classes.forEach(cls => byTable.set(describe(cls).table, cls))
+    for (const cls of classes) {
+      const others = classes.filter(c => c !== cls && describe(c).table === describe(cls).table)
+      if (!others.length) continue
+      twins.set(cls, others)
+      // One table, one counter.
+      const first = classes.find(c => c === cls || others.includes(c))
+      if (first !== cls) Object.defineProperty(table(cls), 'next', { get: () => table(first).next, set(v) { table(first).next = v } })
+    }
     const on = settings['spring.flyway.enabled'] !== 'false' && files.length > 0
     if (on || kept?.scripts) {
       const { tables: made, applied, ignored } = runScripts(on ? files : [], kept?.scripts ? kept : null)
@@ -587,7 +605,11 @@ export function createStore(rt, mapping, settings) {
       else classes.forEach(cls => { try { validate(cls) } catch (e) { rt.log('hint', `${e.message}. Set spring.jpa.hibernate.ddl-auto=validate, and the app won’t even start like this.`) } })
       return
     }
-    classes.forEach(cls => schema.set(describe(cls).table, tableFor(cls)))
+    for (const cls of classes) {
+      const made = tableFor(cls)
+      const there = schema.get(made.name)
+      if (there) there.columns.push(...made.columns.filter(c => !there.columns.some(x => x.name === c.name))); else schema.set(made.name, made)
+    }
     if (kept) restore(kept)
   }
   function runScripts(files, kept) {
@@ -636,7 +658,14 @@ export function createStore(rt, mapping, settings) {
       rt.ready(cls)
       return cls.statics[v.name]
     }
-    for (const { name, next, rows } of kept) tables.set(name, { cls: rt.classes.get(name), next, rest: new Map(), rows: new Map(rows.map(([k, row]) => [k, Object.fromEntries(Object.entries(row).map(([f, v]) => [f, back(v)]))])) })
+    for (const { name, next, rows } of kept) {
+      if (!tables.has(name)) tables.set(name, { cls: rt.classes.get(name), next: 1, rest: new Map(), rows: new Map() })
+      const t = tables.get(name)
+      t.next = next
+      for (const [k, row] of rows) t.rows.set(k, Object.fromEntries(Object.entries(row).map(([f, v]) => [f, back(v)])))
+    }
+    // Those that share a table get to know each other's columns again.
+    for (const [cls, others] of twins) for (const [k, row] of table(cls).rows) raws.set(row, Object.assign({}, ...[cls, ...others].map(c => known(c, table(c).rows.get(k)))))
   }
 
   return {

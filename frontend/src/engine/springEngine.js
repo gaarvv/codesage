@@ -91,7 +91,7 @@ async function gradeImage(level, code, beat) {
   return { ok: !failed.length && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} test cases failed.` : rule.message ?? null, tests, logs: [] }
 }
 
-/** "// GET /trains", "// WAIT 3s", and "// LISTEN /live" for a page that stays open */
+/** "// GET /trains", "// WAIT 3s", and "// LISTEN /live" for a page that stays open. At the end, "// STOP" shuts the app down in peace. */
 const LINE = /^\s*\/\/\s*(?=[A-Z]+\s+(?:\/|\d+(?:\.\d+)?s\b))(GET|POST|PUT|PATCH|DELETE|WAIT|LISTEN)\s+(\S+)[ \t]*(.*)$/gm
 const PATIENCE = 60 // seconds
 /** Lets time pass, and says so. */
@@ -111,6 +111,7 @@ export async function run({ code, level }) {
       try { if (method === 'LISTEN') lines.push(await listener(request, trace)(url)); else if (method === 'WAIT') waits(app, trace)(Number(url.slice(0, -1)) * 1000); else request(method, url, body ? { rawBody: body } : {}) } catch (e) { return { error: explain(e.cause ?? e, sources), logs: app.logs, trace } }
     }
     for (let i = 0; i < PATIENCE && app.stage.isBusy; i++) app.forward(1000) // What still runs in the background may finish.
+    if (/^\s*\/\/ STOP\s*$/m.test(code)) { trace.push({ call: 'the app is asked to go' }); app.stop() }
     for (const l of lines) await l.heard()
     return { logs: app.logs, trace, routes: app.routes.map(r => `${r.verb} ${r.full}`) }
   } catch (e) {
