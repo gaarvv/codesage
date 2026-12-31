@@ -105,7 +105,7 @@ export default function Sandbox() {
               {mode === 'sql' && (result.table ? <DataTable table={result.table} caption="Result" /> : <p className="quiet">Done. {result.affected} {result.affected === 1 ? 'row' : 'rows'} changed.</p>)}
               {mode === 'mongo' && <Docs docs={result.docs} />}
               {mode === 'node' && (result.logs.length ? <Logs logs={result.logs} /> : <p className="quiet">Finished without printing anything. Use console.log() to see a value.</p>)}
-              {mode === 'spring' && <>{result.trace.length ? <Trace trace={result.trace} /> : <p className="quiet">The app started. To send it a request, add a comment such as <code>// GET /trains/1</code>.</p>}<Logs logs={result.logs} /></>}
+              {mode === 'spring' && <>{result.trace.length ? <Trace trace={result.trace} /> : <p className="quiet">The app started. To send it a request, add a comment such as <code>// GET /trains/1</code>. <code>// WAIT 3s</code> lets time go by.</p>}<Logs logs={result.logs} /></>}
             </>
           )}
         </section></Spots>

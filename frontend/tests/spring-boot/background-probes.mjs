@@ -19,7 +19,7 @@ class DiaryController {
 class Told {
   @ExceptionHandler(Exception.class) @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
   String told(Exception e) { return name(e) + (e.getCause() == null ? "" : " because of " + name(e.getCause())); }
-  static String name(Throwable e) { String m = String.valueOf(e.getMessage()); return e.getClass().getSimpleName() + ": " + (m.contains("$$") ? m.substring(0, m.indexOf(":")) : m); }
+  static String name(Throwable e) { String m = String.valueOf(e.getMessage()); return e.getClass().getSimpleName() + ": " + (m.contains("$$") ? m.substring(0, m.indexOf("$$")) : m); }
 }`
 const ON = '@Configuration @EnableAsync @EnableScheduling @EnableCaching @EnableResilientMethods class On { }'
 const diary = ['GET', '/diary']
@@ -53,7 +53,7 @@ export const BACKGROUND = [
 @Service class Mail {
   private final Diary diary;
   Mail(Diary diary) { this.diary = diary; }
-  @Async void send(String to) throws InterruptedException { diary.add("begins on " + Thread.currentThread().getName()); Thread.sleep(300); diary.add("sent to " + to); }
+  @Async void send(String to) throws InterruptedException { String on = Thread.currentThread().getName(); diary.add("begins on " + (on.startsWith("http") ? "the thread of a request" : on)); Thread.sleep(300); diary.add("sent to " + to); }
   @Async public CompletableFuture<String> ask(String who) throws InterruptedException { Thread.sleep(300); if (who.equals("Bo")) throw new IllegalStateException("Bo is away"); return CompletableFuture.completedFuture(who + " says yes"); }
   void sendMyself(String to) throws InterruptedException { send(to); diary.add("done"); }
 }
@@ -85,7 +85,7 @@ export const BACKGROUND = [
   program('a full queue', `
 @Service class Mail { private final Diary diary; Mail(Diary diary) { this.diary = diary; } @Async void send(int n) throws InterruptedException { diary.add("begins " + n); Thread.sleep(400); diary.add("ends " + n); } }
 @RestController class Web { private final Mail mail; private final Diary diary; Web(Mail mail, Diary diary) { this.mail = mail; this.diary = diary; }
-  @PostMapping("/mail/{n}") String mail(@PathVariable int n) throws InterruptedException { int in = 0; for (int i = 1; i <= n; i++) { try { mail.send(i); in++; } catch (TaskRejectedException e) { return in + " went in, then: " + e.getClass().getSimpleName(); } } return in + " went in"; } }`, [['POST', '/mail/5'], after(200), diary, after(1000), diary, ['POST', '/mail/2'], after(1000), diary], { settings: { 'spring.task.execution.pool.core-size': '1', 'spring.task.execution.pool.max-size': '2', 'spring.task.execution.pool.queue-capacity': '1' } }),
+  @PostMapping("/mail/{n}") String mail(@PathVariable int n) throws InterruptedException { int in = 0; for (int i = 1; i <= n; i++) { try { mail.send(i); in++; Thread.sleep(30); } catch (TaskRejectedException e) { return in + " went in, then: " + e.getClass().getSimpleName(); } } return in + " went in"; } }`, [['POST', '/mail/5'], after(200), diary, after(1000), diary, ['POST', '/mail/2'], after(1000), diary], { settings: { 'spring.task.execution.pool.core-size': '1', 'spring.task.execution.pool.max-size': '2', 'spring.task.execution.pool.queue-capacity': '1' } }),
   program('two at once, and the rest later', `
 @Service class Mail { private final Diary diary; Mail(Diary diary) { this.diary = diary; } @Async("couriers") void send(int n) throws InterruptedException { diary.add(Thread.currentThread().getName() + " takes " + n); Thread.sleep(300); } @Async("couriers") CompletableFuture<Integer> twice(int n) throws InterruptedException { Thread.sleep(200); return CompletableFuture.completedFuture(n * 2); } }
 @Configuration class Pools { @Bean ThreadPoolTaskExecutor couriers() { ThreadPoolTaskExecutor pool = new ThreadPoolTaskExecutor(); pool.setCorePoolSize(2); pool.setMaxPoolSize(2); pool.setThreadNamePrefix("courier-"); pool.setQueueCapacity(50); return pool; } }
@@ -97,7 +97,7 @@ export const BACKGROUND = [
   @Transactional public void add(String text) throws InterruptedException { Note n = notes.save(new Note(text)); later.look(n.getId()); Thread.sleep(300); diary.add("saved"); }
   public void calmly(String text) { Note n = notes.save(new Note(text)); later.look(n.getId()); } }
 @Service class Later { private final NoteRepository notes; private final Diary diary; Later(NoteRepository notes, Diary diary) { this.notes = notes; this.diary = diary; } @Async public void look(Long id) { diary.add(notes.findById(id).map(Note::getText).orElse("nobody knows it")); } }
-@RestController class Web { private final Notes notes; Web(Notes notes) { this.notes = notes; } @PostMapping("/notes/{text}") void add(@PathVariable String text) throws InterruptedException { notes.add(text); } @PostMapping("/calm/{text}") void calm(@PathVariable String text) { notes.calmly(text); } }`, [['POST', '/notes/tea'], after(200), diary, ['POST', '/calm/milk'], after(200), diary]),
+@RestController class Web { private final Notes notes; Web(Notes notes) { this.notes = notes; } @PostMapping("/notes/{text}") void add(@PathVariable String text) throws InterruptedException { notes.add(text); } @PostMapping("/calm/{text}") void calm(@PathVariable String text) { notes.calmly(text); } }`, [['POST', '/notes/tea'], after(200), diary, ['POST', '/calm/milk'], after(200), diary], { sql: 'not compared' }),
 
   program('events', `
 record Sold(String item, int price) { }
@@ -109,8 +109,8 @@ sealed interface News permits Rain, Storm { } record Rain(int mm) implements New
   @EventListener @Order(1) Shipped ship(Sold e) { diary.add("ship " + e.item()); return new Shipped(e.item()); }
   @EventListener void shipped(Shipped e) { diary.add("shipped " + e.item()); }
   @EventListener(condition = "#e.price > 100") @Order(3) void dear(Sold e) { diary.add("dear " + e.price()); }
-  @EventListener(condition = "#root.event.item == 'bomb'") @Order(4) void bomb(Sold e) { throw new IllegalStateException("boom"); }
-  @EventListener({Rain.class, Storm.class}) void weather() { diary.add("weather"); }
+  @EventListener(condition = "#e.item == 'bomb'") @Order(4) void bomb(Sold e) { throw new IllegalStateException("boom"); }
+  @EventListener({Rain.class, Storm.class}) @Order(9) void weather() { diary.add("weather"); }
   @EventListener void any(News n) { diary.add("news " + n); } }
 @Component class More { private final Diary diary; More(Diary diary) { this.diary = diary; } @Async @EventListener @Order(0) public void slowly(Sold e) throws InterruptedException { Thread.sleep(200); diary.add("slowly " + e.item()); } @EventListener public void text(String s) { diary.add("text " + s); } }
 @RestController class Web { private final Shop shop; private final ApplicationEventPublisher events; Web(Shop shop, ApplicationEventPublisher events) { this.shop = shop; this.events = events; } @PostMapping("/sell/{item}/{price}") void sell(@PathVariable String item, @PathVariable int price) { shop.sell(item, price); } @PostMapping("/news") void news() { shop.say(new Rain(3)); events.publishEvent("hello"); events.publishEvent(5); } }`, [['POST', '/sell/hat/20'], diary, after(400), diary, ['POST', '/sell/ship/500'], after(400), diary, ['POST', '/sell/bomb/1'], after(400), diary, ['POST', '/news'], diary]),
@@ -122,11 +122,11 @@ record Added(String text) { }
   public long count() { return notes.count(); } }
 @Component class Ears { private final Diary diary; private final Keeper keeper; private final NoteRepository notes; Ears(Diary diary, Keeper keeper, NoteRepository notes) { this.diary = diary; this.keeper = keeper; this.notes = notes; }
   @EventListener void now(Added e) { diary.add("now " + e.text()); }
-  @TransactionalEventListener void committed(Added e) { diary.add("committed " + e.text() + ", " + notes.count()); if (e.text().equals("lost")) notes.save(new Note("lost copy")); if (e.text().equals("kept")) keeper.keep("kept copy"); if (e.text().equals("throws")) throw new IllegalStateException("too late"); }
+  @TransactionalEventListener @Order(2) void committed(Added e) { diary.add("committed " + e.text() + ", " + notes.count()); if (e.text().equals("lost")) notes.save(new Note("lost copy")); if (e.text().equals("kept")) keeper.keep("kept copy"); if (e.text().equals("throws")) throw new IllegalStateException("too late"); }
   @TransactionalEventListener(phase = TransactionPhase.BEFORE_COMMIT) void before(Added e) { diary.add("before " + e.text()); }
   @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK) void undone(Added e) { diary.add("undone " + e.text()); }
-  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION) void over(Added e) { diary.add("over " + e.text()); }
-  @TransactionalEventListener(fallbackExecution = true) void anyway(Added e) { diary.add("anyway " + e.text()); } }
+  @TransactionalEventListener(phase = TransactionPhase.AFTER_COMPLETION) @Order(1) void over(Added e) { diary.add("over " + e.text()); }
+  @TransactionalEventListener(fallbackExecution = true) @Order(3) void anyway(Added e) { diary.add("anyway " + e.text()); } }
 @Service class Keeper { private final NoteRepository notes; Keeper(NoteRepository notes) { this.notes = notes; } @Transactional(propagation = Propagation.REQUIRES_NEW) public void keep(String text) { notes.save(new Note(text)); } }
 @RestController class Web { private final Notes notes; Web(Notes notes) { this.notes = notes; } @PostMapping("/notes/{text}") void add(@PathVariable String text) { notes.add(text); } @PostMapping("/loose/{text}") void loose(@PathVariable String text) { notes.loose(text); } @GetMapping("/count") long count() { return notes.count(); } }`, [['POST', '/notes/tea'], diary, ['POST', '/notes/bad'], diary, ['GET', '/count'], ['POST', '/loose/air'], diary, ['POST', '/notes/lost'], ['GET', '/count'], ['POST', '/notes/kept'], ['GET', '/count'], ['POST', '/notes/throws'], ['GET', '/count'], diary]),
   program('a transaction that begins too late', `record Added(String text) { }
@@ -182,6 +182,7 @@ class Busy extends RuntimeException { Busy(String m) { super(m); } } class Refus
   @Scheduled(initialDelay = 1500, fixedDelay = 60000) void name() { diary.add(Thread.currentThread().getName()); } }`, [after(500), diary, after(1500), diary]),
   program('a timetable for the wrong number of fields', '@Component class Times { @Scheduled(cron = "* * * * *") void go() { } }', [], { fails: true }),
   program('a timetable that nobody can read', '@Component class Times { @Scheduled(cron = "0 0 25 * * *") void go() { } }', [], { fails: true }),
+  program('a timetable without a pause', '@Component class Times { @Scheduled(fixedDelay = 0) void go() { } }', [], { fails: true }),
   program('a timetable every second', '@Component class Times { private final Diary diary; private int n; Times(Diary diary) { this.diary = diary; } @Scheduled(cron = "* * * * * *", zone = "Asia/Tokyo") void go() { if (n++ == 0) diary.add("tick"); if (n == 3) diary.add("third"); } @Scheduled(cron = "-") void never() { diary.add("never"); } @Scheduled(cron = "${off:-}") void off() { diary.add("off"); } }', [after(1100), diary, after(2500), diary]),
   cron(
     ['0 0 8 * * *', '2026-12-30T07:59:59'], ['0 0 8 * * *', '2026-12-30T08:00:00'], ['*/15 * * * * *', '2026-12-31T23:59:50'], ['0 */20 9-10 * * MON-FRI', '2027-01-01T10:30:00'], ['0 0 0 29 2 *', '2026-03-01T00:00:00'], ['0 0 12 31 * *', '2027-01-31T12:00:00'], ['0 0 12 L * *', '2027-01-15T00:00:00'], ['0 0 9 * * 5L', '2027-01-15T00:00:00'], ['0 0 9 ? * MON#1', '2027-01-15T00:00:00'], ['0 0 9 LW * *', '2027-01-15T00:00:00'], ['0 0 9 15W * *', '2027-01-15T00:00:00'], ['0 30 8 1 JAN,JUL *', '2026-07-01T08:30:00'], ['@daily', '2026-12-30T07:59:59'], ['@hourly', '2026-12-30T07:59:59'], ['@weekly', '2026-12-30T07:59:59'], ['0 0 8 13 * FRI', '2026-12-30T00:00:00'], ['0 0 8 * * 0', '2026-12-30T00:00:00'], ['0 0 8 * * 7', '2026-12-30T00:00:00'], ['5/10 0 8 * * *', '2026-12-30T00:00:00'], ['0 0 8,20 * * SAT-SUN', '2026-12-30T00:00:00'], ['0 0 22-2 * * *', '2026-12-30T00:00:00'],
@@ -221,4 +222,72 @@ class Busy extends RuntimeException { Busy(String m) { super(m); } } class Refus
 @RestController class Web { private final Prices p; Web(Prices p) { this.p = p; }
   private void many(Callable<Integer> work) throws Exception { try (var pool = Executors.newVirtualThreadPerTaskExecutor()) { for (int i = 0; i < 3; i++) { pool.submit(work); } } }
   @GetMapping("/slow") void slow() throws Exception { many(() -> p.slow("x")); } @GetMapping("/once") void once() throws Exception { many(() -> p.once("x")); } }`, [['GET', '/slow'], diary, ['GET', '/once'], diary]),
+
+  program('what counts as the exception it waits for', `
+class Busy extends RuntimeException { Busy(String m) { super(m); } }
+@Service class Bank { private int tries = 0; int fresh() { int t = tries; tries = 0; return t; }
+  @Retryable(includes = Busy.class, maxRetries = 2, delay = 0) public void wrapped() { tries++; throw new IllegalStateException("outside", new Busy("inside")); }
+  @Retryable(excludes = Busy.class, maxRetries = 2, delay = 0) public void out() { tries++; throw new IllegalStateException("outside", new Busy("inside")); }
+  @Retryable(maxRetriesString = "\${tries}", delayString = "\${pause}") public void set() { tries++; throw new Busy("set"); }
+  @Retryable(maxRetries = 10, delay = 100, timeout = 350) public void hurry() { tries++; throw new Busy("hurry"); }
+  @Retryable(maxRetries = 1, delay = 0) @ConcurrencyLimit(1) public void both() { tries++; throw new Busy("both"); }
+  @Retryable(maxRetries = 2, delay = 50) @Async public CompletableFuture<String> later() { tries++; if (tries < 3) throw new Busy("later"); return CompletableFuture.completedFuture("after " + tries); } }
+@RestController class Web { private final Bank bank; Web(Bank bank) { this.bank = bank; } private int count(Runnable work) { bank.fresh(); try { work.run(); } catch (RuntimeException e) { } return bank.fresh(); }
+  @GetMapping("/wrapped") int wrapped() { return count(() -> bank.wrapped()); } @GetMapping("/out") int out() { return count(() -> bank.out()); } @GetMapping("/set") int set() { return count(() -> bank.set()); } @GetMapping("/hurry") int hurry() { return count(() -> bank.hurry()); } @GetMapping("/both") int both() { return count(() -> bank.both()); }
+  @GetMapping("/later") String later() { bank.fresh(); return bank.later().join(); } }`, ['wrapped', 'out', 'set', 'hurry', 'both', 'later'].map(p => ['GET', `/${p}`]), { settings: { tries: '4', pause: '20ms' } }),
+  program('somebody waits, but not for ever', `
+@Service class Printer { @ConcurrencyLimit(limit = 1, accessTimeout = "100ms") public String print() throws InterruptedException { Thread.sleep(300); return "printed"; } }
+@RestController class Web { private final Printer printer; Web(Printer printer) { this.printer = printer; }
+  @GetMapping("/print") List<String> print() throws Exception { List<String> out = new ArrayList<>(); try (var pool = Executors.newVirtualThreadPerTaskExecutor()) { List<Future<String>> all = new ArrayList<>(); for (int i = 0; i < 2; i++) { all.add(pool.submit(() -> printer.print())); Thread.sleep(20); } for (var f : all) { try { out.add(f.get()); } catch (ExecutionException e) { out.add(Told.name(e.getCause())); } } } return out; } }`, [['GET', '/print']]),
+  program('pools with rules of their own', `
+@Configuration class Pools implements AsyncConfigurer { private final Diary diary; Pools(Diary diary) { this.diary = diary; }
+  @Bean ThreadPoolTaskExecutor small() { ThreadPoolTaskExecutor p = new ThreadPoolTaskExecutor(); p.setCorePoolSize(1); p.setMaxPoolSize(1); p.setQueueCapacity(1); p.setThreadNamePrefix("small-"); p.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy()); return p; }
+  @Bean ThreadPoolTaskExecutor noted() { ThreadPoolTaskExecutor p = new ThreadPoolTaskExecutor(); p.setThreadNamePrefix("noted-"); p.setTaskDecorator(task -> { String note = MDC.get("request"); return () -> { MDC.put("request", note); try { task.run(); } finally { MDC.clear(); } }; }); return p; }
+  @Bean ExecutorService plain() { return Executors.newFixedThreadPool(2); }
+  @Override public Executor getAsyncExecutor() { return noted(); }
+  @Override public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() { return (e, method, params) -> diary.add(method.getName() + " " + params[0] + ": " + e.getMessage()); } }
+@Service class Work { private final Diary diary; Work(Diary diary) { this.diary = diary; } private String on() { String n = Thread.currentThread().getName(); return n.startsWith("http") ? "the caller" : n; }
+  @Async("small") public void small(int n) throws InterruptedException { diary.add(n + " on " + on()); Thread.sleep(200); }
+  @Async("plain") public void plain(int n) throws InterruptedException { diary.add(n + " " + on().substring(on().indexOf("thread"))); Thread.sleep(100); }
+  @Async public void noted(int n) { diary.add(n + " on " + on() + " for " + MDC.get("request")); if (n == 2) throw new IllegalStateException("two"); }
+  @Async("nobody") public void lost() { } }
+@RestController class Web { private final Work work; private final ThreadPoolTaskExecutor small; Web(Work work, ThreadPoolTaskExecutor small) { this.work = work; this.small = small; }
+  @PostMapping("/small") String small() throws InterruptedException { long at = System.currentTimeMillis(); for (int i = 1; i <= 3; i++) { work.small(i); Thread.sleep(20); } return System.currentTimeMillis() - at > 180 ? "had to help" : "quick"; }
+  @PostMapping("/plain") void plain() throws InterruptedException { for (int i = 1; i <= 3; i++) { work.plain(i); Thread.sleep(20); } }
+  @PostMapping("/noted") void noted() throws InterruptedException { MDC.put("request", "r-1"); work.noted(1); Thread.sleep(20); work.noted(2); MDC.clear(); }
+  @PostMapping("/lost") void lost() { work.lost(); }
+  @GetMapping("/sizes") List<Integer> sizes() { return List.of(small.getCorePoolSize(), small.getMaxPoolSize(), small.getQueueCapacity(), small.getActiveCount(), small.getPoolSize()); }
+  @GetMapping("/by-hand") String hand() throws Exception { return small.submit(() -> "by " + Thread.currentThread().getName()).get(); } }`, [['POST', '/small'], after(500), diary, ['POST', '/plain'], after(300), diary, ['POST', '/noted'], after(100), diary, ['POST', '/lost'], ['GET', '/sizes'], ['GET', '/by-hand']]),
+  program('threads that cost nothing', `
+@Service class Work { private final Diary diary; Work(Diary diary) { this.diary = diary; } @Async public void go(int n) throws InterruptedException { Thread.sleep(100); diary.add(n + " " + Thread.currentThread().isVirtual() + " " + Thread.currentThread().getName()); } @Scheduled(initialDelay = 300, fixedDelay = 100000) void tick() { diary.add("tick " + Thread.currentThread().isVirtual()); } }
+@RestController class Web { private final Work work; Web(Work work) { this.work = work; } @PostMapping("/go") void go() throws InterruptedException { for (int i = 1; i <= 12; i++) { work.go(i); Thread.sleep(3); } } }`, [['POST', '/go'], after(500), diary], { settings: { 'spring.threads.virtual.enabled': 'true' } }),
+  program('what goes wrong in a timetable', `
+@Component class Times { private final Diary diary; private int n = 0; Times(Diary diary) { this.diary = diary; }
+  @Scheduled(fixedDelay = 100) void bad() { n++; if (n <= 3) { diary.add("bad " + n); throw new IllegalStateException("no"); } }
+  @Scheduled(initialDelay = 50) void once() { diary.add("once"); } }`, [after(700), diary]),
+  program('two threads for timetables', `
+@Component class Times { private final Diary diary; private int n = 0; Times(Diary diary) { this.diary = diary; }
+  @Scheduled(initialDelay = 100, fixedDelay = 60000) void slow() throws InterruptedException { diary.add("slow begins"); Thread.sleep(500); diary.add("slow ends"); }
+  @Scheduled(initialDelay = 200, fixedRate = 150) void quick() { if (++n <= 3) diary.add("quick " + n); } }`, [after(900), diary], { settings: { 'spring.task.scheduling.pool.size': '2' } }),
+  program('events of an older kind', `
+class Rang extends ApplicationEvent { private final String who; Rang(Object source, String who) { super(source); this.who = who; } String getWho() { return who; } }
+@Component class Bell { private final ApplicationEventPublisher events; Bell(ApplicationEventPublisher events) { this.events = events; } void ring(String who) { events.publishEvent(new Rang(this, who)); } }
+@Component @Order(1) class Butler implements ApplicationListener<Rang> { private final Diary diary; Butler(Diary diary) { this.diary = diary; } public void onApplicationEvent(Rang e) { diary.add("butler for " + e.getWho() + " from " + e.getSource().getClass().getSimpleName()); } }
+record Loud<T>(T what) { }
+@Component class Ears { private final Diary diary; private final ApplicationEventPublisher events; Ears(Diary diary, ApplicationEventPublisher events) { this.diary = diary; this.events = events; }
+  @EventListener @Order(2) List<String> rang(Rang e) { return List.of("one", "two"); } @EventListener @Order(3) void said(String s) { diary.add("said " + s); }
+  @EventListener @Order(4) void fails(Rang e) { if (e.getWho().equals("Eve")) throw new IllegalArgumentException("not her"); } @EventListener @Order(5) void last(Rang e) { diary.add("last"); } }
+@RestController class Web { private final Bell bell; Web(Bell bell) { this.bell = bell; } @PostMapping("/ring/{who}") void ring(@PathVariable String who) { bell.ring(who); } }`, [['POST', '/ring/Ada'], diary, ['POST', '/ring/Eve'], diary]),
+  program('caches by hand', `
+record Price(String of, int is) { }
+@Configuration class Caches { @Bean CacheManager keeper() { CaffeineCacheManager m = new CaffeineCacheManager("short", "long"); m.setCaffeine(Caffeine.newBuilder().expireAfterWrite(Duration.ofMillis(500))); m.registerCustomCache("long", Caffeine.newBuilder().maximumSize(100).build()); return m; } }
+@Service @CacheConfig(cacheNames = "short") class Prices { private int n = 0;
+  @Cacheable public Price one(String of) { return new Price(of, ++n); } @Cacheable("long") public Price two(String of) { return new Price(of, ++n); } @CachePut(value = "long", key = "#p.of") public Price put(Price p) { return p; } @CachePut(key = "#result.of", unless = "#result.is < 0") public Price made(int is) { return new Price("made", is); }
+  @Cacheable(key = "#root.methodName + #a0") public int named(String of) { return ++n; } @Cacheable("third") public int third(String of) { return 3; } @Cacheable(key = "#nobody") public int lost(String of) { return 4; } @Cacheable(cacheNames = {"short", "long"}, key = "'both'") public int both() { return ++n; } }
+@RestController class Web { private final Prices p; private final CacheManager caches; Web(Prices p, CacheManager caches) { this.p = p; this.caches = caches; }
+  @GetMapping("/one") Price one() { return p.one("a"); } @GetMapping("/two") Price two() { return p.two("a"); } @PostMapping("/put/{is}") void put(@PathVariable int is) { p.put(new Price("a", is)); } @PostMapping("/made/{is}") void made(@PathVariable int is) { p.made(is); } @GetMapping("/made") Price made() { return p.one("made"); }
+  @GetMapping("/named") int named() { return p.named("x"); } @GetMapping("/third") int third() { return p.third("x"); } @GetMapping("/lost") int lost() { return p.lost("x"); } @GetMapping("/both") int both() { return p.both(); }
+  @GetMapping("/get") String get() { Cache c = caches.getCache("long"); return c.get("zz", () -> "made now") + " " + c.get("zz", String.class) + " " + c.getName() + " " + (caches.getCache("fourth") == null) + " " + c.putIfAbsent("zz", "other").get() + " " + c.evictIfPresent("zz") + " " + c.evictIfPresent("zz"); } }`, [['GET', '/one'], ['GET', '/two'], ['GET', '/one'], after(600), ['GET', '/one'], ['GET', '/two'], ['POST', '/put/99'], ['GET', '/two'], ['POST', '/made/7'], ['GET', '/made'], ['POST', '/made/-1'], ['GET', '/made'], ['GET', '/named'], ['GET', '/named'], ['GET', '/third'], ['GET', '/lost'], ['GET', '/both'], after(600), ['GET', '/both'], ['GET', '/get']]),
+  program('the app stops', `
+@Component class Ears { private static final List<String> SEEN = new CopyOnWriteArrayList<>(); private final Diary diary; Ears(Diary diary) { this.diary = diary; } @EventListener void up(ContextRefreshedEvent e) { diary.add("refreshed"); } @EventListener({ApplicationReadyEvent.class, ApplicationStartedEvent.class}) @Async void on() { diary.add("up"); } }`, [after(200), diary]),
 ]

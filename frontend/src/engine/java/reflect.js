@@ -70,6 +70,7 @@ export function installReflect(rt, { NO, refOf, coerce, evaluate, prepare }) {
   }
   const constructor = (cls, decl) => new Native('Constructor', { cls, decl, same: decl, show: () => `${called(cls)}(${decl.params.map(p => show(p.type)).join(',')})` })
   const method = decl => new Native('Method', { decl, same: decl, show: () => `${decl.returns.name === 'void' ? 'void' : show(decl.returns)} ${called(decl.owner)}.${decl.name}(${decl.params.map(p => show(p.type)).join(',')})` })
+  rt.asMethod = method
   const field = (cls, decl) => new Native('Field', { cls, decl, same: decl, show: () => `${show(decl.type)} ${called(cls)}.${decl.name}` })
   const sameTypes = (params, wanted) => params.length === wanted.length && params.every((p, i) => { const a = classOf(p.type); return a === wanted[i] || (a.array && a.array === wanted[i].array && a.name === wanted[i].name) })
   const given = list => (list.length === 1 && list[0] instanceof JArray ? list[0].items : list.length === 1 && list[0] === null ? [] : list)

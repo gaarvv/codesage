@@ -5,7 +5,7 @@ import { ClassRef, JList, JObj, Native, Thrown } from '../java/values.js'
 import { CORS_TYPES, installCors, isPreflight } from './cors.js'
 import { addCookie, cookiesOf } from './filters.js'
 import { installJwt, JWT_TYPES } from './jwt.js'
-import { readSpel, work } from './spel.js'
+import { basics, readSpel, work } from './spel.js'
 
 // bcrypt is slow on purpose. Every check starts a new app, so here the hashes are
 // made with less work, and the answers are remembered.
@@ -456,26 +456,11 @@ export function installSecurity(rt) {
       hasRole: n => has([role(n)]), hasAnyRole: (...n) => has(n.map(role)), hasAuthority: n => has([n]), hasAnyAuthority: (...n) => has(n), isAuthenticated: () => isKnown(a), isFullyAuthenticated: () => isKnown(a), isAnonymous: () => !isKnown(a), permitAll: () => true, denyAll: () => false,
     }
     const roots = { authentication: a, principal: a.principal, permitAll: true, denyAll: false, ...(result !== undefined && { returnObject: result }) }
-    const isNumber = v => typeof v === 'number'
     const scope = {
       given: name => given(name, lost), bean: name => bean(name) ?? lost(`There is no bean called ${name}.`),
       name: n => (n in roots ? roots[n] : lost(`${n} is nothing that a rule knows. A parameter is written #${n}.`)),
       call: (n, args) => (Object.hasOwn(calls, n) ? calls[n](...args) : lost(`A rule has no ${n}( … ).`)),
-      part(v, name) {
-        if (v === null) return lost(`.${name} was asked of null.`)
-        const getters = [name, `get${name[0].toUpperCase()}${name.slice(1)}`, `is${name[0].toUpperCase()}${name.slice(1)}`]
-        if (!(v instanceof JObj)) { const m = getters.slice(1).concat(name).find(g => Object.hasOwn(rt.extraMethods[v.type] ?? {}, g)); return m ? rt.invoke(v, m, []) : lost(`Nothing called ${name} was found.`) }
-        const m = v.cls.kind === 'record' && v.cls.components.some(c => c.name === name) ? name : getters.slice(1).find(g => rt.findMethods(v.cls, g).some(x => x.mods.has('public')))
-        return m ? rt.invoke(v, m, []) : lost(`${v.cls.name} has no public method ${getters[1]}().`)
-      },
-      method(v, name, args) {
-        if (v === null) return lost(`.${name}() was asked of null.`)
-        const mine = v instanceof JObj ? rt.findMethods(v.cls, name) : []
-        if (mine.length && !mine.some(m => m.mods.has('public'))) return lost(`A rule in quotes can only call public methods, and ${v.cls.name}.${name} isn’t.`)
-        return rt.invoke(v, name, args)
-      },
-      at: (v, key) => rt.invoke(v, 'get', [key]),
-      equals: (x, y) => (isNumber(x) && isNumber(y) ? x === y : rt.equals(x, y)), compare: (x, y) => rt.compare(x, y),
+      ...basics(rt, (message, hint) => lost(hint ?? message)),
     }
     const answer = work(treeOf(text, line), scope)
     return typeof answer === 'boolean' ? answer : lost('A rule has to come out as yes or no.')

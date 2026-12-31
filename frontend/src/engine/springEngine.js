@@ -14,7 +14,6 @@ import { createRedis } from './redis/server.js'
 import { redisTools } from './redis/tools.js'
 import { createSources, exceptThrown, extras, forSuite, inOrder, look, MISFIT, spotIn, spotOf } from './sources.js'
 import { startServices } from './spring/services.js'
-import { createTicker } from './spring/timers.js'
 import { servicesIn } from './world/make.js'
 import { createWorld } from './world/world.js'
 import { complaintIn, playIn, sceneOf } from './world/scene.js'
@@ -88,6 +87,12 @@ async function gradeImage(level, code, beat) {
   return { ok: !failed.length && rule.ok, message: failed.length ? `${failed.length} of ${tests.length} test cases failed.` : rule.message ?? null, tests, logs: [] }
 }
 
+/** "// GET /trains" and "// WAIT 3s" */
+const LINE = /^\s*\/\/\s*(?=[A-Z]+\s+(?:\/|\d+(?:\.\d+)?s\b))(GET|POST|PUT|PATCH|DELETE|WAIT)\s+(\S+)[ \t]*(.*)$/gm
+const PATIENCE = 60 // seconds
+/** Lets time pass, and says so. */
+const waits = (app, trace) => ms => { trace.push({ call: `time passes: ${ms < 90_000 ? `${ms / 1000} second${ms === 1000 ? '' : 's'}` : `${Math.round(ms / 60_000)} minutes`}`, wait: ms }); app.forward(ms) }
+
 /** Sandbox: a main method runs, and lines like "// GET /trains" are sent as requests once the app is up. With a `level`, the code goes into its file, next to the given ones. */
 export async function run({ code, level }) {
   if (isDocker(level)) return buildExample(code)
@@ -97,9 +102,10 @@ export async function run({ code, level }) {
     app = startApp(sources.list)
     app.main()
     const { request, trace } = client(app, sources)
-    for (const [, method, url, body] of code.matchAll(/^\s*\/\/\s*(GET|POST|PUT|PATCH|DELETE)\s+(\/\S*)[ \t]*(.*)$/gm)) {
-      try { request(method, url, body ? { rawBody: body } : {}) } catch (e) { return { error: explain(e.cause ?? e, sources), logs: app.logs, trace } }
+    for (const [, method, url, body] of code.matchAll(LINE)) {
+      try { if (method === 'WAIT') waits(app, trace)(Number(url.slice(0, -1)) * 1000); else request(method, url, body ? { rawBody: body } : {}) } catch (e) { return { error: explain(e.cause ?? e, sources), logs: app.logs, trace } }
     }
+    for (let i = 0; i < PATIENCE && app.stage.isBusy; i++) app.forward(1000) // What still runs in the background may finish.
     return { logs: app.logs, trace, routes: app.routes.map(r => `${r.verb} ${r.full}`) }
   } catch (e) {
     return { error: explain(e, sources), logs: app?.logs ?? [] }
@@ -118,7 +124,7 @@ export async function open({ level, files }) {
       return { ok: true, states: running.world.states() }
     }
     const app = startApp(sources.list, { page: level?.page })
-    running = { app, sources, tick: createTicker(app) }
+    running = { app, sources, at: Date.now() }
     return { ok: true }
   } catch (e) {
     return { ok: false, error: explain(e, sources) }
@@ -129,10 +135,10 @@ export async function open({ level, files }) {
 export async function ask({ method, url, headers, body }) {
   if (!running) return { gone: true }
   if (running.world) return running.world.ask({ method, url, headers, body })
-  const { app, sources, tick } = running
+  const { app, sources } = running
   const now = Math.max(app.rt.now(), Date.now()) // Between two clicks, time goes by.
-  tick(now)
-  app.rt.setTime(now)
+  app.stage.skipTo(now)
+  app.forward(now - app.rt.now())
   const { request, trace } = client(app, sources)
   const { status, body: reply, headers: own, quoted } = request(method, url, { rawBody: body, headers })
   const [type, text] = reply === undefined ? [] : typeof reply === 'string' && !quoted ? ['text/plain;charset=UTF-8', reply] : ['application/json', JSON.stringify(reply)]
@@ -211,7 +217,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
         const driver = javaObjects(made.rt, tell)
         const own = tools(driver, steps)
         own.called(made.redis.template, 'redis')
-        return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, meanwhile: meanwhile({ rt: made.rt, send: request }), assert, logs: made.logs, stop: made.stop, ...own, redis: redisTools(made.redis.server, async () => made.redis.template) } }
+        return { app: made, rt: made.rt, driver, tell, trace: steps, t: { request, http: request, forward: waits(made, steps), meanwhile: meanwhile({ rt: made.rt, send: request }), assert, logs: made.logs, stop: made.stop, ...own, redis: redisTools(made.redis.server, async () => made.redis.template) } }
       }
       const main = fresh(trace)
       app = main.app

@@ -5,7 +5,10 @@ import { createRuntime } from '../java/runtime.js'
 import { Dbl, didYouMean, JArray, JList, JObj, JOptional, Native, num, showType, Thrown } from '../java/values.js'
 import { createActuator, HEALTH_PRELUDE, HEALTH_TYPES, installHealth, WANTS_ACTUATOR } from './actuator.js'
 import { ASPECT_TYPES, installAspects } from './aspects.js'
+import { CACHE_TYPES, installCaches } from './caches.js'
+import { CRON_TYPES, installCron } from './cron.js'
 import { createDatabase, DATA_TYPES } from './data.js'
+import { EVENT_PRELUDE, EVENT_TYPES, installEvents } from './events.js'
 import { isMigration } from './migrations.js'
 import { createFilters, doorOf, FILTER_TYPES, FILTERS_PRELUDE, installServlets, requestOf, responseOf } from './filters.js'
 import { fromJson, installMapper, JSON_TYPES, toJson } from './json.js'
@@ -19,11 +22,13 @@ import { installMocks } from './mockito.js'
 import { installMockMvc } from './mockmvc.js'
 import { installRedis, REDIS_TYPES } from './redis.js'
 import { installRest, REST_TYPES } from './rest.js'
+import { installRetries, RETRY_TYPES } from './retries.js'
 import { installRules, RULE_TYPES, RULES_PRELUDE } from './rules.js'
 import { createBinder, gather, readSettings, secondsOf, suitsProfile } from './settings.js'
 import { createContexts } from './slices.js'
+import { createExpressions } from './spel.js'
+import { createStage, STAGE_PRELUDE, STAGE_TYPES } from './stage.js'
 import { TEST_TYPES } from './tests.js'
-import { timersOf } from './timers.js'
 import { installTransactions, TRANSACTION_TYPES } from './transactions.js'
 import { installAddresses } from './uri.js'
 import { createWorld } from '../world/world.js'
@@ -39,7 +44,7 @@ const HTTP_ERRORS = { MethodArgumentNotValidException: 400, HttpMessageNotReadab
 const ENDS = { HIGHEST_PRECEDENCE: -2147483648, LOWEST_PRECEDENCE: 2147483647 }
 const placeIn = v => (v?.t === 'binary' && '+-'.includes(v.op) ? placeIn(v.left) + (v.op === '+' ? 1 : -1) * placeIn(v.right) : ENDS[constant(v)] ?? Number(constant(v) ?? Infinity))
 /** Types of the library that learners extend or implement. They come along, written in Java, when somebody uses them. */
-const PRELUDES = { ...RULES_PRELUDE, ...FILTERS_PRELUDE, ...HEALTH_PRELUDE }
+const PRELUDES = { ...RULES_PRELUDE, ...FILTERS_PRELUDE, ...HEALTH_PRELUDE, ...EVENT_PRELUDE, ...STAGE_PRELUDE }
 function addLibrary(program, text) {
   for (const [name, code] of Object.entries(PRELUDES)) {
     if (!new RegExp(`\\b${name}\\b`).test(text) || program.types.some(t => t.name === name)) continue
@@ -134,9 +139,11 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   const rt = createRuntime(programOf(java))
   const notes = new Map() // what a thread remembers for its lines in the log
   const wantsActuator = java.some(f => WANTS_ACTUATOR.test(f.code)) || texts.some(f => WANTS_ACTUATOR.test(f.code)) || Object.keys(given).some(k => k.startsWith('management.'))
-  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, 'ObjectProvider', 'Environment'])
+  rt.libraryTypes = new Set([...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, 'ObjectProvider', 'Environment'])
   rt.now = () => world.now
-  rt.pass = ms => { world.now += ms }
+  rt.pass = ms => world.passTo(world.now + ms) // Whoever has something to do meanwhile gets a turn.
+  rt.setApart = world.aside
+  rt.othersGoOn = () => world.next() < Infinity
   rt.setTime = at => { world.now = at }
   rt.functional = new Set(['UserDetailsService', 'AuthenticationEntryPoint', 'AccessDeniedHandler', 'AuthenticationSuccessHandler', 'AuthenticationFailureHandler', 'LogoutSuccessHandler', 'CorsConfigurationSource', 'JwtDecoder'])
   Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], GrantedAuthority: ['SimpleGrantedAuthority'], TypedTuple: ['DefaultTypedTuple'], HttpStatus: ['HttpStatusCode'], StringJacksonJsonMessageConverter: ['RecordMessageConverter'] })
@@ -153,6 +160,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   installNotes()
   installServlets(rt, security.me)
   rt.extraConstants.Ordered = ENDS
+  installCron(rt)
   const redis = installRedis(rt, server)
   const rest = installRest(rt, { world, name: called })
   const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown })
@@ -182,31 +190,45 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   const rules = installRules(rt, { constant, make: cls => build(cls) })
 
   // A call from one bean to another passes through Spring, which is where @Transactional happens.
-  // It's also where @Cacheable looks for an answer it already has.
-  const caches = new Map()
-  const cacheOn = own.some(c => mark(c, 'EnableCaching'))
-  const cacheOf = a => { const name = plain(constant(a.args.value ?? a.args.cacheNames)); if (!caches.has(name)) caches.set(name, new Map()); return caches.get(name) }
-  function cacheKey(a, method, args) {
-    const text = constant(a.args.key)
-    if (text === undefined) return args.map(rt.key).join('|')
-    const [name, ...steps] = String(text).replace(/^#/, '').replace(/\(\)/g, '').split('.')
-    const at = method.params.findIndex(p => p.name === name)
-    if (!String(text).startsWith('#') || at < 0) rt.raise('IllegalStateException', `The cache key ${text} doesn’t name a parameter of ${method.name}`, `Write it as #${method.params[0]?.name ?? 'name'}.`)
-    return rt.key(steps.reduce((v, step) => rt.invoke(v, v instanceof JObj && v.cls.kind !== 'record' ? `get${step[0].toUpperCase()}${step.slice(1)}` : step, []), args[at]))
-  }
-  function cached(method, args, run) {
-    const [read, put, evict] = ['Cacheable', 'CachePut', 'CacheEvict'].map(n => mark(method, n))
-    if (!cacheOn || !(read || put || evict)) return run()
-    if (read) { const cache = cacheOf(read); const k = cacheKey(read, method, args); if (!cache.has(k)) cache.set(k, run()); return cache.get(k) }
-    const value = run()
-    if (put) cacheOf(put).set(cacheKey(put, method, args), value)
-    if (evict) { const cache = cacheOf(evict); if (constant(evict.args.allEntries) === true) cache.clear(); else cache.delete(cacheKey(evict, method, args)) }
-    return value
-  }
+  // It's also where @Cacheable looks for an answer it already has, @Async hands the work over, and @Retryable tries again.
+  const evaluate = createExpressions(rt, { bean: named => { const source = sources.find(s => beanName(s) === named); return source ? get(source) : null } })
+  const caches = installCaches(rt, { own, constant, settings: told, setting: filledIn, evaluate, sources: type => { const s = matching({ name: type })[0]; return s ? get(s) : null } })
+  const retries = installRetries(rt, { own, constant, setting: filledIn })
+  const stage = createStage(rt, { world, name: called, db, settings: told, constant, setting: filledIn, fresh: work => security.fresh(work), after: error => heard?.(error) })
+  rt.drive = stage.drive
+  let heard = null // whoever wants to know when something has happened in the background
+  const asyncOn = own.some(c => mark(c, 'EnableAsync'))
+  if (!asyncOn && own.some(c => [c, ...c.methods].some(x => mark(x, 'Async')))) rt.log('hint', '@Async does nothing until a @Configuration class has @EnableAsync. Right now, whoever calls the method waits for it.')
   let wrap = null // what the aspects put around a call
   if (told.active.length) rt.log('log', `The following ${told.active.length} profile${told.active.length > 1 ? 's are' : ' is'} active: ${told.active.map(p => `"${p}"`).join(', ')}`)
+  // Around everything stands @Async, and then @Retryable: each try goes through all the rest once more.
   rt.intercept = (obj, method, run, args) => {
     if (!obj.isBean || method.mods.has('private')) return run()
+    const later = asyncOf(obj, method)
+    if (later) return stage.away(later, obj, method, () => afterAsync(obj, method, args, rt.line), args)
+    if (retries.touches(obj, method)) return stage.drive(retries.around(obj, method, function* once() { return plainly(obj, method, run, args) }))
+    return plainly(obj, method, run, args)
+  }
+  const asyncOf = (obj, method) => (asyncOn ? mark(method, 'Async') ?? mark(obj.cls, 'Async') : null)
+  function* afterAsync(obj, method, args, line) {
+    const once = () => inSteps(obj, method, args, line)
+    return retries.touches(obj, method) ? yield* retries.around(obj, method, once) : yield* once()
+  }
+  /** A call to another bean by work that can wait in the middle. The same as above, but in steps. */
+  rt.stepInto = function* stepInto(obj, method, args, line) {
+    if (!obj.isBean || method.mods.has('private')) return yield* rt.steps.method(obj, method, args, line)
+    const later = asyncOf(obj, method)
+    if (later) return stage.away(later, obj, method, () => afterAsync(obj, method, args, line), args)
+    return yield* afterAsync(obj, method, args, line)
+  }
+  /** What aspects, rules and caches stand around runs in one go. */
+  function* inSteps(obj, method, args, line) {
+    if (wrap?.touches(obj, method) || caches.touches(method) || (rulesOn && ['PreAuthorize', 'PostAuthorize'].some(n => mark(method, n) ?? mark(obj.cls, n)))) return plainly(obj, method, () => rt.invokeMethod(obj, method, args, line), args)
+    const tx = mark(method, 'Transactional') ?? mark(obj.cls, 'Transactional')
+    const work = () => rt.steps.method(obj, method, args, line)
+    return yield* (tx ? transactions.inSteps(work, transactions.planOf(tx, method.line)) : work())
+  }
+  function plainly(obj, method, run, args) {
     return allowed(obj, method, args, () => (wrap ? wrap(obj, method, args, obj.isBean, values => inSpring(obj, method, values === args ? run : () => rt.invokeMethod(obj, method, values), values)) : inSpring(obj, method, run, args)))
   }
   // Who may call it at all is asked first, before anything else happens.
@@ -231,9 +253,9 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   }
   function inSpring(obj, method, run, args) {
     const tx = mark(method, 'Transactional') ?? mark(obj.cls, 'Transactional')
-    return cached(method, args, () => (tx ? transactions.run(run, transactions.planOf(tx, method.line)) : run()))
+    const work = () => (tx ? transactions.run(run, transactions.planOf(tx, method.line)) : run())
+    return caches.touches(method) ? caches.around(obj, method, args, work) : work()
   }
-  if (!cacheOn && own.some(c => c.methods.some(m => mark(m, 'Cacheable')))) rt.log('hint', '@Cacheable does nothing until a @Configuration class has @EnableCaching.')
   rt.beanHint = cls => (mark(cls, ...BEANS) || db.isRepository(cls) ? `Ask Spring for a ${cls.name} in your constructor, and call the method on that.` : null)
 
   // ---- Beans ----
@@ -287,11 +309,15 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   /** The server is shut down in peace. What was made last goes first, as it may need the others. */
   function stop() {
     if (stopped) return
-    for (const bean of [...beans.values()].reverse()) if (bean instanceof JObj && !bean.isProxy) for (const m of lifeOf(bean.cls, 'PreDestroy')) {
+    inPeace(() => events.tell('ContextClosedEvent'))
+    stage.leave()
+    for (const bean of [...beans.values()].reverse()) if (stage.isPool(bean)) stage.close(bean); else if (bean instanceof JObj && !bean.isProxy) for (const m of lifeOf(bean.cls, 'PreDestroy')) {
       try { rt.invokeMethod(bean, m, [], m.line) } catch (e) { if (!(e instanceof Thrown)) throw e; rt.log('warn', `${m.name} failed while the app stopped: ${rt.str(e.obj)}`) }
     }
     stopped = true
+    stage.end()
   }
+  const inPeace = work => db.inRequest(work, { view: false })
   const matching = type => sources.filter(s => s.type === type.name || rt.also[s.type]?.includes(type.name) || (s.cls && rt.isA(s.cls, type.name) && type.name !== 'Object'))
   /** Several beans of one type come in the order of their @Order. Those without one come last. */
   const placeOf = s => { const a = mark(s.marks ?? s.cls, 'Order'); return a ? placeIn(a.args.value) : Infinity }
@@ -323,6 +349,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     if (first) throw new JavaError(`Invalid bean definition with name '${beanName(s)}': Cannot register it, since there is already one bound. The two are ${first.id} and ${s.id}`, (s.marks ?? s.cls)?.line, 'A bean from a method has the name of the method, and a class has its own name with a small letter in front. Give the method another name.')
   }
   const cls0 = type => rt.classes.get(type.name)
+  const POOLS = ['TaskExecutor', 'AsyncTaskExecutor', 'ThreadPoolTaskExecutor', 'Executor']
   function inject({ type, name, annotations }, owner, line) {
     const value = mark({ annotations }, 'Value')
     if (value) return setting(value, type, line)
@@ -334,6 +361,9 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     if (type.name === 'StringRedisTemplate') return redis.template
     if (type.name === 'KafkaTemplate') return kafka.template
     if (type.name === 'TransactionTemplate') return transactions.template
+    if (['ApplicationEventPublisher', 'ApplicationContext'].includes(type.name) && !cls0(type)) return events.publisher
+    if (type.name === 'CacheManager' && !matching(type).length) return caches.bootManager()
+    if (POOLS.includes(type.name) && !matching(type).length) return stage.bootPool()
     if (type.name === 'ObjectProvider') return new Native('ObjectProvider', { of: type.args[0], line })
     if (type.name === 'List' || type.name === 'Collection') return new JList(inOrder(matching(type.args[0])).map(get))
     if (type.name === 'Set') return rt.library.construct.LinkedHashSet(new JList(matching(type.args[0]).map(get)))
@@ -410,11 +440,17 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   db.checkEntities(own)
   if (slice?.kind !== 'web') db.prepare(own, scripts, kept)
   wrap = installAspects(rt, { own, constant, isBean: c => sources.some(s => s.id === c.name), get: c => get(sources.find(s => s.id === c.name)), placeOf: c => placeOf({ cls: c }) })
+  const named = name => sources.find(s => s.id === name)
+  const events = installEvents(rt, { own, constant, get: c => get(named(c.name)), isBean: c => Boolean(named(c.name)), placeOf: x => placeOf({ marks: x }), evaluate, db })
+  stage.prepare({ pools: () => sources.filter(s => stage.isPoolType(s.type ?? s.id)).map(s => ({ name: beanName(s), bean: () => get(s) })), configurer: () => { const s = matching({ name: 'AsyncConfigurer' })[0]; return s ? get(s) : null } })
   sources.filter(s => s.cls && db.isRepository(s.cls)).forEach(get)
   sources.filter(s => !isEach(s)).forEach(get)
+  if (!slice || slice.kind === 'whole') stage.findTasks(own.filter(c => named(c.name)), (cls, method) => rt.stepInto(get(named(cls.name)), method, [], method.line), own.some(c => mark(c, 'EnableScheduling')))
   // A web test without the class that holds the rules gets Spring's own: everybody has to say who they are.
   const isBare = slice && !matching({ name: 'SecurityFilterChain' }).length && all.some(c => c.methods.some(m => m.returns.name === 'SecurityFilterChain'))
   const guard = security.guard(type => (isBare && type === 'SecurityFilterChain' ? [security.standard()] : inOrder(matching({ name: type })).map(get)), preflight)
+  events.begin()
+  inPeace(() => ['ContextRefreshedEvent', 'ApplicationStartedEvent'].forEach(events.tell))
   const runners = sources.filter(s => s.cls && rt.isA(s.cls, 'CommandLineRunner')).map(get)
   db.inRequest(() => {
     runners.forEach(r => rt.invoke(r, 'run', []))
@@ -429,7 +465,6 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     const bean = get(sources.find(s => s.id === cls.name))
     return kafka.listen({ cls, method, topics: filled(topics ?? value), group, early: settings['spring.kafka.consumer.auto-offset-reset'] === 'earliest', valueOf: constant, invoke: args => db.inRequest(() => rt.invoke(bean, method.name, args, method.line), { view: false }) })
   }))
-  const timers = timersOf(own, { get: cls => get(sources.find(s => s.id === cls.name)), rt, inRequest: work => db.inRequest(work, { view: false }), setting: text => filled({ t: 'literal', value: text })[0] })
 
   // ---- The rooms behind the shop: health and numbers (see actuator.js) ----
   const suffix = /(HealthIndicator|HealthContributor)$/i
@@ -602,6 +637,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     const around = db.said.splice(0) // Another request may be in the middle of its work.
     try {
       const reply = security.fresh(() => db.inRequest(() => answer(...sent)))
+      world.passTo(world.now) // What is due now, and what the request has handed over.
       return Object.assign(reply, { ms: world.now - began, sql: [...db.said], queries: db.said.length })
     } finally { db.said.splice(0, Infinity, ...around) }
   }
@@ -725,5 +761,12 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   const runTests = only => all.filter(c => (!only || only.includes(c.name)) && isTestClass(c) && !mark(c, 'Nested') && !c.mods.has('abstract')).flatMap(c => contexts.run(c))
   const mocks = () => [...beans.values()].filter(rt.mocks.isMock)
 
-  return { rt, redis, db, junit, security, inject, mocks, mvc: mvcFor(send), request, timers, stop, leave: () => ears.forEach(e => e.leave()), routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
+  inPeace(() => events.tell('ApplicationReadyEvent'))
+  stage.begin()
+  if (!world.has(called)) world.passTo(world.now) // Among other services, it has to be there before it can ask them anything.
+  return {
+    rt, redis, db, junit, security, inject, mocks, mvc: mvcFor(send), request, stage, stop,
+    /** Time goes by, and whatever has its time gets its turn. */
+    forward: ms => world.passTo(world.now + ms), ticks: stage.ticks, hear: f => { heard = f },
+    leave: () => ears.forEach(e => e.leave()), routes, logs: rt.logs, http, runTests, main, suggest: didYouMean }
 }

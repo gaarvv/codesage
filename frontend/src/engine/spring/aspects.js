@@ -99,7 +99,7 @@ export function installAspects(rt, { own, constant, isBean, get, placeOf }) {
   rt.also.ProceedingJoinPoint = ['JoinPoint']
 
   /** Runs `last`, with all that belongs around it. */
-  return function wrap(obj, method, args, bean, last) {
+  function wrap(obj, method, args, bean, last) {
     const list = around(obj, method, bean)
     if (!list.length) return last(args)
     const go = (i, values) => {
@@ -126,4 +126,5 @@ export function installAspects(rt, { own, constant, isBean, get, placeOf }) {
     }
     return go(0, args)
   }
+  return Object.assign(wrap, { touches: (obj, method) => around(obj, method, obj.isBean).length > 0 })
 }

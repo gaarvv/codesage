@@ -28,19 +28,19 @@ export function installThreads(rt) {
     rt.setTime(start)
     current = thread
     deep++
+    rt.setApart?.(true)
     try { out.value = work() ?? null } catch (e) { if (!(e instanceof Thrown)) throw e; out.error = e.obj; out.line = e.line } finally {
       out.done = rt.now()
       rt.setTime(now)
       current = before
       deep--
+      rt.setApart?.(false)
     }
     return out
   }
-  /** This work is on a time of its own, which says nothing about the time of the others. */
-  rt.isApart = () => deep > 0
-  rt.away = away
   rt.onThread = (thread, work) => { const before = current; current = thread; try { return work() } finally { current = before } }
-  const waitFor = at => { if (at === Infinity) throw new JavaError('This waits for something that never comes', rt.line); if (at > rt.now()) rt.pass(at - rt.now()) }
+  const never = () => { throw new JavaError('This waits for something that never comes', rt.line) }
+  const waitFor = at => { if (at === Infinity) never(); if (at > rt.now()) rt.pass(at - rt.now()) }
   const wrapped = (name, cause) => rt.throwObject(rt.makeException(name, rt.str(cause), { cause }))
   const ms = (n, unit) => num(n) * UNITS[unit?.name ?? 'MILLISECONDS']
 
@@ -79,9 +79,12 @@ export function installThreads(rt) {
 
   // ---- Futures ----
   const future = (out, more = {}) => new Native('Future', { ...out, ...more })
+  /** Waits until it's done. Others may have to do something for that, if the app has a stage (see spring/stage.js). */
+  const finish = f => { if (f.done === Infinity && !rt.waitUntil?.(() => f.done < Infinity)) never(); waitFor(f.done) }
   function get(f, limit, unit) {
+    if (limit !== undefined && f.done === Infinity) { if (rt.waitUntil) rt.waitUntil(() => f.done < Infinity, ms(limit, unit)); else rt.pass(ms(limit, unit)); if (f.done > rt.now()) raise('TimeoutException', null) }
     if (limit !== undefined && f.done > rt.now() + ms(limit, unit)) { rt.pass(ms(limit, unit)); raise('TimeoutException', null) }
-    waitFor(f.done)
+    finish(f)
     if (f.cancelled) raise('CancellationException')
     if (f.error) wrapped('ExecutionException', f.error)
     return f.value
@@ -98,7 +101,6 @@ export function installThreads(rt) {
   const pool = (most, naming) => new Native('ExecutorService', { most, lanes: [], closed: false, last: 0, naming, id: most ? ++pools : 0 })
   let pools = 0
   function submit(p, work, isCall = true) {
-    if (p.pool) return p.pool.atOnce(() => { const v = call(work); return isCall ? v : null }) // Spring’s own, see spring/stage.js
     if (p.closed) raise('RejectedExecutionException', 'Task rejected, the executor has been shut down')
     let lane = p.lanes.findIndex(at => at <= rt.now())
     if (lane < 0 && (!p.most || p.lanes.length < p.most)) lane = p.lanes.push(0) - 1
@@ -124,32 +126,69 @@ export function installThreads(rt) {
 
   // ---- Futures that go on by themselves ----
   const next = out => new Native('CompletableFuture', out)
-  const ran = (work, by) => next(by ? submit(by, work) : away(() => call(work), rt.now(), thread({ name: 'ForkJoinPool.commonPool-worker-1', daemon: true, done: Infinity })))
+  /** Nobody knows yet when this one will be done, and what comes of it. `waits` is what to do then. */
+  const pending = (type = 'CompletableFuture') => new Native(type, { done: Infinity, value: null, error: null, waits: [] })
+  const settle = (f, more) => {
+    if (f.done <= rt.now()) return false
+    Object.assign(f, { done: rt.now() }, more)
+    f.waits?.splice(0).forEach(go => go())
+    return true
+  }
+  const settleAs = (f, other) => { settle(f, { done: other.done, value: other.value, error: other.error }) }
+  /** What follows from others. If they aren't done yet, it follows later. */
+  function from(all, make) {
+    const open = all.filter(f => f.done === Infinity && f.waits)
+    if (!open.length) return make()
+    const out = pending()
+    let left = open.length
+    const go = () => { if (--left) return; const made = make(); from([made], () => { settleAs(out, made); return made }) }
+    open.forEach(f => f.waits.push(go))
+    return out
+  }
+  const ran = (work, by) => {
+    if (by?.start) return by.start(work)
+    const out = by ? submit(by, work) : away(() => call(work), rt.now(), thread({ name: 'ForkJoinPool.commonPool-worker-1', daemon: true, done: Infinity }))
+    return next(out.error ? { ...out, error: inside(out.error) } : out)
+  }
   /** In a chain, the first exception is wrapped once, and then handed on as it is. */
   const inside = e => (e.cls.name === 'CompletionException' ? e : rt.makeException('CompletionException', rt.str(e), { cause: e }))
-  const then = (f, work) => next(f.error ? { ...f, error: inside(f.error) } : away(() => work(f.value), f.done, current))
-  const either = (f, work) => next(away(() => work(f.error ? null : f.value, f.error ? f.error : null), f.done, current))
-  const join = f => { waitFor(f.done); if (f.error) rt.throwObject(inside(f.error)); return f.value }
+  rt.futures = { pending, settle, from, inside }
+  /** What goes wrong in a step of the chain is wrapped, like what went wrong before. */
+  const step = (work, at) => { const out = away(work, at, current); return next(out.error ? { ...out, error: inside(out.error) } : out) }
+  const then = (f, work) => from([f], () => (f.error ? next({ done: f.done, value: null, error: inside(f.error) }) : step(() => work(f.value), f.done)))
+  const either = (f, work) => from([f], () => step(() => work(f.error ? null : f.value, f.error ? f.error : null), f.done))
+  const join = f => { finish(f); if (f.error) rt.throwObject(inside(f.error)); return f.value }
   const unwrap = f => (f.error?.cls.name === 'CompletionException' && f.error.cause ? { ...f, error: f.error.cause } : f)
-  const also = (f, other, work) => (f.error || other.error ? next({ done: Math.max(f.done, other.done), value: null, error: inside(f.error ?? other.error) }) : next(away(() => work(f.value, other.value), Math.max(f.done, other.done), current)))
-  rt.extraConstruct.CompletableFuture = () => next({ done: Infinity, value: null, error: null })
-  rt.extraStatics.CompletableFuture = {
-    supplyAsync: ran, runAsync: (work, by) => { const f = ran(work, by); f.value = null; return f }, completedFuture: value => next({ done: rt.now(), value, error: null }), failedFuture: error => next({ done: rt.now(), value: null, error }),
-    allOf: (...all) => { const list = all.flatMap(f => f.items ?? [f]); const bad = list.find(f => f.error); return next({ done: Math.max(rt.now(), ...list.map(f => f.done)), value: null, error: bad ? inside(bad.error) : null }) },
-    anyOf: (...all) => { const list = all.flatMap(f => f.items ?? [f]); return next({ ...list.reduce((a, b) => (b.done < a.done ? b : a)) }) },
+  const also = (f, other, work) => from([f, other], () => (f.error || other.error ? next({ done: Math.max(f.done, other.done), value: null, error: inside(f.error ?? other.error) }) : step(() => work(f.value, other.value), Math.max(f.done, other.done))))
+  /** `until` is when patience ends. */
+  const inTime = (f, n, unit, more) => {
+    const until = rt.now() + ms(n, unit)
+    if (f.done === Infinity && f.waits && rt.later) { rt.later(ms(n, unit), () => settle(f, more())); return f }
+    return f.done <= until ? f : next({ done: until, value: null, error: null, ...more() })
   }
-  const settle = (f, more) => { if (isDone(f)) return false; Object.assign(f, { done: rt.now() }, more); return true }
+  rt.extraConstruct.CompletableFuture = () => pending()
+  rt.extraStatics.CompletableFuture = {
+    supplyAsync: ran, runAsync: (work, by) => then(ran(work, by), () => null), completedFuture: value => next({ done: rt.now(), value, error: null }), failedFuture: error => next({ done: rt.now(), value: null, error }),
+    allOf: (...all) => { const list = all.flatMap(f => f.items ?? [f]); return from(list, () => { const bad = list.find(f => f.error); return next({ done: Math.max(rt.now(), ...list.map(f => f.done)), value: null, error: bad ? inside(bad.error) : null }) }) },
+    anyOf: (...all) => {
+      const list = all.flatMap(f => f.items ?? [f])
+      const first = list.reduce((a, b) => (b.done < a.done ? b : a))
+      if (first.done < Infinity) return next({ ...first, error: first.error && inside(first.error) })
+      const out = pending()
+      list.forEach(f => f.waits?.push(() => settleAs(out, { ...f, error: f.error && inside(f.error) })))
+      return out
+    },
+  }
   rt.extraMethods.CompletableFuture = {
     ...plain, get: (f, n, unit) => { try { return get(f, n, unit) } catch (e) { if (e instanceof Thrown && e.obj.cls.name === 'ExecutionException') wrapped('ExecutionException', unwrap(f).error); throw e } },
     join, getNow: (f, other) => (isDone(f) ? join(f) : other), isCompletedExceptionally: f => isDone(f) && Boolean(f.error),
-    copy: f => next({ ...f }), complete: (f, value) => settle(f, { value }), completeExceptionally: (f, error) => settle(f, { error }),
+    copy: f => from([f], () => next({ ...f })), complete: (f, value) => settle(f, { value }), completeExceptionally: (f, error) => settle(f, { error }),
     thenApply: (f, g) => then(f, v => call(g, v)), thenApplyAsync: (f, g) => then(f, v => call(g, v)), thenAccept: (f, g) => then(f, v => { call(g, v) }), thenRun: (f, g) => then(f, () => { call(g) }),
-    thenCompose: (f, g) => { const first = then(f, v => call(g, v)); return first.error ? first : next({ ...first.value, done: Math.max(first.done, first.value.done) }) },
+    thenCompose: (f, g) => { const first = then(f, v => call(g, v)); return from([first], () => (first.error ? first : from([first.value], () => next({ ...first.value, error: first.value.error && inside(first.value.error), done: Math.max(first.done, first.value.done) })))) },
     thenCombine: (f, other, g) => also(f, other, (a, b) => call(g, a, b)),
-    exceptionally: (f, g) => (f.error ? next(away(() => call(g, f.error), f.done, current)) : f), handle: (f, g) => either(f, (v, e) => call(g, v, e)),
-    whenComplete: (f, g) => { const out = either(f, (v, e) => { call(g, v, e) }); return next({ ...f, done: out.done, error: f.error ?? out.error }) },
-    orTimeout: (f, n, unit) => { const until = rt.now() + ms(n, unit); if (f.done <= until) return f; return next({ done: until, value: null, error: rt.makeException('TimeoutException') }) },
-    completeOnTimeout: (f, value, n, unit) => { const until = rt.now() + ms(n, unit); return f.done <= until ? f : next({ done: until, value, error: null }) },
+    exceptionally: (f, g) => from([f], () => (f.error ? step(() => call(g, f.error), f.done) : f)), handle: (f, g) => either(f, (v, e) => call(g, v, e)),
+    whenComplete: (f, g) => from([f], () => { const out = either(f, (v, e) => { call(g, v, e) }); return next({ done: out.done, value: f.value, error: f.error ? inside(f.error) : out.error }) }),
+    orTimeout: (f, n, unit) => inTime(f, n, unit, () => ({ error: rt.makeException('TimeoutException') })), completeOnTimeout: (f, value, n, unit) => inTime(f, n, unit, () => ({ value })),
   }
 
   // ---- Small helpers ----

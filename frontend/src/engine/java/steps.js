@@ -10,6 +10,10 @@ export const msOf = v => (v instanceof Native && v.type === 'Duration' ? v.rank 
 
 const unitOf = on => (on?.t === 'field' && on.on?.name === 'TimeUnit' && UNITS[on.name]) || (on?.t === 'name' && UNITS[on.name]) || null
 const isSleep = node => node.t === 'call' && node.name === 'sleep' && (node.on?.name === 'Thread' || Boolean(unitOf(node.on)))
+/** Calls on something that may take a while: a question to another service, a future, or work that was handed over. By their names, as nobody knows here what they're called on. */
+const LONG = new Set(['retrieve', 'exchange', 'execute', 'executeWithoutResult', 'invoke', 'accept', 'apply'])
+const NOW = new Set(['join', 'get', 'run', 'call', 'proceed'])
+const mayTake = node => isSleep(node) || (node.t === 'call' && Boolean(node.on) && (LONG.has(node.name) || (NOW.has(node.name) && !node.args.length) || (node.name === 'get' && node.args.length === 2)))
 
 /** All the parts of a piece of code, itself included. */
 function* partsOf(x) {
@@ -27,15 +31,17 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
     sleepers = new Set()
     for (const cls of rt.classes.values()) for (const m of cls.methods ?? []) if (m.body) {
       const parts = [...partsOf(m.body)]
-      if (parts.some(isSleep)) sleepers.add(m.name)
+      if (parts.some(mayTake)) sleepers.add(m.name)
       calls.set(m, new Set(parts.filter(p => p.t === 'call').map(p => p.name)))
+      // A lambda goes by the name of the method that it stands for, and that could be any of these.
+      if (parts.some(p => p.t === 'lambda' && [...partsOf(p.body)].some(mayTake))) for (const face of rt.classes.values()) if (face.kind === 'interface') for (const f of face.methods) if (!f.body) sleepers.add(f.name)
     }
     for (let before = -1; before !== sleepers.size;) { before = sleepers.size; for (const [m, names] of calls) if ([...names].some(n => sleepers.has(n))) sleepers.add(m.name) }
   }
   const known = new WeakMap()
   function mayWait(node) {
     if (!sleepers) lookAround()
-    if (!known.has(node)) known.set(node, [...partsOf(node)].some(p => isSleep(p) || (p.t === 'call' && sleepers.has(p.name))))
+    if (!known.has(node)) known.set(node, [...partsOf(node)].some(p => mayTake(p) || (p.t === 'call' && sleepers.has(p.name))))
     return known.get(node)
   }
 
@@ -55,6 +61,19 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
     for (const a of node.args) args.push(yield* value(a, env))
     const { line, name } = node
     rt.line = line
+    const out = yield* called(node, on, args, env)
+    if (rt.now() > rt.began) yield 0 // It took a while. What comes after it happens then, and not now.
+    return out
+  }
+  function* called(node, on, args, env) {
+    const { line, name } = node
+    if (typeof on === 'function' && (on.code || on.steps) && !Object.hasOwn(rt.library.lambdaMethods, name) && !(name in Object.prototype)) return yield* call(on, args)
+    const more = on instanceof Native ? rt.extraSteps[on.type]?.[name] : null
+    if (more) return yield* more(on, ...args)
+    if (on instanceof Native && on.waits && on.done === Infinity && (name === 'join' || name === 'get')) {
+      const limit = args.length === 2 ? num(args[0]) * UNITS[args[1].name] : undefined
+      if (yield { sign: wake => on.waits.push(wake), limit }) rt.raise('TimeoutException', null)
+    }
     if (node.on) {
       const options = on instanceof JObj ? visible(on.cls, name, env.cls) : []
       if (!options.length) return callWith(node, on, args, env)
@@ -158,6 +177,7 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
   /** The same for whatever can be called: a lambda, this::work, or an object with one job to do. */
   function* call(f, args = []) {
     const { code } = f
+    if (f.steps) return yield* f.steps()
     if (!code) return rt.fn(f)(...args)
     if (code.on) {
       const options = visible(code.on.cls, code.name, code.env.cls)
@@ -172,4 +192,5 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
     return done?.k === 'return' ? done.v : undefined
   }
   rt.steps = { method, call }
+  rt.extraSteps = {} // methods of the library that call back, by type and name, as generators
 }

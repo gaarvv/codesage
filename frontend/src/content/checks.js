@@ -25,7 +25,7 @@ export function contains(whole, part) {
  *   has      something the answer must contain
  *   that     a function that looks at the reply (and at what was kept) and returns a complaint, or nothing
  *   keep     a function that remembers something from the reply for later requests
- * An address can be a function of what was kept.
+ * An address can be a function of what was kept. ['WAIT 2s'] lets time pass between two requests.
  */
 export const asks = (name, ...calls) => sends(name, calls, http => http)
 /** Adds a sentence that explains what a check does, for the list of test cases. */
@@ -34,11 +34,12 @@ export const telling = (given, check) => ({ ...check, given })
 export const browses = (name, ...calls) => sends(name, calls, http => createBrowser(http).send)
 const sends = (name, calls, by) => ({
   name,
-  run: async ({ http: request, assert }) => {
+  run: async ({ http: request, assert, forward }) => {
     const kept = {}
     const http = by(request)
     for (const [line, want = {}] of calls) {
       const [method, url] = (typeof line === 'function' ? line(kept) : line).split(/ (.*)/)
+      if (method === 'WAIT') { await forward(parseFloat(url) * 1000); continue }
       const { as, bearer, form, from, token, goes, status = 200, that, keep } = want
       const send = typeof want.send === 'function' ? want.send(kept) : want.send
       const headers = { ...(typeof want.headers === 'function' ? want.headers(kept) : want.headers), ...(as && { Authorization: `Basic ${btoa(as.join(':'))}` }), ...(bearer && { Authorization: `Bearer ${typeof bearer === 'function' ? bearer(kept) : bearer}` }) }

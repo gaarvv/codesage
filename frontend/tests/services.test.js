@@ -101,7 +101,7 @@ describe('timers in Java', () => {
   it.each([
     ['@Scheduled(fixedDelay = 1000)', 5100, 6], ['@Scheduled(fixedRate = 2 * 1000)', 5100, 3], ['@Scheduled(fixedDelayString = "${every:1000}", initialDelay = 3000)', 5100, 3], ['', 5000, 0],
   ])('%s, for %d ms', async (scheduled, ms, rounds) => expect(await count(scheduled, ms)).toBe(rounds))
-  it.each([['@Scheduled', /Exactly one of the/], ['@Scheduled(cron = "0 3 * * *")', /no cron in here/]])('complains about %s', async (scheduled, message) => expect(await count(scheduled, 10)).toMatch(message))
+  it.each([['@Scheduled', /Exactly one of the/], ['@Scheduled(cron = "0 3 * * *")', /must consist of 6 fields \(found 5/]])('complains about %s', async (scheduled, message) => expect(await count(scheduled, 10)).toMatch(message))
 
   it('goes on after an exception, and says so', async () => {
     const out = await spring.grade({ level: { kind: 'spring', services: ['shop'], given: [], checks: [{ name: 'it', async run(t) { await t.forward(2500); t.assert.equal((await t.http('GET', '/rounds')).body, 3) } }] }, files: { 'shop/Shop.java': app('@Scheduled(fixedDelay = 1000)')['shop/Shop.java'].replace('rounds++;', 'rounds++; throw new IllegalStateException("Oh no");') } })

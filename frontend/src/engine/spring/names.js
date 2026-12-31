@@ -3,15 +3,20 @@ import { CRYPTO_TYPES } from '../java/crypto.js'
 import { TIME_TYPES } from '../java/time.js'
 import { HEALTH_TYPES } from './actuator.js'
 import { ADVICE, ASPECT_TYPES } from './aspects.js'
+import { CACHE_TYPES } from './caches.js'
+import { CRON_TYPES } from './cron.js'
 import { DATA_TYPES, REPOSITORIES } from './data.js'
+import { EVENT_PRELUDE, EVENT_TYPES } from './events.js'
 import { FILTER_TYPES } from './filters.js'
 import { JSON_TYPES } from './json.js'
 import { KAFKA_TYPES } from './kafka.js'
 import { METRIC_TYPES } from './metrics.js'
 import { REDIS_TYPES } from './redis.js'
 import { REST_TYPES } from './rest.js'
+import { RETRY_TYPES } from './retries.js'
 import { RULE_TYPES } from './rules.js'
 import { SECURITY_TYPES } from './security.js'
+import { STAGE_PRELUDE, STAGE_TYPES } from './stage.js'
 import { IN_TESTS, TEST_ANNOTATIONS, TEST_TYPES } from './tests.js'
 import { TRANSACTION_TYPES } from './transactions.js'
 
@@ -51,9 +56,9 @@ export const KNOWN = {
     'Autowired', 'Bean', 'Primary', 'Transactional', 'Valid', 'Validated', 'NotNull', 'NotBlank', 'NotEmpty', 'Min', 'Max', 'Positive', 'PositiveOrZero', 'Size', 'Email', 'Pattern',
     'Negative', 'NegativeOrZero', 'DecimalMin', 'DecimalMax', 'Future', 'FutureOrPresent', 'Past', 'PastOrPresent', 'AssertTrue', 'AssertFalse', 'Constraint',
     'Entity', 'Table', 'Id', 'GeneratedValue', 'Column', 'Enumerated', 'ManyToOne', 'OneToOne', 'OneToMany', 'JoinColumn', 'EntityGraph', 'Version', 'Transient', 'Value', 'Qualifier', 'Order', 'Query', 'Modifying', 'Param', 'Lock',
-    'EnableWebSecurity', 'EnableMethodSecurity', 'PreAuthorize', 'PostAuthorize', 'AuthenticationPrincipal', 'CrossOrigin', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Profile', 'ConfigurationProperties', 'ConfigurationPropertiesScan', 'EnableConfigurationProperties', 'DefaultValue', ...TEST_ANNOTATIONS, 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
+    'EnableWebSecurity', 'EnableMethodSecurity', 'PreAuthorize', 'PostAuthorize', 'AuthenticationPrincipal', 'CrossOrigin', 'Scheduled', 'EnableScheduling', 'KafkaListener', 'Header', 'Payload', 'EnableCaching', 'Cacheable', 'CacheEvict', 'CachePut', 'Caching', 'CacheConfig', 'Async', 'EnableAsync', 'EventListener', 'TransactionalEventListener', 'Retryable', 'ConcurrencyLimit', 'EnableResilientMethods', 'Profile', 'ConfigurationProperties', 'ConfigurationPropertiesScan', 'EnableConfigurationProperties', 'DefaultValue', ...TEST_ANNOTATIONS, 'JsonIgnore', 'JsonProperty', 'PostConstruct', 'PreDestroy', 'Scope', 'Aspect', 'Pointcut', ...ADVICE, 'Override', 'FunctionalInterface', 'Deprecated', 'SuppressWarnings',
   ]),
-  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, 'HealthIndicator', 'AbstractHealthIndicator', 'MDC', 'Environment', 'SpringApplication', 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
+  types: new Set([...REPOSITORIES, ...DATA_TYPES, ...SECURITY_TYPES, ...REDIS_TYPES, ...REST_TYPES, ...KAFKA_TYPES, ...ASPECT_TYPES, ...FILTER_TYPES, ...RULE_TYPES, ...TRANSACTION_TYPES, ...JSON_TYPES, ...TEST_TYPES, ...METRIC_TYPES, ...HEALTH_TYPES, ...CACHE_TYPES, ...CRON_TYPES, ...EVENT_TYPES, ...RETRY_TYPES, ...STAGE_TYPES, ...Object.keys(EVENT_PRELUDE), ...Object.keys(STAGE_PRELUDE), 'HealthIndicator', 'AbstractHealthIndicator', 'MDC', 'Environment', 'SpringApplication', 'Ordered', 'ObjectProvider', ...TIME_TYPES, ...CRYPTO_TYPES, 'ResponseEntity', 'HttpStatus', 'ProblemDetail', 'URI', 'CommandLineRunner', 'GenerationType', 'EnumType', 'HttpHeaders', 'FetchType', 'CascadeType', 'Propagation', 'Isolation', 'LockModeType', 'FieldError', 'BindingResult']),
   inTests: IN_TESTS,
 }
 
@@ -103,14 +108,20 @@ export const MORE_IMPORTS = [
   [/\b(CannotCreateTransaction|IllegalTransactionState|NestedTransactionNotSupported|Transaction)Exception\b/, ['org.springframework.transaction.*']],
   [/@Order\b/, ['org.springframework.core.annotation.Order']],
   [/@(Scheduled|EnableScheduling|Async|EnableAsync)\b/, ['org.springframework.scheduling.annotation.*']],
-  [/@EventListener\b|\bApplicationEventPublisher\b/, ['org.springframework.context.ApplicationEventPublisher', 'org.springframework.context.event.EventListener']],
+  [/@EventListener\b|\bApplication(EventPublisher|Event|Listener|Context)\b/, ['ApplicationEventPublisher', 'ApplicationEvent', 'ApplicationListener', 'ApplicationContext', 'event.EventListener'].map(n => `org.springframework.context.${n}`)],
   [/\bApplication(Ready|Started)Event\b/, ['org.springframework.boot.context.event.*']],
-  [/\bContextClosedEvent\b/, ['org.springframework.context.event.ContextClosedEvent']],
+  [/\bContext(Closed|Refreshed)Event\b/, ['org.springframework.context.event.ContextClosedEvent', 'org.springframework.context.event.ContextRefreshedEvent']],
+  [/\bAsyncUncaughtExceptionHandler\b/, ['org.springframework.aop.interceptor.AsyncUncaughtExceptionHandler']],
   [/@TransactionalEventListener\b/, ['org.springframework.transaction.event.*']],
   [/@(Retryable|ConcurrencyLimit|EnableResilientMethods)\b/, ['org.springframework.resilience.annotation.*']],
   [/\bInvocationRejectedException\b/, ['org.springframework.resilience.InvocationRejectedException']],
   [/\bRetry(Template|Policy|Exception)\b/, ['RetryTemplate', 'RetryPolicy', 'RetryException'].map(n => `org.springframework.core.retry.${n}`)],
-  [/\bCacheManager\b|\bCache\b/, ['org.springframework.cache.*']],
+  [/\bCacheManager\b|\bCache\b/, ['org.springframework.cache.Cache', 'org.springframework.cache.CacheManager']],
+  [/\bCaffeineCacheManager\b/, ['org.springframework.cache.caffeine.CaffeineCacheManager']],
+  [/\bCaffeine\b/, ['com.github.benmanes.caffeine.cache.Caffeine']],
+  [/\bConcurrentMapCacheManager\b/, ['org.springframework.cache.concurrent.ConcurrentMapCacheManager']],
+  [/@CacheConfig\b/, ['org.springframework.cache.annotation.CacheConfig']],
+  [/\b(AsyncTaskExecutor|SimpleAsyncTaskExecutor|TaskDecorator|TaskExecutor)\b/, ['AsyncTaskExecutor', 'SimpleAsyncTaskExecutor', 'TaskDecorator', 'TaskExecutor'].map(n => `org.springframework.core.task.${n}`)],
   [/@Caching\b/, ['org.springframework.cache.annotation.Caching']],
   [/\bCronExpression\b/, ['org.springframework.scheduling.support.CronExpression']],
   [/\bTaskRejectedException\b/, ['org.springframework.core.task.TaskRejectedException']],

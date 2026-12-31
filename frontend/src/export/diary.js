@@ -45,7 +45,8 @@ function asJava(v, doubles = []) {
 const javaOf = v => (typeof v === 'string' ? ['String', quoted(v)] : typeof v === 'boolean' ? ['Boolean', v] : !Number.isInteger(v) ? ['Double', v] : Math.abs(v) < 2 ** 31 ? ['Integer', v] : ['Long', `${v}L`])
 
 const VERBS = { GET: 'get', POST: 'post', PUT: 'put', PATCH: 'patch', DELETE: 'delete' }
-function step({ method, url, body, headers = {}, status, reply: said, quoted: inQuotes, doubles }, again, today) {
+function step({ wait, method, url, body, headers = {}, status, reply: said, quoted: inQuotes, doubles }, again, today) {
+  if (wait) return `    Thread.sleep(${wait + 100});`
   const reply = lasting(said, again?.reply, today)
   // An address with a % in it is ready to be sent. Others are still tidied up on the way.
   const address = /[%{}"]/.test(url) ? `URI.create("http://localhost:" + port + ${quoted(url)})` : quoted(url)
@@ -65,12 +66,12 @@ function step({ method, url, body, headers = {}, status, reply: said, quoted: in
 
 /** What a check did, as a JUnit test. Only requests can be told: whatever else a check looks at stays on CodeSage. */
 const asked = t => (t?.trace ?? []).filter(x => !x.start) // How the app was started stands above the class.
-const isTold = t => t.ok && asked(t).length > 0 && asked(t).every(x => VERBS[x.method] && x.status !== undefined && x.reply !== null)
+const isTold = t => t.ok && asked(t).some(x => x.url) && asked(t).every(x => (x.wait ? x.wait <= 5000 : VERBS[x.method] && x.status !== undefined && x.reply !== null))
 
 function testFile({ task, tests, again, name, given, today }) {
   const told = tests.filter(isTold)
   if (!told.length) return null
-  const changes = told.some(t => asked(t).some(x => x.method !== 'GET'))
+  const changes = told.some(t => asked(t).some(x => x.wait || x.method !== 'GET'))
   const linesOf = list => list.flatMap(g => g.code.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')))
   const texts = given.filter(g => g.name.endsWith('.properties'))
   const settings = linesOf(texts.filter(g => !FOR_PROFILE.test(g.name)))
@@ -81,7 +82,7 @@ function testFile({ task, tests, again, name, given, today }) {
   const settingsOf = t => (task.tests ?? []).find(x => x.name === t.name)?.settings
   const usual = told.filter(t => !settingsOf(t))
   const special = told.filter(settingsOf)
-  const method = t => `  @Test\n  @DisplayName(${quoted(plainText(t.name))})\n  void ${unique(methodName(t.name))}() {\n${asked(t).map((s, i) => step(s, asked(again.find(x => x.name === t.name))[i], today)).join('\n')}\n  }`
+  const method = t => `  @Test\n  @DisplayName(${quoted(plainText(t.name))})\n  void ${unique(methodName(t.name))}()${asked(t).some(s => s.wait) ? ' throws InterruptedException' : ''} {\n${asked(t).map((s, i) => step(s, asked(again.find(x => x.name === t.name))[i], today)).join('\n')}\n  }`
   const start = list => `@SpringBootTest(${['webEnvironment = WebEnvironment.RANDOM_PORT', list.length > 0 && `properties = {${list.map(quoted).join(', ')}}`].filter(Boolean).join(', ')})`
   const body = (type, list, own) => `${start(own)}
 ${changes ? '// Every test starts with an app of its own, because they change what it remembers.\n@DirtiesContext(classMode = ClassMode.BEFORE_EACH_TEST_METHOD)\n' : ''}class ${type} {

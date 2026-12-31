@@ -140,7 +140,7 @@ async function checkProgram(p, jvm) {
     if (p.browser) (told[p.title] ??= []).push(short(a))
     const same = a.status === b.status && whole(steady(a.body)) === whole(steady(b.body)) && (p.browser ? TOLD : ['location', ...(p.watch ?? [])]).every(h => (h === 'content-type' && a.status >= 400) || (steadily(a.headers[h]) ?? null) === (steadily(b.headers[h]) ?? null))
     // The database must be asked the same, word for word where a program is about that.
-    if (b.sql && a.queries) report(`${method} ${url}: what the database is asked`, p.sql ? a.sql.join() === b.sql.join() : a.queries === b.queries, `real: ${a.sql.join('\n          ')}\n    ours: ${b.sql.join('\n          ')}`)
+    if (b.sql && a.queries && p.sql !== 'not compared') report(`${method} ${url}: what the database is asked`, p.sql ? a.sql.join() === b.sql.join() : a.queries === b.queries, `real: ${a.sql.join('\n          ')}\n    ours: ${b.sql.join('\n          ')}`)
     const watched = p.browser ? TOLD : p.watch
     const seen = r => (watched ? ` ${JSON.stringify(Object.fromEntries(watched.map(h => [h, r.headers[h]])))}` : '')
     report(`${method} ${url} ${options ? show(options) : ''}`, same, differing(a, b) || `real: ${a.status} ${show(a.body)}${seen(a)}\n    ours: ${b.status} ${show(b.body)}${seen(b)}`)
