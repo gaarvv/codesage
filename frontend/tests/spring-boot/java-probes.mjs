@@ -401,6 +401,26 @@ class Lru<K, V> extends LinkedHashMap<K, V> { private final int max; Lru(int max
   java('a latch, and a value for each thread', `
     CountDownLatch l = new CountDownLatch(2); say(l.getCount(), l.await(50, TimeUnit.MILLISECONDS)); for (int i = 0; i < 2; i++) { new Thread(l::countDown).start(); } l.await(); say(l.getCount());
     ThreadLocal<String> t = ThreadLocal.withInitial(() -> "nobody"); t.set("Ada"); Thread x = new Thread(() -> say(t.get())); x.start(); x.join(); say(t.get()); t.remove(); say(t.get()); say(TimeUnit.MINUTES.toSeconds(2), TimeUnit.SECONDS, TimeUnit.SECONDS.toMillis(3));`),
+  java('java: units of time, and dates with other parts', `
+    LocalDateTime t = LocalDateTime.of(2028, 2, 29, 13, 47, 12);
+    LocalDate d = LocalDate.of(2027, 1, 31);
+    say(t.truncatedTo(ChronoUnit.MINUTES), t.truncatedTo(ChronoUnit.HOURS), t.truncatedTo(ChronoUnit.DAYS), t.truncatedTo(ChronoUnit.HALF_DAYS), t.truncatedTo(ChronoUnit.SECONDS));
+    say(t.toLocalTime().truncatedTo(ChronoUnit.HOURS), Instant.parse("2027-03-03T10:20:30.456Z").truncatedTo(ChronoUnit.SECONDS), Instant.parse("2027-03-03T10:20:30.456Z").truncatedTo(ChronoUnit.DAYS));
+    fails(() -> t.truncatedTo(ChronoUnit.WEEKS));
+    say(t.plusMonths(1), t.minusMonths(13), t.plusYears(1), t.minusYears(4), t.withDayOfMonth(1), t.withHour(0), t.withMinute(5), t.withSecond(59));
+    fails(() -> t.withDayOfMonth(30));
+    fails(() -> t.withHour(24));
+    say(d.plusMonths(1), d.plusYears(1), d.minusYears(3), d.withDayOfMonth(1).plusMonths(1).atStartOfDay(), d.lengthOfMonth(), d.getDayOfYear(), d.isLeapYear(), t.toLocalDate().lengthOfMonth(), t.toLocalDate().isLeapYear(), t.toLocalDate().getDayOfYear());
+    say(t.getDayOfWeek(), t.getDayOfWeek().getValue(), d.getDayOfWeek().getValue());
+    say(ChronoUnit.DAYS.between(d, d.plusMonths(2)), ChronoUnit.WEEKS.between(d, d.plusMonths(2)), ChronoUnit.MONTHS.between(d, LocalDate.of(2027, 3, 30)), ChronoUnit.MONTHS.between(d, LocalDate.of(2027, 3, 31)), ChronoUnit.YEARS.between(d, LocalDate.of(2020, 2, 1)), ChronoUnit.DAYS.between(d, d.minusDays(3)));
+    say(ChronoUnit.MINUTES.between(t, t.plusSeconds(179)), ChronoUnit.HOURS.between(t.plusHours(5), t), ChronoUnit.DAYS.between(t, t.plusHours(47)), ChronoUnit.MONTHS.between(t, t.plusMonths(2).minusSeconds(1)), ChronoUnit.SECONDS.between(Instant.EPOCH, Instant.ofEpochSecond(90)));
+    fails(() -> ChronoUnit.HOURS.between(d, d.plusDays(1)));
+    say(ChronoUnit.MINUTES, ChronoUnit.HALF_DAYS, ChronoUnit.DAYS.name());
+    ZonedDateTime night = LocalDateTime.of(2027, 10, 31, 1, 47).atZone(ZoneId.of("Europe/London"));
+    say(night, night.plusHours(1), night.truncatedTo(ChronoUnit.HOURS), night.plusHours(1).truncatedTo(ChronoUnit.HOURS), night.truncatedTo(ChronoUnit.DAYS));
+    say(night.toOffsetDateTime(), night.plusHours(1).toOffsetDateTime(), night.plusHours(1).toOffsetDateTime().getOffset(), night.toOffsetDateTime().toLocalDateTime(), night.toOffsetDateTime().toInstant());
+    say(ChronoUnit.HOURS.between(night, night.plusDays(1)), ChronoUnit.DAYS.between(night, night.plusDays(1)), night.isBefore(night.plusHours(1)));
+    say(LocalDateTime.of(2027, 3, 28, 1, 30).atZone(ZoneId.of("Europe/London")), LocalDateTime.of(2027, 3, 28, 1, 30).atZone(ZoneId.of("UTC")).toOffsetDateTime(), LocalDateTime.of(2027, 3, 28, 1, 30, 5).atZone(ZoneId.of("Asia/Kolkata")).toOffsetDateTime());`),
 ]
 
 

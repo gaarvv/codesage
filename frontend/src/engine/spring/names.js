@@ -144,6 +144,7 @@ export const MORE_IMPORTS = [
   [/\bHttpMessageNotReadableException\b/, ['org.springframework.http.converter.HttpMessageNotReadableException']],
   [/\b(Callable|Executor\w*|\w*(Execution|Completion|Timeout)Exception|TimeUnit|CountDownLatch|CompletableFuture|Future<)/, ['java.util.concurrent.*', 'java.util.concurrent.Future']],
   [/\b\w*(Input|Output)Stream\b/, ['java.io.*', 'java.nio.charset.StandardCharsets']],
+  [/\bChronoUnit\b/, ['java.time.temporal.ChronoUnit']],
   [/\bDateTimeParseException\b/, ['java.time.format.DateTimeParseException']],
   [/@(PostConstruct|PreDestroy)\b/, ['jakarta.annotation.*']],
   [/\bObjectProvider\b/, ['org.springframework.beans.factory.ObjectProvider']],

@@ -1,6 +1,6 @@
 // Dates, times and clocks, the way java.time works. All of them never change.
 import { Native } from './values.js'
-import { isZone, momentOf, offsetAt, offsetText } from './zones.js'
+import { isZone, momentOf, momentsOf, offsetAt, offsetText } from './zones.js'
 
 const DAY = 86400
 const two = n => String(n).padStart(2, '0')
@@ -101,18 +101,56 @@ export function installTime(rt) {
   const dateParts = get => ({ getYear: a => Number(dateText(get(a)).slice(0, 4)), getMonthValue: a => Number(dateText(get(a)).slice(5, 7)), getDayOfMonth: a => Number(dateText(get(a)).slice(8)), getDayOfWeek: a => dayNames[DAYS[(((get(a) + 3) % 7) + 7) % 7]] })
   const timeParts = get => ({ getHour: a => Math.floor(get(a) / 3600), getMinute: a => Math.floor(get(a) / 60) % 60, getSecond: a => get(a) % 60 })
   const months = (days, n) => { const [y, m, d] = dateText(days).split('-').map(Number); const at = y * 12 + m - 1 + n; const last = new Date(Date.UTC(Math.floor(at / 12), (at % 12) + 1, 0)).getUTCDate(); return Date.UTC(Math.floor(at / 12), at % 12, Math.min(d, last)) / 1000 / DAY }
+  const years = (days, n) => months(days, 12 * n)
+  /** The parts of a date that somebody sets to a number of their own. */
+  const onDay = (days, d) => { const text = dateText(days); return dayFrom(null, Number(text.slice(0, 4)), Number(text.slice(5, 7)), d) }
+  const lastOf = days => Number(dateText(months(onDay(days, 1), 1) - 1).slice(8))
+  const isLeap = days => lastOf(dayFrom(null, Number(dateText(days).slice(0, 4)), 2, 1)) === 29
+
+  // ---- Units: MINUTES, HOURS, DAYS ----
+  const LENGTHS = { MILLIS: 0.001, SECONDS: 1, MINUTES: 60, HOURS: 3600, HALF_DAYS: DAY / 2, DAYS: DAY, WEEKS: 7 * DAY, MONTHS: null, YEARS: null }
+  const units = Object.fromEntries(Object.entries(LENGTHS).map(([name, length], rank) => { const show = name[0] + name.slice(1).toLowerCase().replace(/_d/, 'D'); return [name, new Native('ChronoUnit', { name, length, rank, same: `unit:${name}`, show: () => show, json: () => name })] }))
+  rt.extraConstants.ChronoUnit = units
+  /** How many whole units lie between two dates or times? */
+  function between(unit, a, b) {
+    const [from, to] = [a, b].map(t => (t.type === 'LocalDate' ? t.rank * DAY : t.wall ?? t.rank))
+    if (a.type === 'LocalDate' && unit.length !== null && unit.length < DAY || a.type === 'Instant' && (unit.length === null || unit.length > DAY)) rt.raise('UnsupportedTemporalTypeException', `Unsupported unit: ${unit.show()}`)
+    if (unit.length !== null) return Math.trunc((unit.length < DAY ? (a.wall === undefined ? to - from : b.rank - a.rank) : to - from) / unit.length) + 0
+    const split = s => [...dateText(Math.floor(s / DAY)).split('-').map(Number), s - Math.floor(s / DAY) * DAY]
+    const [[y, m, d, s], [y2, m2, d2, s2]] = [split(from), split(to)]
+    const n = (y2 - y) * 12 + m2 - m
+    const rest = (d2 - d) * DAY + s2 - s
+    const whole = n > 0 && rest < 0 ? n - 1 : n < 0 && rest > 0 ? n + 1 : n
+    return unit.name === 'YEARS' ? Math.trunc(whole / 12) + 0 : whole
+  }
+  rt.extraMethods.ChronoUnit = { between, name: u => u.name, ordinal: u => u.rank + 3, compareTo: (a, b) => Math.sign(a.rank - b.rank) }
+  /** 10:47 to HOURS is 10:00. */
+  const cutTo = (seconds, unit) => {
+    if (unit.length === null || unit.length > DAY) rt.raise('UnsupportedTemporalTypeException', 'Unit is too large to be used for truncation')
+    return unit.length < 1 ? Math.floor(seconds * 1000) / 1000 : Math.floor(seconds / unit.length) * unit.length
+  }
+  const offsetDateTime = (at, offset) => { const wall = dateTime(Math.floor(at) + offset); const o = offsetText(offset); return new Native('OffsetDateTime', { rank: at, offset, wall: wall.rank, same: `OffsetDateTime:${at}:${offset}`, show: () => `${wall.show()}${o}`, json: () => `${wall.json()}${o}` }) }
+  const offsetOf = a => new Native('ZoneOffset', { text: offsetText(a.offset), show: () => offsetText(a.offset) })
   Object.assign(rt.extraMethods, {
-    LocalDate: { ...order, isEqual: (a, b) => a.rank === b.rank, ...steps(date, { Days: 1, Weeks: 7 }), plusMonths: (a, n) => date(months(a.rank, n)), minusMonths: (a, n) => date(months(a.rank, -n)), ...dateParts(a => a.rank), atStartOfDay: a => dateTime(a.rank * DAY), atTime: (a, h, m) => dateTime(a.rank * DAY + h * 3600 + m * 60) },
-    LocalTime: { ...order, ...steps(time, { Hours: 3600, Minutes: 60, Seconds: 1 }), ...timeParts(a => a.rank) },
-    LocalDateTime: { ...order, isEqual: (a, b) => a.rank === b.rank, ...steps(dateTime, { Days: DAY, Hours: 3600, Minutes: 60, Seconds: 1 }), plus: (a, d) => dateTime(a.rank + d.rank), minus: (a, d) => dateTime(a.rank - d.rank), ...dateParts(a => Math.floor(a.rank / DAY)), ...timeParts(a => ((a.rank % DAY) + DAY) % DAY), toLocalDate: a => date(Math.floor(a.rank / DAY)), toLocalTime: a => time(a.rank), atZone: (a, z) => zoned(momentOf(z.text, a.rank), z.text), toInstant: a => instant(a.rank) },
+    OffsetDateTime: { ...order, isEqual: (a, b) => a.rank === b.rank, toInstant: a => instant(a.rank), toLocalDateTime: a => dateTime(a.wall), getOffset: offsetOf, toEpochSecond: a => Math.floor(a.rank) },
+    LocalDate: { plusYears: (a, n) => date(years(a.rank, n)), minusYears: (a, n) => date(years(a.rank, -n)), withDayOfMonth: (a, d) => date(onDay(a.rank, d)), lengthOfMonth: a => lastOf(a.rank), isLeapYear: a => isLeap(a.rank), getDayOfYear: a => a.rank - dayFrom(null, Number(dateText(a.rank).slice(0, 4)), 1, 1) + 1, ...order, isEqual: (a, b) => a.rank === b.rank, ...steps(date, { Days: 1, Weeks: 7 }), plusMonths: (a, n) => date(months(a.rank, n)), minusMonths: (a, n) => date(months(a.rank, -n)), ...dateParts(a => a.rank), atStartOfDay: a => dateTime(a.rank * DAY), atTime: (a, h, m) => dateTime(a.rank * DAY + h * 3600 + m * 60) },
+    LocalTime: { truncatedTo: (a, u) => time(cutTo(a.rank, u)), ...order, ...steps(time, { Hours: 3600, Minutes: 60, Seconds: 1 }), ...timeParts(a => a.rank) },
+    LocalDateTime: {
+      truncatedTo: (a, u) => dateTime(cutTo(a.rank, u)),
+      ...Object.fromEntries([['Months', months], ['Years', years]].flatMap(([name, go]) => [[`plus${name}`, 1], [`minus${name}`, -1]].map(([method, way]) => [method, (a, n) => dateTime(go(Math.floor(a.rank / DAY), way * n) * DAY + a.rank - Math.floor(a.rank / DAY) * DAY)]))),
+      withDayOfMonth: (a, d) => dateTime(onDay(Math.floor(a.rank / DAY), d) * DAY + a.rank - Math.floor(a.rank / DAY) * DAY),
+      withHour: (a, h) => dateTime(a.rank + (within(null, 'HourOfDay', h, 0, 23) - (Math.floor(a.rank / 3600) - Math.floor(a.rank / DAY) * 24)) * 3600),
+      withMinute: (a, m) => dateTime(a.rank + (within(null, 'MinuteOfHour', m, 0, 59) - (Math.floor(a.rank / 60) - Math.floor(a.rank / 3600) * 60)) * 60),
+      withSecond: (a, s) => dateTime(a.rank + within(null, 'SecondOfMinute', s, 0, 59) - (a.rank - Math.floor(a.rank / 60) * 60)),
+      ...order, isEqual: (a, b) => a.rank === b.rank, ...steps(dateTime, { Days: DAY, Hours: 3600, Minutes: 60, Seconds: 1 }), plus: (a, d) => dateTime(a.rank + d.rank), minus: (a, d) => dateTime(a.rank - d.rank), ...dateParts(a => Math.floor(a.rank / DAY)), ...timeParts(a => ((a.rank % DAY) + DAY) % DAY), toLocalDate: a => date(Math.floor(a.rank / DAY)), toLocalTime: a => time(a.rank), atZone: (a, z) => zoned(momentOf(z.text, a.rank), z.text), toInstant: a => instant(a.rank) },
     ZonedDateTime: {
       ...order, isEqual: (a, b) => a.rank === b.rank,
       ...Object.fromEntries([['Days', DAY], ['Weeks', 7 * DAY]].flatMap(([name, unit]) => [[`plus${name}`, (a, n) => zoned(momentOf(a.zone, a.wall + n * unit), a.zone)], [`minus${name}`, (a, n) => zoned(momentOf(a.zone, a.wall - n * unit), a.zone)]])), // A day is a day, also if the clocks change.
       ...Object.fromEntries([['Hours', 3600], ['Minutes', 60], ['Seconds', 1]].flatMap(([name, unit]) => [[`plus${name}`, (a, n) => zoned(a.rank + n * unit, a.zone)], [`minus${name}`, (a, n) => zoned(a.rank - n * unit, a.zone)]])),
       plus: (a, d) => zoned(a.rank + d.rank, a.zone), minus: (a, d) => zoned(a.rank - d.rank, a.zone), ...dateParts(a => Math.floor(a.wall / DAY)), ...timeParts(a => ((a.wall % DAY) + DAY) % DAY),
-      toLocalDate: a => date(Math.floor(a.wall / DAY)), toLocalTime: a => time(a.wall), toLocalDateTime: a => dateTime(a.wall), toInstant: a => instant(a.rank), toEpochSecond: a => Math.floor(a.rank), getZone: a => placeOf(a.zone), getOffset: a => new Native('ZoneOffset', { text: offsetText(a.offset), show: () => offsetText(a.offset) }), withZoneSameInstant: (a, z) => zoned(a.rank, z.text),
+      toLocalDate: a => date(Math.floor(a.wall / DAY)), toLocalTime: a => time(a.wall), toLocalDateTime: a => dateTime(a.wall), toInstant: a => instant(a.rank), toEpochSecond: a => Math.floor(a.rank), getZone: a => placeOf(a.zone), getOffset: offsetOf, toOffsetDateTime: a => offsetDateTime(a.rank, a.offset), truncatedTo: (a, u) => { const wall = cutTo(a.wall, u); return zoned(momentsOf(a.zone, wall).find(at => at === wall - a.offset) ?? momentOf(a.zone, wall), a.zone) }, withZoneSameInstant: (a, z) => zoned(a.rank, z.text),
     },
-    Instant: { ...order, ...steps(instant, { Seconds: 1 }), plus: (a, d) => instant(a.rank + d.rank), minus: (a, d) => instant(a.rank - d.rank), plusMillis: (a, n) => instant(a.rank + n / 1000), minusMillis: (a, n) => instant(a.rank - n / 1000), getEpochSecond: a => Math.floor(a.rank), toEpochMilli: a => Math.round(a.rank * 1000), atZone: (a, z) => zoned(a.rank, z.text) },
+    Instant: { truncatedTo: (a, u) => instant(cutTo(a.rank, u)), ...order, ...steps(instant, { Seconds: 1 }), plus: (a, d) => instant(a.rank + d.rank), minus: (a, d) => instant(a.rank - d.rank), plusMillis: (a, n) => instant(a.rank + n / 1000), minusMillis: (a, n) => instant(a.rank - n / 1000), getEpochSecond: a => Math.floor(a.rank), toEpochMilli: a => Math.round(a.rank * 1000), atZone: (a, z) => zoned(a.rank, z.text) },
     Duration: { ...order, toMinutes: d => Math.trunc(d.rank / 60), toHours: d => Math.trunc(d.rank / 3600), toDays: d => Math.trunc(d.rank / DAY), getSeconds: d => Math.floor(d.rank), toSeconds: d => Math.floor(d.rank), toMillis: d => Math.round(d.rank * 1000), isNegative: d => d.rank < 0, isZero: d => d.rank === 0 },
     Clock: { instant: c => instant(c.read()), millis: c => Math.round(c.read() * 1000), withZone: (c, z) => clock(c.show(), c.read, z.text), getZone: c => placeOf(zoneOf(c)) },
   })
@@ -120,4 +158,4 @@ export function installTime(rt) {
   return read
 }
 
-export const TIME_TYPES = ['LocalDate', 'LocalTime', 'LocalDateTime', 'ZonedDateTime', 'Instant', 'Duration', 'Clock', 'ZoneId', 'ZoneOffset', 'DayOfWeek', 'UUID']
+export const TIME_TYPES = ['LocalDate', 'LocalTime', 'LocalDateTime', 'ZonedDateTime', 'Instant', 'Duration', 'Clock', 'ZoneId', 'ZoneOffset', 'DayOfWeek', 'ChronoUnit', 'OffsetDateTime', 'UUID']

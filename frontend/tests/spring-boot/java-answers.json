@@ -467,5 +467,23 @@
   "Ada",
   "nobody",
   "120 SECONDS 3000"
+ ],
+ "java: units of time, and dates with other parts": [
+  "2028-02-29T13:47 2028-02-29T13:00 2028-02-29T00:00 2028-02-29T12:00 2028-02-29T13:47:12",
+  "13:00 2027-03-03T10:20:30Z 2027-03-03T00:00:00Z",
+  "UnsupportedTemporalTypeException: Unit is too large to be used for truncation",
+  "2028-03-29T13:47:12 2027-01-29T13:47:12 2029-02-28T13:47:12 2024-02-29T13:47:12 2028-02-01T13:47:12 2028-02-29T00:47:12 2028-02-29T13:05:12 2028-02-29T13:47:59",
+  "DateTimeException: Invalid date 'FEBRUARY 30'",
+  "DateTimeException: Invalid value for HourOfDay (valid values 0 - 23): 24",
+  "2027-02-28 2028-01-31 2024-01-31 2027-02-01T00:00 31 31 false 29 true 60",
+  "TUESDAY 2 7",
+  "59 8 1 2 -6 -3",
+  "2 -5 1 1 90",
+  "UnsupportedTemporalTypeException: Unsupported unit: Hours",
+  "Minutes HalfDays DAYS",
+  "2027-10-31T01:47+01:00[Europe/London] 2027-10-31T01:47Z[Europe/London] 2027-10-31T01:00+01:00[Europe/London] 2027-10-31T01:00Z[Europe/London] 2027-10-31T00:00+01:00[Europe/London]",
+  "2027-10-31T01:47+01:00 2027-10-31T01:47Z Z 2027-10-31T01:47 2027-10-31T00:47:00Z",
+  "25 1 true",
+  "2027-03-28T02:30+01:00[Europe/London] 2027-03-28T01:30Z 2027-03-28T01:30:05+05:30"
  ]
 }
