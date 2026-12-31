@@ -1054,14 +1054,15 @@ class Belt {
 }
 `,
   'Jobs.java': `/**
- * All changes to jobs. The database has one row for each job, and many porters want to change it.
- *
- * Step 2: An update that says which job it expects to find is one single step. Whoever comes second changes nothing:
+ * All changes to jobs. A Job has no setters: many porters want to change the same row, so each change is an update, like this one:
  *
  * @Modifying
  * @Transactional
- * @Query("update Job j set j.state = RUNNING, … where j.id = :id and j.state = WAITING")
- * int claim(Long id, …);   // 1: it's yours. 0: somebody was quicker.
+ * @Query("update Job j set j.state = DONE, … where j.id = :id")
+ * int finish(Long id, …);   // How many rows were changed.
+ *
+ * From step 2 on, each of them also says which job it expects to find: … where j.id = :id and j.state = WAITING.
+ * That's one single step in the database. 1: it was like that, and now it's yours. 0: somebody was quicker.
  */
 interface Jobs extends JpaRepository<Job, Long> {
   // TODO
@@ -1090,7 +1091,7 @@ class Porters {
    * Does the next job. false: there's nothing to do right now.
    *
    * Step 1: Take the waiting job with the highest priority, and of those the oldest. Let its Handler do it.
-   * Then it's DONE, with its result, and finishedAt is now.
+   * Then it's DONE, with its result, and finishedAt is now. (A handler may throw an Exception. For now, write it into the log.)
    *
    * Step 2: First put the porter's name on it: RUNNING, attempt and ticket one higher, heldUntil = now + settings.hold().
    * If somebody else was quicker, look for another one.

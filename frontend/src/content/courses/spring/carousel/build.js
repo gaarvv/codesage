@@ -182,7 +182,11 @@ class Ghost implements Handler {
       watch.forward(40);
       porters.getObject().rescue();
       watch.forward(60);
-      porters.getObject().next("Ben");
+      try {
+        porters.getObject().next("Ben");
+      } catch (PorterDown e) {
+        // Ben fell over, and still has the job.
+      }
       if (work.payload().equals("fails")) {
         throw new IllegalStateException("What a day");
       }
@@ -191,6 +195,9 @@ class Ghost implements Handler {
         diary.runs.add("the ghost goes on");
       }
       return "by the ghost";
+    }
+    if (work.payload().equals("too early")) {
+      throw new PorterDown("Ben is in the middle of it");
     }
     return "by the second one";
   }
@@ -408,7 +415,7 @@ export default {
     '**One after the other, and all at once.** The gate may only close when all suitcases are on board. So a job can wait for others: it’s `BLOCKED` until they’re done, and then it gets what came out of them. That’s how small jobs become big plans.',
   ],
   tips: [
-    '`handlers.find(suitcase.type())` throws if nobody knows it, so call it before you save. For the next job, Spring Data can read a long name: `findFirstByStateAndRunAtLessThanEqualOrderByPriorityDescIdAsc(State state, Instant now)`. The job is changed with an update in `Jobs`, or for now with setters of your own: in step 2, you’ll throw them away.',
+    '`handlers.find(suitcase.type())` throws if nobody knows it, so call it before you save. For the next job, Spring Data can read a long name: `findFirstByStateAndRunAtLessThanEqualOrderByPriorityDescIdAsc(State state, Instant now)`. A `Job` has no setters, and that’s on purpose: whatever happens to it is an update in `Jobs`, such as `update Job j set j.state = DONE, j.result = :result, j.finishedAt = :now where j.id = :id`. And `handle` may throw an `Exception`: for now, catch it and write it into the log. In step 3, you’ll do something about it.',
     'In `Jobs`: `@Modifying @Transactional @Query("update Job j set j.state = RUNNING, j.porter = :porter, … where j.id = :id and j.state = WAITING")`, and the method gives back an `int`. With 1, the job is yours. With 0, start again from the top, in a `while (true)`. Then read the job again with `findById`: your object still has the old values. And don’t put `@Transactional` above `next`: the work would then be inside of it.',
     'Two updates more: one for “done”, and one for “again at …”. The pause is `pause * 2^(attempt - 1)`, at most `longest`. Work it out with `Math.pow` as a `double`, then nothing overflows. For the luck: `ThreadLocalRandom.current().nextDouble()` is between 0 and 1. A message can be `null`, or longer than the 500 letters that fit in.',
     'If `job.getAttempt() >= settings.attempts()`, it’s `LOST`, otherwise it’s tried again. `catch (Hopeless e)` has to stand above `catch (Exception e)`. To put it back is an update that only fits a job that’s `LOST`: it sets the attempt to 0, and `runAt` to now. If it changed nothing, the answer is `false`.',
@@ -453,7 +460,7 @@ export default {
         judged('Not before eight', put('echo', 'hello', { in: 3600 }), NOTHING, later(3599), NOTHING, later(1), does(), runs('hello')),
       ),
       ...careful(
-        judged('Never longer than a minute', pauses(4, 30, 60), pauses(12, 30, 60), pauses(200, 30, 60)),
+        judged('Never longer than a minute', pauses(4, 30, 60), pauses(12, 30, 60), pauses(32, 30, 60), pauses(64, 30, 60)),
         judged('Not everybody comes back in the same second', ['GET /judge/pauses/3?times=50', { that: ({ body }) => (new Set(body).size > 20 && Math.min(...body) < 27 && Math.max(...body) > 33 ? null : `The pauses should be spread between 20 and 40 s, but the shortest of 50 was ${Math.min(...body)} s, and the longest ${Math.max(...body)} s`) }]),
         judged('The others go on meanwhile', put('flaky', '1', { priority: 9 }), put('echo', 'one'), does(), does(), NOTHING, is(1, { state: 'WAITING' }), is(2, { state: 'DONE' })),
         telling('One handler throws an exception without a message, and one has a message of 2,000 letters. In the column, there’s room for 500.', judged('Some say nothing, and some never stop', put('broken', 'silent'), put('broken', 'talkative'), does(), does(), is(1, { state: 'WAITING', lastError: /./ }), is(2, { state: 'WAITING', lastError: /^Why\? Why\? / }))),
@@ -482,6 +489,7 @@ export default {
         judged('The job that knocks everybody over', put('broken', 'down', { priority: 9 }), put('echo', 'one'), does('fell over'), later(31), rescues(1), later(60), does('fell over'), later(31), rescues(1), later(60), does('fell over'), later(31), rescues(1), is(1, { state: 'LOST', attempt: 3 }), later(60), does(), NOTHING, runs('attempt 1', 'attempt 2', 'attempt 3', 'one')),
         judged('A ghost that fails breaks nothing', put('ghost', 'fails'), does(), is(1, { state: 'DONE', attempt: 2, porter: 'Ben', result: 'by the second one', lastError: null }), later(60), NOTHING),
         telling('It asks `stillHere()`, and the job is Ben’s by now. So it gets a `TooLate`, and nothing after that may happen.', judged('A ghost is told to stop', put('ghost', 'signs'), does(), runs(), is(1, { state: 'DONE', porter: 'Ben', result: 'by the second one' }))),
+        telling('This time, Ben is still in the middle of it when Ada comes back.', judged('A ghost that comes too early', put('ghost', 'too early'), does(), is(1, { state: 'RUNNING', attempt: 2, porter: 'Ben', result: null }))),
         judged('Too slow, but nobody has noticed', put('slow', '40'), does(), is(1, { state: 'DONE', result: 'after 40 s' }), rescues(0)),
         telling('Two copies of the app look for lost porters at the same time.', both('Rescued twice is once too often', u => { order(u, 'broken', 'down'); u.http('POST', '/judge/next'); u.http('POST', '/judge/clock/31') }, [['one copy', u => u.http('POST', '/judge/rescue')], ['the other', u => u.http('POST', '/judge/rescue')]],
           (replies, u) => { const n = replies.reduce((sum, r) => sum + r.body, 0); const { state, attempt } = jobOf(u, 1); return n !== 1 ? `Together, they should have rescued 1 job, but they say ${n}.` : state === 'WAITING' && attempt === 1 ? null : `The job should be WAITING after attempt 1, but it’s ${state} after attempt ${attempt}.` })),

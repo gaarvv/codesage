@@ -71,6 +71,25 @@ export function createRuntime(program) {
   }
   program.types.forEach(declare)
 
+  /** In @Column(length = MOST_LETTERS), the constant counts, not its name. */
+  function settled(v, cls) {
+    if (v?.t === 'array') { v.items = v.items.map(x => settled(x, cls)); return v }
+    if (v?.t === 'annotation') { settleAll(v.value, cls); return v }
+    if (v?.t === 'binary') return { ...v, left: settled(v.left, cls), right: settled(v.right, cls) }
+    if (v?.t !== 'name' && (v?.t !== 'field' || v.on?.t !== 'name')) return v
+    for (let home = v.t === 'name' ? cls : classes.get(v.on.name); home && !home.native; home = v.t === 'name' ? home.outer : null) {
+      const field = home.fields.find(f => f.name === v.name && f.mods.has('final') && (f.mods.has('static') || home.kind === 'interface'))
+      const value = field && settled(home.setup.find(part => part.name === v.name)?.value, home)
+      if (['literal', 'double', 'binary', 'unary'].includes(value?.t)) return value
+    }
+    return v
+  }
+  const settleAll = (annotation, cls) => { for (const key of Object.keys(annotation.args)) annotation.args[key] = settled(annotation.args[key], cls) }
+  for (const cls of [...classes.values()].filter(c => !c.native)) {
+    const all = [cls, ...cls.fields, ...(cls.components ?? []), ...[...cls.methods, ...cls.constructors].flatMap(m => [m, ...m.params])]
+    for (const x of all) x.annotations?.forEach(a => settleAll(a, cls))
+  }
+
   const parentOf = cls => (cls.parentName ? classes.get(cls.parentName) ?? null : null)
   const chain = cls => once(cls, 'chained', () => { const out = []; for (let c = cls; c; c = parentOf(c)) out.push(c); return out })
   const interfacesOf = cls => once(cls, 'faces', () => chain(cls).flatMap(c => c.supers ?? []).flatMap(t => { const i = classes.get(t.name); return i ? [i, ...interfacesOf(i)] : [{ name: t.name, methods: [], supers: [] }] }))
