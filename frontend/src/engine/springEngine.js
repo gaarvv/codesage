@@ -211,7 +211,7 @@ export async function grade({ level, code, files, beat = () => {} }) {
       if (test.refuses || (test.settings && !level.checks)) trace.push(begins(test.settings))
       if (test.refuses) { trace[0].gave = refusing(test, all); return { name, group, ok: true, trace } }
       const fresh = steps => { // every check gets a fresh app and a fresh database
-        const made = startApp(all.list, { settings: test.settings, page: level.page, redis: createRedis() })
+        const made = startApp(all.list, { settings: test.settings, page: level.page, redis: createRedis(), ...(test.at && { world: createWorld({ start: Date.parse(test.at) }) }) })
         const { request } = client(made, all, steps)
         const tell = e => explain(e, all).message
         const driver = javaObjects(made.rt, tell)

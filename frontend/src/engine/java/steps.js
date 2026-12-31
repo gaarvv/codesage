@@ -1,7 +1,7 @@
 // A method that can stop in the middle and go on later. Elsewhere a method runs to its end in one go, and
 // sleeping only moves the clock. Work in the background has to be able to wait, so that others get their
 // turn meanwhile and see what's done so far. Only what may sleep is run in steps; the rest runs as always.
-import { JObj, Native, num, Thrown } from './values.js'
+import { ClassRef, JObj, Native, num, Thrown } from './values.js'
 import { JavaError } from './parser.js'
 
 const UNITS = { NANOSECONDS: 1e-6, MICROSECONDS: 1e-3, MILLISECONDS: 1, SECONDS: 1000, MINUTES: 60_000, HOURS: 3_600_000, DAYS: 86_400_000 }
@@ -73,6 +73,10 @@ export function installSteps(rt, { exec, evaluate, callWith, invokeMethod, assig
     if (on instanceof Native && on.waits && on.done === Infinity && (name === 'join' || name === 'get')) {
       const limit = args.length === 2 ? num(args[0]) * UNITS[args[1].name] : undefined
       if (yield { sign: wake => on.waits.push(wake), limit }) rt.raise('TimeoutException', null)
+    }
+    if (on instanceof ClassRef && on.cls?.methods) {
+      const options = visible(on.cls, name, env.cls).filter(m => m.body && m.mods.has('static'))
+      return options.length ? yield* method(null, pick(options, args, name, line, node.meant), args, line) : callWith(node, on, args, env)
     }
     if (node.on) {
       const options = on instanceof JObj ? visible(on.cls, name, env.cls) : []

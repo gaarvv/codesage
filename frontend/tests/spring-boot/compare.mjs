@@ -9,6 +9,7 @@
 //   npm run check:spring -- tests           only the ones in test-probes.mjs: what JUnit, Mockito, MockMvc and AssertJ say
 //   npm run check:spring -- "~filter"      only the ones with this in their name
 //   npm run check:spring -- background      only the ones in background-probes.mjs: what happens after the answer, or again and again
+//   LESSONS=<file> npm run check:spring -- spring-x   lessons that aren't on the map yet, from the file they're in
 //   npm run check:spring -- redis           only the ones in redis-probes.mjs (needs redis-server)
 //
 // 1. The checks of every lesson, build and test task must pass on a real Spring Boot app.
@@ -49,7 +50,8 @@ const wanted = x => !only.length || only.some(o => x.id === o || x.module === o)
 const inPackage = id => id.replace(/[^a-z0-9]/gi, '').toLowerCase()
 
 const programs = []
-for (const item of joinCourse('spring', spring).values()) {
+const drafts = process.env.LESSONS ? Object.entries((await import(process.env.LESSONS)).default.lessons).map(([id, l]) => ({ id, ...l })) : []
+for (const item of [...joinCourse('spring', spring).values(), ...drafts]) {
   if (!wanted(item) || item.questions || item.file === 'Dockerfile') continue
   const files = item.checks ? Object.entries(item.solution).map(([name, code]) => ({ name, code })) : [{ name: item.file ?? 'App.java', code: item.solution }]
   const extra = (item.checks ?? item.tests).filter(c => !c.hereOnly).flatMap(c => c.with ?? []) // What a check brings along only adds something, so it can be there from the start.
@@ -118,7 +120,7 @@ async function checkProgram(p, jvm) {
       const real = await boot(test.settings)
       if (test.refuses) { report(test.name, Boolean(real.failed), 'the real one has started'); continue }
       if (real.failed) { report(test.name, false, real.failed); continue }
-      try { await test.run({ request: real.request, http: real.request, meanwhile: during(real.request), assert }); report(test.name, true) } catch (e) { report(test.name, false, e.message) }
+      try { await test.run({ request: real.request, http: real.request, meanwhile: during(real.request), forward: sleep, assert }); report(test.name, true) } catch (e) { report(test.name, false, e.message) }
     }
     return
   }

@@ -264,6 +264,10 @@ export const dependencies = (all, postgres, scripts = false) => [
   /springframework\.security\.oauth2/.test(all) && starter('security-oauth2-resource-server'),
   /springframework\.data\.redis/.test(all) && starter('data-redis'),
   /springframework\.cache/.test(all) && starter('cache'),
+  /benmanes\.caffeine|cache\.caffeine/.test(all) && `    <dependency>
+      <groupId>com.github.ben-manes.caffeine</groupId>
+      <artifactId>caffeine</artifactId>
+    </dependency>`,
   /springframework\.kafka/.test(all) && starter('kafka'),
   starter('test', 'test'),
   /springframework\.boot\.webmvc\.test/.test(all) && starter('webmvc-test', 'test'),

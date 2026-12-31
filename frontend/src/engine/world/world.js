@@ -90,13 +90,15 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
     s.up = true
     if (s.app.ticks) await world.forward(50)
   }
-  function pull(s) {
+  /** It goes: politely, so that it may finish what it's doing, or because it `died`. */
+  function pull(s, died) {
     if (!s.up) return
     s.up = false
-    world.drop(s.name)
+    if (died) world.drop(s.name)
     const { app } = s
     s.app = null
     s.leaving = Promise.resolve(app.stop()).then(kept => { s.kept = kept })
+    world.drop(s.name)
     s.leave()
   }
   /** Everybody stops, for good. */
@@ -140,7 +142,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null } = {}
   function die(call) {
     const s = world.find(call.from)
     s.dies = null
-    pull(s)
+    pull(s, true)
     note({ kind: 'dies', from: s.name })
   }
   world.die = name => die({ from: name })

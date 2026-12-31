@@ -88,7 +88,7 @@ function installHttp(rt) {
   const hundreds = (...n) => s => n.includes(Math.floor(s.code / 100))
   rt.extraMethods.HttpStatus = { value: s => s.code, name: s => s.name, getReasonPhrase: s => REASON[s.code], is2xxSuccessful: hundreds(2), is3xxRedirection: hundreds(3), is4xxClientError: hundreds(4), is5xxServerError: hundreds(5), isError: hundreds(4, 5), isSameCodeAs: (s, o) => s.code === o.code }
   rt.extraStatics.ResponseEntity = {
-    ok: (...a) => (a.length ? entity(200, a[0]) : builder(200)), status: s => builder(codeOf(s)), notFound: () => builder(404), noContent: () => builder(204), badRequest: () => builder(400),
+    ok: (...a) => (a.length ? entity(200, a[0]) : builder(200)), status: s => builder(codeOf(s)), notFound: () => builder(404), noContent: () => builder(204), badRequest: () => builder(400), ofNullable: v => (v === null ? entity(404) : entity(200, v)),
     accepted: () => builder(202), internalServerError: () => builder(500), unprocessableContent: () => builder(422), created: uri => builder(201, { location: rt.str(uri) }),
     of: o => (o instanceof Native && o.type === 'ProblemDetail' ? new Native('BodyBuilder', { code: o.code, headers: {}, given: o }) : o.value === null ? entity(404) : entity(200, o.value)),
   }

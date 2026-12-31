@@ -98,11 +98,13 @@ export function createStage(rt, { world, name, db, settings, constant, setting, 
   const idle = p => p.workers.filter(w => !w.busy).sort((a, b) => a.free - b.free || a.n - b.n)
   function work(p, w, job) {
     w.busy = true
-    w.job = perform(job.steps(), w.thread, (e, value) => {
+    const now = perform(job.steps(), w.thread, (e, value) => {
       w.job = null
       job.done(e, value)
       at(0, () => { const next = p.queue.shift(); if (next) work(p, w, next); else { w.busy = false; w.free = rt.now() } })
     })
+    now.pool = p
+    if (open.has(now)) w.job = now // it may be done already
   }
   const hire = (p, job) => { const n = ++p.count; const w = { n, thread: thread(`${p.prefix ?? 'ThreadPoolTaskExecutor-'}${n}`), busy: true, free: 0 }; p.workers.push(w); at(0, () => work(p, w, job)) }
   /** The rules of Java's own pool: first the core, then the queue, then more threads up to the most, and then no more. */
@@ -302,9 +304,15 @@ export function createStage(rt, { world, name, db, settings, constant, setting, 
     tasks.sort((a, b) => a.kind - b.kind).forEach((t, n) => { t.n = n })
   }
 
-  /** Nobody is there any more: what still runs is interrupted. */
+  /**
+   * The app stops. Whatever is being done may be finished, but not for ever, and nothing new begins by the timetable.
+   * A pool with setWaitForTasksToCompleteOnShutdown(true) goes its own way: it only waits as long as it was told to.
+   */
   function leave() {
     waiting.length = 0
+    const busy = [...open].filter(job => !job.pool?.waits)
+    world.waitUntil(() => !busy.some(job => open.has(job)), secondsOf(setting(settings.look('spring.lifecycle.timeout-per-shutdown-phase') ?? '30s')) * 1000)
+    world.passTo(world.now)
     for (const l of lanes) l.job?.interrupt()
     if (boot) close(boot)
   }
