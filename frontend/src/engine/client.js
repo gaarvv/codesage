@@ -24,9 +24,10 @@ function connect(kind) {
   worker.onmessage = ({ data }) => {
     const job = waiting.get(data.id)
     if (!job) return
-    if (data.beat) return job.wait(data.beat) // Still busy, but getting somewhere.
+    if (data.beat) { job.halfway = data.beat; return watch(kind, job, true) } // Still busy, but getting somewhere.
     waiting.delete(data.id)
     clearTimeout(job.timer)
+    watchFirst(kind)
     if ('failure' in data) job.reject(new Error(data.failure))
     else job.resolve(data.result)
   }
@@ -42,21 +43,29 @@ function stop(kind, reason) {
   for (const job of entry.waiting.values()) { clearTimeout(job.timer); job.reject(new Error(reason)) }
 }
 
+/** Starts the clock of a job, unless it's running. `anew`: it said something, so it may be silent for the whole time again. */
+function watch(kind, job, anew) {
+  if (job.timer && !anew) return
+  clearTimeout(job.timer)
+  job.timer = setTimeout(() => {
+    if (job.halfway) { workers[kind].waiting.delete(job.id); job.resolve(job.halfway) }
+    stop(kind, job.reason)
+  }, job.limit)
+}
+/** An engine does one thing at a time. So only the first in line is on the clock: the others can't help it that they wait. */
+function watchFirst(kind) {
+  const [first] = workers[kind]?.waiting.values() ?? []
+  if (first) watch(kind, first)
+}
+
 function send(kind, message, limit, reason) {
   const entry = connect(kind)
   return new Promise((resolve, reject) => {
     const id = nextId++
-    const job = {
-      resolve, reject,
-      /** `halfway` is what we'd have to show if nothing more came. */
-      wait(halfway) {
-        clearTimeout(job.timer)
-        job.timer = setTimeout(() => { if (halfway) { entry.waiting.delete(id); resolve(halfway) } stop(kind, reason) }, limit)
-      },
-    }
-    job.wait()
-    entry.waiting.set(id, job)
+    // `halfway` is what we'd have to show if nothing more came.
+    entry.waiting.set(id, { id, resolve, reject, limit, reason, timer: null, halfway: null })
     entry.worker.postMessage({ ...message, id })
+    watchFirst(kind)
   })
 }
 
