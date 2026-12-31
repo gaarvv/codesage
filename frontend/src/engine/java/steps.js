@@ -4,7 +4,7 @@
 import { ClassRef, JObj, JOptional, Native, num, Thrown } from './values.js'
 import { JavaError } from './parser.js'
 
-const UNITS = { NANOSECONDS: 1e-6, MICROSECONDS: 1e-3, MILLISECONDS: 1, SECONDS: 1000, MINUTES: 60_000, HOURS: 3_600_000, DAYS: 86_400_000 }
+export const UNITS = { NANOSECONDS: 1e-6, MICROSECONDS: 1e-3, MILLISECONDS: 1, SECONDS: 1000, MINUTES: 60_000, HOURS: 3_600_000, DAYS: 86_400_000 }
 /** How long a sleep is, in milliseconds: Thread.sleep(200), or Thread.sleep(Duration.ofSeconds(2)). */
 export const msOf = v => (v instanceof Native && v.type === 'Duration' ? v.rank * 1000 : num(v))
 

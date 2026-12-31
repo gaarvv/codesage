@@ -4,6 +4,7 @@ import { THREAD_TYPES } from './threads.js'
 import { Chr, ClassRef, Dbl, exact, JArray, JEntry, JList, JMap, JOptional, JSet, JStream, JObj, JView, LONG_MAX, Native, num, typeName } from './values.js'
 import { JavaError } from './parser.js'
 import { REFLECT_TYPES } from './reflect.js'
+import { UNITS } from './steps.js'
 
 /** `rt` gives the library Java equality, printing, comparison and exceptions. */
 export function createLibrary(rt) {
@@ -474,10 +475,14 @@ export function createLibrary(rt) {
     incrementAndGet: step(v => v + 1, true), getAndIncrement: step(v => v + 1, false), decrementAndGet: step(v => v - 1, true), getAndDecrement: step(v => v - 1, false), addAndGet: step((v, n) => v + n, true), getAndAdd: step((v, n) => v + n, false),
     intValue: a => a.value, longValue: a => a.value,
   }
+  /** Tries it, and if that says no and a time was given, once more after that time. Nobody who gives it back meanwhile is overtaken. */
+  const patiently = (take, { time, args }) => take(...args) || (time > 0 && (statics.Thread.sleep(time), take(...args)))
+  /** What stands before (3, TimeUnit.SECONDS), and how long that is. */
+  const patience = given => (given.at(-1)?.type === 'TimeUnit' ? { args: given.slice(0, -2), time: num(given.at(-2)) * UNITS[given.at(-1).name] } : { args: given, time: 0 })
   const lock = {
     lock: l => { rt.turns?.enter(l); l.holds++ }, lockInterruptibly: l => lock.lock(l),
     unlock: l => { held(l); l.holds--; rt.turns?.leave(l) },
-    tryLock: l => { if (rt.turns && !rt.turns.tryEnter(l)) return false; l.holds++; return true },
+    tryLock: (l, ...given) => patiently(() => { if (rt.turns && !rt.turns.tryEnter(l)) return false; l.holds++; return true }, patience(given)),
     isLocked: l => l.holds > 0, isHeldByCurrentThread: l => l.holds > 0, getHoldCount: l => l.holds,
   }
   const places = n => { if (n < 0) raise('IllegalArgumentException', null); return n }
@@ -487,7 +492,7 @@ export function createLibrary(rt) {
       s.permits -= n
     },
     acquireUninterruptibly: (s, n) => semaphore.acquire(s, n),
-    tryAcquire: (s, n = 1) => { if (rt.turns ? !rt.turns.tryEnter(s, places(n)) : s.permits < places(n)) return false; s.permits -= n; return true },
+    tryAcquire: (s, ...given) => patiently((n = 1) => { if (rt.turns ? !rt.turns.tryEnter(s, places(n)) : s.permits < places(n)) return false; s.permits -= n; return true }, patience(given)),
     release: (s, n = 1) => { s.permits += places(n); rt.turns?.leave(s, n) },
     availablePermits: s => s.permits, drainPermits: s => { const all = s.permits; s.permits = 0; rt.turns?.tryEnter(s, 0); return all },
   }

@@ -46,8 +46,10 @@ export function spotIn(trace, e, find) {
   return find(e) ?? (e?.cause ? find(e.cause) : null) ?? trace.findLast(s => s.upset)?.spot ?? undefined
 }
 
+/** A text, which may have something like /** in it, or a comment. */
+const TEXT_OR_COMMENT = /"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\*[\s\S]*?\*\/|(?<![:"'])\/\/.*$/gm
 /** Code without its comments, for checks that look at how something was written. */
-export const bare = code => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:"'])\/\/.*$/gm, '$1')
+export const bare = code => code.replace(TEXT_OR_COMMENT, found => (found.startsWith('/') ? '' : found))
 
 /** The checks on how well a build is organised. `look` gets all code, each file by name, the same with comments, and the files that came with the build. */
 export function look(checks, files, strip = bare, came = []) {

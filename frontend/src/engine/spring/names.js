@@ -139,6 +139,7 @@ export const MORE_IMPORTS = [
   [/\bRestClientHttpServiceGroupConfigurer\b/, ['org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer']],
   [/\bConnectException\b/, ['java.net.ConnectException']],
   [/\bHttpTimeoutException\b/, ['java.net.http.HttpTimeoutException']],
+  [/\bHttpConnectTimeoutException\b/, ['java.net.http.HttpConnectTimeoutException']],
   [/\bRestClientCustomizer\b/, ['org.springframework.boot.restclient.RestClientCustomizer']],
   [/\bApiVersionInserter\b/, ['org.springframework.web.client.ApiVersionInserter']],
   [/\b(Standard)?ApiVersionDeprecationHandler\b/, ['org.springframework.web.accept.ApiVersionDeprecationHandler', 'org.springframework.web.accept.StandardApiVersionDeprecationHandler']],

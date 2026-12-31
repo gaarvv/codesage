@@ -25,13 +25,14 @@ export const forged = (token, change) => { const [head, , sign] = token.split('.
 /** Checks that look at the log. Only the browser version hands it over. */
 export const logged = (name, calls, look, more) => ({ name, hereOnly: true, ...more, run: async t => { await asks(name, ...calls).run(t); const complaint = look(t.logs.filter(l => l.level !== 'hint')); if (complaint) throw new Error(complaint) } })
 /**
- * A check with neighbours: `neighbours` says what each of them answers. Then come the requests to the first service.
+ * A check with neighbours: `neighbours` says what each of them answers. If they count something, it’s a function, so that
+ * they begin anew each time somebody runs the check. Then come the requests to the first service.
  * A step that is a function gets the tools for services (slow, stop, calls, …), and says what's wrong, if anything is.
  */
 export const among = (name, neighbours, steps, more) => ({
   name, ...more,
   run: async t => {
-    for (const [who, routes] of Object.entries(neighbours)) await t.service(who, routes)
+    for (const [who, routes] of Object.entries(typeof neighbours === 'function' ? neighbours() : neighbours)) await t.service(who, routes)
     for (const s of steps) {
       if (typeof s !== 'function') { await asks(name, s).run(t); continue }
       const complaint = await s(t)

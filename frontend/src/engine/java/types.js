@@ -62,6 +62,8 @@ const LIBRARY_THROWS = Object.fromEntries(Object.entries({
 export function libraryThrows(owner, method, given) {
   const what = LIBRARY_THROWS[`${owner}.${method}`]
   if (owner === 'ByteArrayOutputStream' && method === 'write' && !(given.length === 1 && (!given[0] || given[0].dims))) return undefined
+  // Whoever says how long they want to wait can be interrupted meanwhile.
+  if (/^try(Acquire|Lock)$/.test(method) && given.length >= 2) return [type('InterruptedException')]
   if (/Future$/.test(owner) && method === 'get' && given.length === 2) return [...what, type('TimeoutException')]
   return what
 }

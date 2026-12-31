@@ -25,7 +25,7 @@ const ITS_OWN = ['connection', 'content-length', 'expect', 'host', 'upgrade']
 /** Several values of one header stand under each other in here. On their way they're in one line, except for cookies. */
 export const inOneLine = headers => Object.fromEntries(Object.entries(headers).map(([k, v]) => [k, k === 'set-cookie' || typeof v !== 'string' ? v : v.replaceAll('\n', ', ')]))
 
-/** @param boot what Spring Boot gives to each client it helps to build: { limit, follow, customize(builder) } */
+/** @param boot what Spring Boot gives to each client it helps to build: { limit, knock, follow, customize(builder) } */
 export function installRest(rt, { world, name, boot }) {
   const { raise } = rt
   const call = (handler, method, ...args) => (handler instanceof JObj ? rt.invoke(handler, method, args) : rt.fn(handler)(...args))
@@ -38,9 +38,10 @@ export function installRest(rt, { world, name, boot }) {
   rt.extraMethods.HttpMethod = { name: m => m.text, matches: (m, t) => m.text === t }
   rt.extraConstants.MediaType = Object.fromEntries(Object.entries(MEDIA).flatMap(([k, v]) => [[k, media(v)], [`${k}_VALUE`, v]]))
   rt.extraStatics.MediaType = { parseMediaType: media, valueOf: media }
+  const inMillis = d => (typeof d === 'number' ? d : d.rank * 1000)
   for (const factory of ['JdkClientHttpRequestFactory', 'SimpleClientHttpRequestFactory']) {
-    rt.extraConstruct[factory] = () => new Native(factory, { limit: Infinity })
-    rt.extraMethods[factory] = { setReadTimeout: (f, d) => { f.limit = typeof d === 'number' ? d : d.rank * 1000 }, setConnectTimeout: () => {} }
+    rt.extraConstruct[factory] = () => new Native(factory, { limit: Infinity, knock: Infinity })
+    rt.extraMethods[factory] = { setReadTimeout: (f, d) => { f.limit = inMillis(d) }, ...(factory[0] === 'S' && { setConnectTimeout: (f, d) => { f.knock = inMillis(d) } }) }
   }
   rt.extraConstruct.ParameterizedTypeReference = () => new Native('ParameterizedTypeReference')
 
@@ -144,7 +145,7 @@ export function installRest(rt, { world, name, boot }) {
   /** One question on its way over the network. */
   function transmit(r, hops = 0) {
     if (rt.inTransaction?.() && !warned) { warned = true; rt.log('hint', `This asks ${new URL(r.url).hostname} while a transaction is open. Until the answer is here, a connection to the database is taken, and nothing is really written down. Ask before the transaction, or after it.`) }
-    const { reply, fail, to } = world.askNow(name, r.url, { method: r.method, headers: Object.fromEntries(Object.entries(inOneLine(r.headers)).filter(([k]) => !ITS_OWN.includes(k))), body: r.body }, r.limit)
+    const { reply, fail, to } = world.askNow(name, r.url, { method: r.method, headers: Object.fromEntries(Object.entries(inOneLine(r.headers)).filter(([k]) => !ITS_OWN.includes(k))), body: r.body }, r.limit, r.knock)
     // Only clients that Spring Boot builds go where they're sent. Then nobody hears of the 302 in between.
     if (reply && r.follow && MOVED.includes(reply.status) && hops < 4) {
       if (!reply.headers.location) return raise('IOException', 'Invalid redirection', `${to} says ${reply.status}, but not where to go.`)
@@ -154,6 +155,7 @@ export function installRest(rt, { world, name, boot }) {
     if (reply) return reply
     const [error, message, hint] = {
       off: ['ConnectException', null, `Nobody answers at ${to}. Is it running?`], unknown: ['ConnectException', null, `Nobody knows a computer called ${to}.`],
+      dark: ['HttpConnectTimeoutException', 'HTTP connect timed out', `${to} didn’t even pick up within your limit. Its computer may be off.`],
       late: ['HttpTimeoutException', 'Request cancelled', `${to} took longer than your limit.`], lost: ['IOException', 'HTTP/1.1 header parser received no bytes', `${to} went away before it could answer.`],
     }[fail]
     return rt.throwObject(rt.makeException(error, message, { hint }))
@@ -179,16 +181,16 @@ export function installRest(rt, { world, name, boot }) {
   /** Each step changes the question itself, as in the real one. */
   const change = (r, more) => Object.assign(r, more)
 
-  const NOTHING = { base: '', limit: Infinity, headers: {}, handlers: [], interceptors: [], versioning: null, version: undefined }
+  const NOTHING = { base: '', limit: Infinity, knock: Infinity, headers: {}, handlers: [], interceptors: [], versioning: null, version: undefined }
   const copy = b => ({ ...b, headers: { ...b.headers }, handlers: [...b.handlers], interceptors: [...b.interceptors] })
   const start = more => new Native('RestClient', { ...copy({ ...NOTHING, ...more }), type: 'RestClient' })
   /** Whoever changes a builder changes it for everybody who has it. That's why Spring hands out a new one each time. */
   const builder = more => new Native('RestClientBuilder', { ...copy({ ...NOTHING, ...more }), type: 'RestClientBuilder' })
-  const bootBuilder = (limit = boot.limit) => { const b = builder({ limit, follow: boot.follow }); boot.customize(b); return b }
+  const bootBuilder = (limit = boot.limit, knock = boot.knock) => { const b = builder({ limit, knock, follow: boot.follow }); boot.customize(b); return b }
   rt.extraStatics.RestClient = { create: (base = '') => (base instanceof Native && base.type === 'RestClient' ? base : start({ base: rt.str(base) })), builder: () => builder() }
   const setting = f => (b, ...a) => { f(b, ...a); return b }
   rt.extraMethods.RestClientBuilder = {
-    baseUrl: setting((b, base) => { b.base = rt.str(base) }), requestFactory: setting((b, f) => { b.limit = f.limit ?? Infinity; b.follow = false }), defaultHeader: setting((b, k, ...v) => { b.headers[low(k)] = v.map(rt.str).join('\n') }),
+    baseUrl: setting((b, base) => { b.base = rt.str(base) }), requestFactory: setting((b, f) => { b.limit = f.limit ?? Infinity; b.knock = f.knock ?? Infinity; b.follow = false }), defaultHeader: setting((b, k, ...v) => { b.headers[low(k)] = v.map(rt.str).join('\n') }),
     defaultHeaders: setting((b, f) => { rt.fn(f)(headersOf(b.headers)) }), defaultStatusHandler: setting((b, test, handler) => { b.handlers.push([test, handler]) }),
     requestInterceptor: setting((b, i) => { b.interceptors.push(i) }), requestInterceptors: setting((b, f) => { const l = new JList([...b.interceptors], false, 'ArrayList'); rt.fn(f)(l); b.interceptors = [...l.items] }),
     defaultApiVersion: setting((b, v) => { b.version = v }), apiVersionInserter: setting((b, i) => { b.versioning = i }), apply: setting((b, f) => { rt.fn(f)(b) }),

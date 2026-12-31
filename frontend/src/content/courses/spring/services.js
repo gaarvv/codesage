@@ -4,6 +4,8 @@ import { asks, telling } from '../../checks.js'
 import { film, travel } from '../../film.js'
 import { talk } from '../../talk.js'
 import { among, askedOnly, file } from './parts.js'
+import test from './services-test.js'
+import build from './switchboard/build.js'
 
 /** The answer must be there in time. A real network needs a little longer than ours, so there’s some room. */
 const within = ms => reply => (reply.ms <= ms ? null : `The answer took ${(reply.ms / 1000).toFixed(1)} s. It should be there after ${ms / 1000} s at the latest.`)
@@ -648,7 +650,7 @@ class DiningCar {
     tests: [
       among('On a good day, you don’t notice it', KITCHEN(), [['GET /soup', { body: 'Goulash' }], ['GET /soup', { body: 'Goulash' }]]),
       telling('The kitchen answers 500 to everything.', among('After three failures, nobody asks any more', FIRE(), [...SOUP(502, 502, 502, 503, 503), askedOnly('kitchen', 3)])),
-      telling('Two failures, one bowl of soup, two failures, one bowl of soup.', among('Only failures in a row count', { kitchen: { 'GET /soup': (n => () => (++n % 3 ? { status: 500 } : 'Goulash'))(0) } }, [...SOUP(502, 502, 200, 502, 502, 200), askedOnly('kitchen', 6)])),
+      telling('Two failures, one bowl of soup, two failures, one bowl of soup.', among('Only failures in a row count', () => ({ kitchen: { 'GET /soup': (n => () => (++n % 3 ? { status: 500 } : 'Goulash'))(0) } }), [...SOUP(502, 502, 200, 502, 502, 200), askedOnly('kitchen', 6)])),
       telling('After three failures, the fire is put out. Then two seconds go by.', fireIsOut('It finds out by itself that all is well', [...SOUP(200, 200, 200), askedOnly('kitchen', 6)])),
       telling('After three failures and two seconds, the kitchen is still burning.', among('If the try fails, the next pause begins', FIRE(), [...SOUP(502, 502, 502), t => t.forward(2100), ...SOUP(502, 503, 503), askedOnly('kitchen', 4)])),
       telling('After the pause, somebody tries. While the kitchen is thinking, two others come.', fireIsOut('Only one may try, the others don’t queue up', [t => meanwhile(t, 'kitchen', 200, [503, 503]), askedOnly('kitchen', 4), ...SOUP(200)])),
@@ -782,7 +784,7 @@ class Kitchen {
       telling('While the kitchen cooks the first, a second order comes.', among('Two at the same time are fine', PANS(), [t => crowd(t, 2, [201, 201])])),
       telling('While two are cooking, two more orders come.', among('The third and the fourth hear “engaged” at once', PANS(), [t => crowd(t, 4, [201, 201, 503, 503]), askedOnly('kitchen', 2)])),
       telling('Four orders at once, and then one more, when it’s quiet again.', among('Later, there’s room again', PANS(), [t => crowd(t, 4, [201, 201, 503, 503]), ['POST /orders/Pie', { status: 201 }], t => crowd(t, 3, [201, 201, 503])])),
-      telling('The kitchen drops the first three orders, and answers 500.', among('A mishap doesn’t block a pan for ever', { kitchen: { 'POST /orders': (n => ({ body }) => (++n <= 3 ? { status: 500 } : { status: 201, body: { number: n, dish: body.dish } }))(0) } }, [
+      telling('The kitchen drops the first three orders, and answers 500.', among('A mishap doesn’t block a pan for ever', () => ({ kitchen: { 'POST /orders': (n => ({ body }) => (++n <= 3 ? { status: 500 } : { status: 201, body: { number: n, dish: body.dish } }))(0) } }), [
         ['POST /orders/Pie', { status: 502 }], ['POST /orders/Pie', { status: 502 }], ['POST /orders/Pie', { status: 502 }], t => crowd(t, 3, [201, 201, 503]),
       ])),
     ],
@@ -1854,4 +1856,4 @@ class RequestIdFilter extends OncePerRequestFilter {
   },
 }
 
-export default { lessons }
+export default { lessons, build, test }

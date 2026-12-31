@@ -124,8 +124,8 @@ export function installInterfaces(rt, { rest, constant, told, filled, limitOf, c
   function clientOf(groups, name) {
     if (!groups.has(name)) {
       const of = key => told.look(`spring.http.serviceclient.${name}.${key}`)
-      const own = of('read-timeout')
-      const b = own === undefined ? rest.bootBuilder() : rest.bootBuilder(limitOf(own))
+      const time = key => (of(key) === undefined ? undefined : limitOf(of(key)))
+      const b = rest.bootBuilder(time('read-timeout'), time('connect-timeout'))
       const base = of('base-url')
       if (base !== undefined) b.base = filled(base)
       const headers = `spring.http.serviceclient.${name}.default-header.`

@@ -16,8 +16,8 @@ class Told {
 }`
 /** Whoever asks here hears what they sent. */
 const echo = ({ query, headers, body, params }) => ({ query, headers: only(headers), body: body ?? null, ...params })
-const program = (name, code, requests, { peers = {}, settings = '', advice = true, more } = {}) => ({
-  name, services: ['front'], peers: Object.keys(peers).length ? Object.keys(peers) : ['weather'], file: 'front/App.java', routes: peers, requests, more,
+const program = (name, code, requests, { peers = {}, settings = '', advice = true, more, dark } = {}) => ({
+  name, services: ['front'], peers: Object.keys(peers).length ? Object.keys(peers) : ['weather'], file: 'front/App.java', routes: peers, requests, more, dark,
   given: [{ name: 'front/App.java', code: advice ? `${TOLD}\n${code}` : code }, ...(settings ? [{ name: 'front/application.properties', code: settings }] : [])],
 })
 
@@ -72,6 +72,16 @@ export const PROGRAMS = [
   @GetMapping("/broken") Object broken() { return http.get().uri("/broken").retrieve().body(String.class); }
   @GetMapping("/go/{path}") Object go(@PathVariable String path) { return http.get().uri("/{p}", path).retrieve().body(String.class); }
   @GetMapping("/seen") List<String> seen() { List<String> all = List.copyOf(seen.lines); seen.lines.clear(); return all; } }`, [['GET', '/echo'], ['GET', '/seen'], ['POST', '/echo', { body: { name: 'Rye' } }], ['GET', '/seen'], ['GET', '/broken'], ['GET', '/seen'], ['GET', '/go/refuse'], ['GET', '/seen'], ['GET', '/go/stop'], ['GET', '/seen']], { peers: { weather: WEATHER } }),
+
+  program('a computer without power', `${RECORDS}
+@RestController class Front { private final RestClient http; Front(RestClient.Builder b, @Value("\${WEATHER_URL}") String url) { http = b.baseUrl(url).build(); }
+  @GetMapping("/ask") String ask() { try { return http.get().uri("/text").retrieve().body(String.class); } catch (ResourceAccessException e) { Throwable c = e.getCause(); return c.getClass().getName() + " | " + c.getMessage() + " | " + (c instanceof HttpConnectTimeoutException) + (c instanceof HttpTimeoutException) + (c instanceof ConnectException) + " | " + e.getMessage().replaceAll("http://[^/]+", ""); } } }`,
+  [...get('/ask'), ['DO', t => t.unplug('weather')], ...get('/ask', '/ask'), ['DO', t => t.start('weather')], ...get('/ask'), ['DO', t => t.stop('weather')], ...get('/ask')], { dark: true, peers: { weather: WEATHER }, settings: 'spring.http.clients.connect-timeout=300ms\nspring.http.clients.read-timeout=2s' }),
+  // Spring gives this one a message or none, depending on who is faster: whoever looks at the clock, or whoever takes the question back.
+  program('no power, and no time limit for picking up', `${RECORDS}
+@RestController class Front { private final RestClient http; Front(RestClient.Builder b, @Value("\${WEATHER_URL}") String url) { http = b.baseUrl(url).build(); }
+  @GetMapping("/ask") String ask() { try { return http.get().uri("/text").retrieve().body(String.class); } catch (ResourceAccessException e) { return e.getCause().getClass().getName(); } } }`,
+  [['DO', t => t.unplug('weather')], ...get('/ask')], { dark: true, peers: { weather: WEATHER }, settings: 'spring.http.clients.read-timeout=700ms' }),
 
   program('how long it waits', `${RECORDS}
 @Component class Plain { final RestClient http; Plain(RestClient.Builder b, @Value("\${WEATHER_URL}") String url) { http = b.baseUrl(url).build(); } }
@@ -216,7 +226,7 @@ async function play(p, t) {
     if (method === 'DURING') { meanwhile = [options, t.during(url, ...options.map(([m, u]) => () => t.http(m, u)))]; continue }
     const before = t.calls(p.peers[0]).length
     const reply = seen(await t.http(method, url, options))
-    const nobody = /ConnectException|away ResourceAccess/.test(JSON.stringify(reply.body)) // Ours writes down who was called, even if nobody answered.
+    const nobody = p.dark || /ConnectException|away ResourceAccess/.test(JSON.stringify(reply.body)) // Ours writes down who was called, even if nobody answered.
     const asked = p.peers.length === 1 && !nobody ? t.calls(p.peers[0]).slice(before).map(c => `${c.method} ${c.path}`) : undefined
     said.push({ request: `${method} ${url}`, ...reply, asked }, ...(meanwhile?.[1].map((r, i) => ({ request: `meanwhile ${meanwhile[0][i].join(' ')}`, ...seen(r) })) ?? []))
     meanwhile = null

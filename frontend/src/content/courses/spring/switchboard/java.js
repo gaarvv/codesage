@@ -584,10 +584,11 @@ class Switchboard {
         well = !List.of(502, 503, 504).contains(answer.getStatusCode().value());
         return answer;
       } catch (ResourceAccessException e) {
-        boolean nobodyThere = e.getCause() instanceof ConnectException;
-        trouble = e.getCause() instanceof HttpTimeoutException
-            ? new Refused(HttpStatus.GATEWAY_TIMEOUT, line.name() + " takes too long")
-            : new Refused(HttpStatus.BAD_GATEWAY, nobodyThere ? line.name() + " doesn't pick up" : line.name() + " has hung up");
+        // The program isn't running, or its whole computer is gone. The second one is a timeout, too, but one before the call.
+        boolean nobodyThere = e.getCause() instanceof ConnectException || e.getCause() instanceof HttpConnectTimeoutException;
+        trouble = nobodyThere ? new Refused(HttpStatus.BAD_GATEWAY, line.name() + " doesn't pick up")
+            : e.getCause() instanceof HttpTimeoutException ? new Refused(HttpStatus.GATEWAY_TIMEOUT, line.name() + " takes too long")
+            : new Refused(HttpStatus.BAD_GATEWAY, line.name() + " has hung up");
         // If nobody picked up, nobody has heard the question. Otherwise, only what's harmless is asked again.
         if (!nobodyThere && !question.harmless()) {
           break;

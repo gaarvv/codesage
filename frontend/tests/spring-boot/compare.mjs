@@ -52,12 +52,12 @@ const inPackage = id => id.replace(/[^a-z0-9]/gi, '').toLowerCase()
 const programs = []
 const drafts = process.env.LESSONS ? Object.entries((await import(process.env.LESSONS)).default.lessons).map(([id, l]) => ({ id, ...l })) : []
 for (const item of [...joinCourse('spring', spring).values(), ...drafts]) {
-  if (!wanted(item) || item.questions || item.file === 'Dockerfile') continue
+  if (!wanted(item) || item.questions || item.file === 'Dockerfile' || item.services) continue // Whoever has services is checked with them, by check:services.
   const files = item.checks ? Object.entries(item.solution).map(([name, code]) => ({ name, code })) : [{ name: item.file ?? 'App.java', code: item.solution }]
   const extra = (item.checks ?? item.tests).filter(c => !c.hereOnly).flatMap(c => c.with ?? []) // What a check brings along only adds something, so it can be there from the start.
   const all = [...files, ...(item.given ?? []), ...new Map(extra.map(f => [f.name, f])).values()]
   programs.push({ name: inPackage(item.id), title: item.id, checks: (item.checks ?? item.tests).filter(c => !c.look && !c.hereOnly), files: all })
-  if (item.example && !item.exampleOnly) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: item.file ?? 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
+  if (item.example && !item.exampleOnly && !item.exampleIn) programs.push({ name: `${inPackage(item.id)}ex`, title: `${item.id} example`, files: [{ name: item.file ?? 'App.java', code: item.example }, ...(item.exampleGiven ?? [])], requests: [] })
 }
 const named = only.filter(o => o.startsWith('~')).map(o => o.slice(1))
 const addProbes = (word, list) => { if (!only.length || only.includes(word) || named.length) list.forEach((p, i) => (only.includes(word) || !named.length || named.some(n => p.name.includes(n))) && programs.push({ watch: p.watch, sql: p.sql, name: `${word}${i + 1}`, title: p.name, files: [...(p.code ? [{ name: 'App.java', code: p.code }] : []), ...(p.files ?? [])], requests: p.requests, fails: p.fails, settings: p.settings, redis: list === REDIS, browser: list === SECURITY, away: p.away })) }

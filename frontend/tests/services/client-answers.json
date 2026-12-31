@@ -36,6 +36,14 @@
 {"request":"GET /seen","status":200,"body":["stamp GET /refuse 0","second r-1"],"headers":{"content-type":"application/json"},"asked":[]},
 {"request":"GET /go/stop","status":418,"body":["IllegalArgumentException: never"],"headers":{"content-type":"application/json"},"asked":[]},
 {"request":"GET /seen","status":200,"body":["stamp GET /stop 0","second r-1"],"headers":{"content-type":"application/json"},"asked":[]}],
+"a computer without power": [
+{"request":"GET /ask","status":200,"body":"just text","headers":{"content-type":"text/plain;charset=UTF-8"}},
+{"request":"GET /ask","status":200,"body":"java.net.http.HttpConnectTimeoutException | HTTP connect timed out | truetruefalse | I/O error on GET request for \"/text\": HTTP connect timed out","headers":{"content-type":"text/plain;charset=UTF-8"}},
+{"request":"GET /ask","status":200,"body":"java.net.http.HttpConnectTimeoutException | HTTP connect timed out | truetruefalse | I/O error on GET request for \"/text\": HTTP connect timed out","headers":{"content-type":"text/plain;charset=UTF-8"}},
+{"request":"GET /ask","status":200,"body":"just text","headers":{"content-type":"text/plain;charset=UTF-8"}},
+{"request":"GET /ask","status":200,"body":"java.net.ConnectException | null | falsefalsetrue | I/O error on GET request for \"/text\": null","headers":{"content-type":"text/plain;charset=UTF-8"}}],
+"no power, and no time limit for picking up": [
+{"request":"GET /ask","status":200,"body":"java.net.http.HttpTimeoutException","headers":{"content-type":"text/plain;charset=UTF-8"}}],
 "how long it waits": [
 {"request":"GET /plain","status":200,"body":"just text","headers":{"content-type":"text/plain;charset=UTF-8"},"asked":["GET /text"]},
 {"request":"GET /patient","status":200,"body":"just text","headers":{"content-type":"text/plain;charset=UTF-8"},"asked":["GET /text"]},

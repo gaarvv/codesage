@@ -28,6 +28,12 @@ const START = level => level.starter ?? ''
 const words = x => [x.story, x.task, x.intro, x.takeaway, x.used, x.rule?.story, x.find?.ask, x.find?.right, x.find?.otherwise, ...Object.values(x.find?.wrong ?? {}), x.after?.first, x.after?.never, ...(x.errors ?? []).flatMap(e => [e.means, e.fix]), ...(x.tips ?? []), ...(x.ideas ?? []), ...(x.learn ?? []), ...(x.hints ?? []), ...(x.steps ?? []), ...(x.interview ?? []).flat(), ...(x.visual?.frames ?? []).map(f => f.say), ...(x.moments ?? []).flatMap(m => [m.asks, ...m.replies.flatMap(r => [r.say, r.then, r.why])])].filter(Boolean)
 const paired = text => text.replace(/``.+?``/g, '').split('`').length % 2 === 1
 
+/** People press Run more than once. What the neighbours of a service counted last time mustn’t matter then. */
+async function stillPasses(engine, work) {
+  const again = await engine.grade(work)
+  expect(again.ok, `The solution passed at first, but not again: ${show(again)}`).toBe(true)
+}
+
 /** Checks one course, or some of its modules. Each file next to this one is one part, so that they can run side by side. */
 export async function checkCourse(id, wanted = () => true) {
   const line = LINES.find(l => l.id === id)
@@ -53,6 +59,7 @@ function checkItems(line, course, wanted, fits = () => true) {
 
     it('is not solved before you start', async () => {
       expect((await engine.grade({ level, code: START(level) })).ok).toBe(false)
+      if (level.services) await stillPasses(engine, { level, code: level.solution })
     })
 
     it.skipIf(codeless.includes(level.kind) || ['build', 'incident'].includes(level.mode))('can be done with tiles', async () => {
@@ -162,6 +169,7 @@ function checkItems(line, course, wanted, fits = () => true) {
     it('is not finished before you start', async () => {
       const result = await engine.grade({ level: build, files: start })
       expect(result.error || result.tests.some(t => t.group === 'works' && !t.ok)).toBeTruthy()
+      if (build.services) await stillPasses(engine, { level: build, files: build.solution })
     })
     it('keeps every file the learner has, and says what to do', () => {
       // Files that a build tells you to delete are listed in `drops`.
@@ -218,6 +226,7 @@ function checkItems(line, course, wanted, fits = () => true) {
       const done = await engine.grade({ level: task, code: task.solution })
       expect(done.ok, show(done)).toBe(true)
       expect((await engine.grade({ level: task, code: START(task) })).ok).toBe(false)
+      if (task.services) await stillPasses(engine, { level: task, code: task.solution })
       expect(task.task).toBeTruthy()
       expect(bare(task.solution)).toBeTruthy()
     })

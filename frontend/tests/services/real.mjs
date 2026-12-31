@@ -36,6 +36,8 @@ const ask = (port, { method, path, headers, body }) => new Promise((resolve, rej
 const answers = port => new Promise(done => { const s = net.connect(port, '127.0.0.1', () => { s.destroy(); done(true) }).on('error', () => done(false)) })
 const until = async (test, what) => { for (let i = 0; i < 600; i++) { if (await test()) return; await wait(25) } throw new Error(`${what} never came`) }
 
+/** What programs say about their cable by themselves. Anything else in it comes from a check. */
+const USUAL = /^\s*(keep-alive|close|upgrade)\s*(,\s*http2-settings\s*)?$/i
 /** One relay, for what one service asks another. */
 async function relay(from, to, world) {
   const port = await freePort()
@@ -43,7 +45,7 @@ async function relay(from, to, world) {
   const handle = (req, res) => {
     let body = ''
     req.setEncoding('utf8').on('data', d => { body += d }).on('end', async () => {
-      const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !['host', 'connection', 'content-length', 'transfer-encoding', 'upgrade', 'http2-settings', 'expect'].includes(k)))
+      const headers = Object.fromEntries(Object.entries(req.headers).filter(([k, v]) => !['host', 'content-length', 'transfer-encoding', 'upgrade', 'http2-settings', 'expect'].includes(k) && !(k === 'connection' && USUAL.test(v))))
       const call = { from, to: to.name, method: req.method, path: req.url, headers, body: parse(body, 'json') }
       world.calls.push(call)
       const plan = world.services.get(from)?.dies
@@ -123,14 +125,25 @@ export async function realWorld({ kind, level, names, peers = [], settings: more
     const s = world.services.get(name)
     if (s.up) return
     await s.gone
+    await lit(s)
     if (s.scripted) s.handle = async request => s.scripted.handle(request)
     else if (peers.includes(name) || !names.includes(name)) throw new Error(`Nobody has said yet what ${name} answers`)
     else await (kind === 'js' ? startJs(s) : startJava(s))
     s.up = true
     await Promise.all(s.relays.map(r => r.open()))
   }
+  /** The light is back on: its ports are free again. */
+  const lit = s => new Promise(done => { if (!s.dark) return done(); s.dark.once('exit', done); s.dark.kill(); s.dark = null })
+  /** Its computer has no power any more, so whoever knocks hears nothing at all. */
+  async function unplug(name) {
+    await stop(name)
+    const s = world.services.get(name)
+    s.dark = spawn('python3', [join(here, 'dark.py'), ...s.relays.map(r => String(r.port))], { stdio: ['ignore', 'pipe', 'inherit'] })
+    await new Promise(done => { s.dark.stdout.once('data', done) })
+  }
   async function stop(name) {
     const s = world.services.get(name)
+    await lit(s)
     if (!s.up) return
     s.up = false
     await Promise.all(s.relays.map(r => r.close()))
@@ -177,7 +190,7 @@ export async function realWorld({ kind, level, names, peers = [], settings: more
   const t = {
     assert, logs: said, ...own, http: (...a) => knock(names[0], ...a), at: name => ({ http: (...a) => knock(name, ...a), ...(name !== home && names.includes(name) && kind === 'js' && objects(name)) }),
     now: () => Date.now(), address: name => urls[home][name], forward: ms => (ms <= 3000 ? wait(ms) : skip('time that passes')),
-    start: async (...list) => { for (const n of list) await start(n) }, stop: (...list) => Promise.all(list.map(stop)), restart: async n => { await stop(n); await start(n) },
+    start: async (...list) => { for (const n of list) await start(n) }, stop: (...list) => Promise.all(list.map(stop)), restart: async n => { await stop(n); await start(n) }, unplug,
     slow: (n, ms) => { world.services.get(n).slow = ms }, during(n, ...works) { const replies = []; world.services.get(n).during = async () => { for (const w of works) replies.push(await w()) }; return replies }, lose: (n, count = 1) => { world.services.get(n).lose = count },
     dies: (n, plan) => (plan.telling ? skip('dying before an event') : void (world.services.get(n).dies = plan)),
     calls: (to, wanted = '') => world.calls.filter(c => c.to === to && `${c.method} ${c.path}`.startsWith(wanted)), get talk() { return skip('the drawing') },

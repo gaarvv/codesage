@@ -179,6 +179,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   const limitOf = text => (text === undefined ? Infinity : rt.extraMethods.Duration.toMillis(fromText(filledIn(text), { name: 'Duration', args: [], dims: 0 })))
   const rest = installRest(rt, { world, name: called, boot: {
     get limit() { return limitOf(told.look('spring.http.clients.read-timeout')) },
+    get knock() { return limitOf(told.look('spring.http.clients.connect-timeout')) },
     get follow() { return !/^dont-?_?follow$/i.test(filledIn(told.look('spring.http.clients.redirects') ?? '')) },
     customize: b => inOrder(matching({ name: 'RestClientCustomizer' })).map(get).forEach(c => (c instanceof JObj ? rt.invoke(c, 'customize', [b]) : rt.fn(c)(b))),
   } })

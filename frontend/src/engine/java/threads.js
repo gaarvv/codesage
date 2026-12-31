@@ -4,11 +4,10 @@
 // 300 ms together, as they do in real life. What two of them can break when they use
 // the same thing is for turns.js to find.
 import { JavaError } from './parser.js'
-import { msOf } from './steps.js'
+import { msOf, UNITS } from './steps.js'
 import { JList, Native, num, Thrown } from './values.js'
 
 export const THREAD_TYPES = ['Thread', 'ThreadBuilder', 'ExecutorService', 'Executor', 'Future', 'CompletableFuture', 'CountDownLatch', 'TimeUnit', 'ThreadLocal']
-const UNITS = { NANOSECONDS: 1e-6, MICROSECONDS: 1e-3, MILLISECONDS: 1, SECONDS: 1000, MINUTES: 60_000, HOURS: 3_600_000, DAYS: 86_400_000 }
 const DEEP = 40 // Tasks that start tasks that start tasks.
 
 export function installThreads(rt) {

@@ -12,7 +12,7 @@ export const PACKAGES = {
   'java.lang.annotation': 'Annotation Retention RetentionPolicy Target ElementType',
   'java.lang.reflect': 'Constructor Method Parameter Field Proxy InvocationHandler InvocationTargetException RecordComponent ParameterizedType Type',
   'java.net': 'ConnectException URI',
-  'java.net.http': 'HttpTimeoutException',
+  'java.net.http': 'HttpConnectTimeoutException HttpTimeoutException',
   'java.nio.charset': 'StandardCharsets',
   'java.nio.file': 'Path',
   'java.security': 'Principal MessageDigest SecureRandom GeneralSecurityException NoSuchAlgorithmException InvalidKeyException',
@@ -225,8 +225,11 @@ export function javaFile(name, text, own, home) {
   if (/\bFuture</.test(plain) && used.delete(HOME_OF.Future)) used.add('java.util.concurrent.Future')
   // And two kinds of Lock: one for threads, and one for rows.
   if (/@Lock\b/.test(plain) && used.add('org.springframework.data.jpa.repository.Lock') && !/(?<!@)\bLock\b/.test(plain)) used.delete(HOME_OF.Lock)
-  // Their own imports stay, unless they name a file of this project.
-  for (const [, fixed = '', path] of text.matchAll(/^\s*import (static )?([\w.*]+);/gm)) if (/^(java|jakarta|org|com)\./.test(path) && !Object.values(HOME_OF).includes(path) && !path.endsWith('*')) used.add(fixed + path)
+  // Their own imports stay, unless they name a file of this project. They also decide between two classes with the same name.
+  for (const [, fixed = '', path] of text.matchAll(/^\s*import (static )?([\w.*]+);/gm)) if (/^(java|jakarta|org|com)\./.test(path) && !Object.values(HOME_OF).includes(path) && !path.endsWith('*')) {
+    if (!fixed) used.delete(HOME_OF[path.split('.').pop()])
+    used.add(fixed + path)
+  }
   if (isTestFile(name, plain)) for (const call of borrowed(plain)) used.add(call)
   const [fixed, normal] = [true, false].map(is => [...used].filter(i => i.startsWith('static ') === is).sort().map(i => `import ${i};`))
   const imports = [...normal, ...(fixed.length ? ['', ...fixed] : [])]

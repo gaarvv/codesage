@@ -172,7 +172,7 @@ export function servicesProject({ files, given, build, project, stage, site, pag
         ...(topic ? ['### Listen in', `This shows every event in \`${topic}\`, from the beginning:`, code(`docker compose exec kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server localhost:9092 --topic ${topic} --from-beginning`)] : []),
         ...secrets.flatMap(s => ['### Before you show it to anybody', `\`${s}\` is only there for trying out, and everybody can read it here. Put one of your own into a file with the name \`.env\`. Git leaves that file out.`, code(`echo "${s}=$(openssl rand -hex 32)" >> .env`)]),
         ...given.filter(g => g.readme).flatMap(g => [`### ${g.readme[0]}`, g.readme[1], code(`sh ${g.name}`)]),
-        '### Clean up', 'This stops everything. With `-v`, it also deletes the data:', code('docker compose down'),
+        '### Clean up', stores.length || events ? 'This stops everything. With `-v`, it also deletes the data:' : 'This stops everything:', code('docker compose down'),
       ],
       test: tested.map(n => `(cd ${n} && ${java ? 'mvn test' : 'npm install && npm test'})`).join('\n'),
       more: [

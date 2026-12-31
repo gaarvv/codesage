@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { folderOf, foldersOf } from './folders.js'
 import { Cross } from './Icons.jsx'
 
-const folderOf = file => file.split('/')[0]
 const endingOf = file => /\.\w+$/.exec(file)?.[0]
 
 /** The project's files, as tabs above the editor. With several services, only the files of one of them can be seen at a time. What's inside stands at the right end. */
@@ -33,7 +33,7 @@ export default function FileTabs({ files: all, services, open, onOpen, onAdd, on
     <div className="files">
       {services && (
         <div className="files-services" role="group" aria-label="Your services">
-          {services.filter(s => all.some(f => folderOf(f) === s)).map(s => <button key={s} aria-pressed={s === at} data-marked={(marked && folderOf(marked) === s) || undefined} onClick={() => enter(s)}>{s}</button>)}
+          {foldersOf(services, all).map(s => <button key={s} aria-pressed={s === at} data-marked={(marked && folderOf(marked) === s) || undefined} onClick={() => enter(s)}>{s}</button>)}
         </div>
       )}
       <div className="files-row">

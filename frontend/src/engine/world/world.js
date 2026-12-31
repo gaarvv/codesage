@@ -8,6 +8,7 @@ const CIRCLE = 30 // Whoever has so many questions open at once is asking in a c
 const MOST = 400 // things we write down
 const ENOUGH = 5000
 const HOUR = 3_600_000
+const GIVES_UP = 130_000 // So long, Linux tries to reach a computer that doesn't answer at all.
 
 /** Ends everything a service is doing, as if somebody had pulled the plug. No catch of the learner's sees it. */
 export class Died extends Error { constructor(name) { super(`${name} died`); this.service = name } }
@@ -78,7 +79,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null, murmu
    *              handle answers with { status, headers, text }.
    */
   world.add = (name, make) => {
-    const service = { name, up: false, slow: 0, lose: 0, dies: null, during: null, inside: 0, app: null, kept: undefined, forget: null, url: `http://${name}:${PORT}`, make }
+    const service = { name, up: false, slow: 0, lose: 0, dies: null, dark: false, during: null, inside: 0, app: null, kept: undefined, forget: null, url: `http://${name}:${PORT}`, make }
     services.set(name, service)
     return service
   }
@@ -87,6 +88,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null, murmu
   world.start = async name => {
     const s = world.find(name)
     if (s.up) return
+    s.dark = false
     await s.leaving
     s.gone = new Promise(done => { s.leave = done })
     s.app = await s.make(s.kept)
@@ -116,6 +118,8 @@ export function createWorld({ start = Date.now(), clock: makeClock = null, murmu
     world.kafka?.rewind(name)
   }
   world.stop = async name => { const s = world.find(name); pull(s); await s.leaving }
+  /** Its computer has no power any more. It can’t say goodbye, and it can’t even say that nobody is there. */
+  world.unplug = async name => { const s = world.find(name); pull(s, true); s.dark = true; await s.leaving }
 
   // ---- One question ----
   function begin(from, target, { method = 'GET', headers = {}, body }) {
@@ -129,7 +133,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null, murmu
     call.hushed = Boolean(murmurs?.test(`${method} ${path}`))
     if (!call.hushed) note({ kind: 'ask', id: call.id, from, to: call.to, text: `${method} ${path}`, body: reads(call.body) })
     if (!here) return end(call, { fail: s || ['localhost', '127.0.0.1'].includes(url.hostname) ? 'off' : 'unknown' })
-    if (!s.up) return end(call, { fail: 'off' })
+    if (!s.up) return s.dark ? Object.assign(call, { service: s }) : end(call, { fail: 'off' })
     if (s.inside >= CIRCLE) throw (world.circle = new Error(`${s.name} is asked again and again before it can answer: ${[...new Set(calls.slice(-6).map(c => c.from))].join(' asks ')} asks ${s.name}. Somebody has to answer without asking.`))
     const plan = services.get(from)?.dies
     if (plan?.asking === s.name && (!plan.path || path.startsWith(plan.path)) && (!plan.method || plan.method === method)) call.dies = plan.before ? 'before' : 'after'
@@ -140,7 +144,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null, murmu
     if (call.fail || call.reply) return call // Whoever asked has given up already.
     if (reply && call.method === 'HEAD') reply = { ...reply, text: '' }
     Object.assign(call, { fail, reply, ms: world.now - call.at })
-    if (!call.hushed) note({ kind: fail ?? 'reply', id: call.id, from: call.to, to: call.from, text: reply ? String(reply.status) : '', ...(reply && { body: reads(reply.text), bad: reply.status >= 400 }), ms: call.ms })
+    if (!call.hushed) note({ kind: fail === 'dark' ? 'late' : fail ?? 'reply', id: call.id, from: call.to, to: call.from, text: reply ? String(reply.status) : '', ...(reply && { body: reads(reply.text), bad: reply.status >= 400 }), ms: call.ms })
     return call
   }
   /** The one who asks goes out in the middle of it. */
@@ -157,13 +161,21 @@ export function createWorld({ start = Date.now(), clock: makeClock = null, murmu
   world.meanwhile = []
   const happens = s => { const { during } = s; s.during = null; const work = during?.(); world.meanwhile.push(work); return work }
 
-  /** One question in Java. Gives back a call with a `reply`, or with a `fail`: off, unknown, late or lost. */
-  world.askNow = (from, target, request, limit = Infinity) => {
+  /**
+   * One question in Java. Gives back a call with a `reply`, or with a `fail`: off, unknown, dark, late or lost.
+   * @param limit  how long to wait for the answer, in milliseconds
+   * @param knock  how long to wait until somebody picks up at all
+   */
+  world.askNow = (from, target, request, limit = Infinity, knock = Infinity) => {
     const call = begin(from, target, request)
     if (call.fail) return call
     const { service: s } = call
-    if (call.dies === 'before') { die(call); throw new Died(from) }
     const began = world.now
+    if (s.dark) {
+      world.now = began + Math.min(limit, knock, GIVES_UP)
+      return end(call, { fail: Math.min(limit, knock) >= GIVES_UP ? 'off' : knock < limit ? 'dark' : 'late' })
+    }
+    if (call.dies === 'before') { die(call); throw new Died(from) }
     let reply = null
     s.inside++
     try { if (s.during) happens(s); reply = s.app.handle(call) } catch (e) { if (!(e instanceof Died && e.service === s.name)) throw e } finally { s.inside-- }
@@ -179,6 +191,7 @@ export function createWorld({ start = Date.now(), clock: makeClock = null, murmu
     const call = begin(from, target, request)
     if (call.fail) return call
     const { service: s } = call
+    if (s.dark) return end(call, { fail: 'off' })
     if (call.dies === 'before') { die(call); return NEVER() }
     const work = (async () => {
       s.inside++
