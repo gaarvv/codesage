@@ -1,7 +1,8 @@
 /* Who said what to whom */
 .talk { container: talk / inline-size; position: relative; display: grid; align-content: start; min-width: 0; background: var(--drawing); }
 .talk-heads { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); padding: 8px 0 6px; background: var(--drawing); }
-.talk-heads span { justify-self: center; max-width: calc(100% - 4px); padding: 5px 9px 2px; border: 2px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--panel); font-weight: 800; font-size: 0.86rem; line-height: 1.25; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.talk-heads span { justify-self: center; display: flex; max-width: calc(100% - 4px); padding: 5px 9px 2px; border: 2px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--panel); font-weight: 800; font-size: 0.86rem; line-height: 1.25; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.talk-heads b { min-width: 0; overflow: hidden; font-weight: inherit; text-overflow: ellipsis; }
 .talk-heads [data-kind] { border-color: transparent; background: none; color: var(--muted); }
 .talk-heads [data-kind='kafka'] { border: 2px dashed var(--ours-edge); background: var(--ours); color: var(--ink); }
 .talk-heads [data-state='off'] { border-color: var(--rule); color: var(--muted); text-decoration: line-through; }
@@ -47,6 +48,7 @@ button.talk-row:enabled:hover { background: color-mix(in srgb, var(--line) 11%, 
 .v-picture[data-kind='talk'] { padding: 8px 6px; background: var(--drawing); }
 
 @container talk (max-width: 430px) { .talk-heads span { padding-inline: 5px; border-radius: 7px; font-size: 0.74rem; } .talk-line b, .talk-mark b { font-size: 0.75rem; } }
+@container talk (max-width: 620px) { [data-many] > .talk-heads span { padding-inline: 4px; border-radius: 7px; font-size: 0.74rem; } }
 
 /* The switches above the app, and the talk beside it */
 .switches { flex: 1; display: flex; flex-wrap: wrap; gap: 6px 8px; }

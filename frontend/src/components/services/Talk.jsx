@@ -5,6 +5,12 @@ import '../../styles/services.css'
 
 const text = body => (typeof body === 'string' ? body : JSON.stringify(body, null, 2))
 
+/** A name that may be cut short, but never its number: berths-1 and berths-2 have to stay apart. */
+function Name({ of }) {
+  const [, stem, number] = /^(.*?)(-\d+)?$/.exec(labelOf(of))
+  return <><b>{stem}</b>{number}</>
+}
+
 /** One line of the drawing. Its words begin where there's most room: on the left for what starts on the left. */
 function Row({ row, columns }) {
   const count = columns.length
@@ -32,8 +38,8 @@ export default function Talk({ talk, services, states = {}, shown, fresh, label 
   const picked = rows.find(r => r.key === open)
   const still = shown !== undefined
   return (
-    <div className="talk" style={{ '--columns': columns.length }}>
-      <div className="talk-heads" aria-hidden="true">{columns.map(c => <span key={c} data-state={states[c]} data-kind={['you', 'browser', 'kafka'].includes(c) ? c : undefined}>{labelOf(c)}</span>)}</div>
+    <div className="talk" data-many={columns.length > 5 || undefined} style={{ '--columns': columns.length }}>
+      <div className="talk-heads" aria-hidden="true">{columns.map(c => <span key={c} data-state={states[c]} data-kind={['you', 'browser', 'kafka'].includes(c) ? c : undefined}><Name of={c} /></span>)}</div>
       <div className="talk-lives" aria-hidden="true">{columns.map(c => <i key={c} data-state={states[c]} />)}</div>
       <ol className="talk-rows" aria-label={label}>
         {rows.map((r, i) => (
