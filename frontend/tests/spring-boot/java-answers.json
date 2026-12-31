@@ -454,6 +454,12 @@
  "a map that throws out the eldest": [
   "[a, c] 2"
  ],
+ "numbers that may be missing": [
+  "2.5 3 4 true false true",
+  "1.5 7 8",
+  "OptionalDouble[2.5] OptionalInt[3] OptionalLong[4] OptionalDouble.empty",
+  "2.5"
+ ],
  "a latch, and a value for each thread": [
   "2 false",
   "0",

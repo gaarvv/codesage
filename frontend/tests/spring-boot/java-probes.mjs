@@ -394,6 +394,10 @@ class Stuck implements AutoCloseable { @Override public void close() throws Exce
   java('a map that throws out the eldest', `
     Lru<String, Integer> l = new Lru<>(2); l.put("a", 1); l.put("b", 2); l.get("a"); l.put("c", 3); say(l.keySet(), l.size());`, `
 class Lru<K, V> extends LinkedHashMap<K, V> { private final int max; Lru(int max) { super(16, 0.75f, true); this.max = max; } @Override protected boolean removeEldestEntry(Map.Entry<K, V> eldest) { return size() > max; } }`),
+  java('numbers that may be missing', `    OptionalDouble d = OptionalDouble.of(2.5); OptionalInt i = OptionalInt.of(3); OptionalLong l = OptionalLong.of(4L);
+    say(d.getAsDouble(), i.getAsInt(), l.getAsLong(), d.isPresent(), OptionalDouble.empty().isPresent(), OptionalInt.empty().isEmpty());
+    say(OptionalDouble.empty().orElse(1.5), OptionalInt.empty().orElse(7), OptionalLong.empty().orElse(8L)); say(d, i, l, OptionalDouble.empty());
+    IntToDoubleFunction half = n -> n / 2.0; say(half.applyAsDouble(5));`),
   java('a latch, and a value for each thread', `
     CountDownLatch l = new CountDownLatch(2); say(l.getCount(), l.await(50, TimeUnit.MILLISECONDS)); for (int i = 0; i < 2; i++) { new Thread(l::countDown).start(); } l.await(); say(l.getCount());
     ThreadLocal<String> t = ThreadLocal.withInitial(() -> "nobody"); t.set("Ada"); Thread x = new Thread(() -> say(t.get())); x.start(); x.join(); say(t.get()); t.remove(); say(t.get()); say(TimeUnit.MINUTES.toSeconds(2), TimeUnit.SECONDS, TimeUnit.SECONDS.toMillis(3));`),
