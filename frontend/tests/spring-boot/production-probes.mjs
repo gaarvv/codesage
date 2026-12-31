@@ -107,6 +107,8 @@ class Mail { private String from = "nobody"; private int tries = 3; private List
   @GetMapping("/env") List<Object> env() { return List.of(env.getActiveProfiles(), env.getProperty("greeting"), env.getProperty("nope", "x"), env.getProperty("size", Integer.class, 9), env.matchesProfiles("prod"), env.matchesProfiles("!prod", "eu")); } }`,
     [['application.properties', 'greeting=hello from ${place:nowhere}\nsize=1'], ['application-prod.properties', 'size=2\nplace=prod'], ['application-eu.properties', 'size=3\nplace=eu'], ['application-dev.properties', 'greeting=hey']]), requests: get('/who', '/env'),
   })),
+  ...['', 'prod'].map(active => ({ name: `profiles: a file for whoever has none, with ${active || 'none'}`, settings: active && { 'spring.profiles.active': active }, files: settings(`${ON}@ConfigurationProperties("h") record H(Map<String, String> at) {}
+@RestController class Web { private final H h; Web(H h) { this.h = h; } @GetMapping("/h") Map<String, String> h() { return new TreeMap<>(h.at()); } }`, [['application.properties', 'h.at.a=1'], ['application-default.properties', 'h.at.b=2\nh.at.a=3'], ['application-prod.properties', 'h.at.c=4']]), requests: get('/h') })),
   { name: 'profiles: nobody left for the job', fails: true, files: settings('interface Sender { String who(); }\n@Component @Profile("prod") class Real implements Sender { public String who() { return "real"; } }\n@RestController class Web { Web(Sender sender) {} }') },
 
   // ---- Health ----

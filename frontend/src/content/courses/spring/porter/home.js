@@ -5,7 +5,7 @@ import { file } from '../parts.js'
 export const NOTES = [
   '## Give it a key of its own',
   'Whoever knows `porter.key` can make tokens for every door. The one in `application.properties` is on GitHub, so it’s only good for trying things out. Make another one, and give it to the app when it starts:',
-  code('export PORTER_KEY="$(openssl rand -base64 48)"\n./mvnw spring-boot:run'),
+  code('export PORTER_KEY="$(openssl rand -base64 48)"\nmvn spring-boot:run'),
   'Take out the line `porter.playground=true` as well before anybody else uses it. It lets the page turn the clock.',
   '## Try it with your phone',
   'Log in as ada with `blue-train-7`, turn the codes on, and scan the picture with an app like Google Authenticator, Aegis or 1Password. The codes on your phone will be the right ones, although your server has never spoken to it.',

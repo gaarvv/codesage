@@ -105,7 +105,7 @@ async function checkProgram(p, jvm) {
   if (p.checks) {
     for (const [i, test] of p.checks.entries()) {
       if (test.suite) {
-        const ends = realResults(await jvm.start('tests', `${p.name}s${i}`, ...Object.entries({ ...(p.files.some(f => f.name.endsWith('.sql')) ? forScripts(`${p.name}s${i}`, p.files) : { 'spring.flyway.enabled': false, 'spring.jpa.hibernate.ddl-auto': 'create' }), ...settings, ...test.settings }).map(([k, v]) => `${k}=${v}`), ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY.slice(2)])))
+        const ends = realResults(await jvm.start('tests', `${p.name}s${i}`, ...Object.entries({ ...(p.files.some(f => f.name.endsWith('.sql')) ? forScripts(`${p.name}s${i}`, p.files) : { 'spring.flyway.enabled': false, 'spring.jpa.hibernate.ddl-auto': 'create' }), ...fromFiles(p.name, p.files, { ...p.settings, ...test.settings }), ...p.settings, ...test.settings }).map(([k, v]) => `${k}=${v}`), ...(text.includes('SecurityFilterChain') ? [] : [NO_SECURITY.slice(2)])))
           .filter(([name]) => !test.only || test.only.includes(name.split(/[ .$]/)[0]))
         const failed = ends.filter(e => e[1] === 'fails')
         report(test.name, test.suite === 'passes' ? ends.length > 0 && failed.length === 0 : failed.length > 0, failed.length ? failed.slice(0, 3).map(f => `${f[0]}: ${f[2].slice(0, 400)}`).join('\n    ') : `${ends.length} tests passed`)

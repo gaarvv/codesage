@@ -291,10 +291,10 @@ export default {
         judged('A bucket that’s nearly full isn’t full', gate('bucket', 10), yes(2, 8), later(1_999), forget(1), no(10, 1), later(1), forget(0)),
         judged('A window with a single sack in it stays', gate('sliding'), yes(1, 2), later(5_000), yes(1, 1), later(5_000), forget(1), yes(2, 0), later(4_999), forget(1), later(5_001), forget(0)),
         judged('Whoever is still counted stays, and the others go', gate('fixed'), yes(1, 2, 'ada'), later(9_000), yes(1, 2, 'bo'), forget(2), later(1_000), yes(1, 2, 'cleo'), forget(1)),
-        ...Object.entries(KINDS).map(([kind, name]) => ({ name: `One place left, two boats at the same moment: ${name}`, hereOnly: true, run: t => t.atOnce({
-          start: u => { u.http('POST', `/judge/gate/${kind}/3/10000`); u.http('POST', '/judge/ask/baker/2') },
+        ...Object.entries(KINDS).map(([kind, name]) => ({ name: `One place left, two boats at the same moment: ${name}`, hereOnly: true, run: t => t.together({
+          start: u => { u.http('POST', `/judge/gate/${kind}/3/10000`); u.http('POST', '/judge/ask/baker/2'); return u },
           callers: ['one boat', 'another one'].map(who => [who, u => u.http('POST', '/judge/ask/baker/1')]),
-          judge: replies => { const n = replies.filter(r => r.body?.passes).length; return n === 1 ? null : `There was one place left, and ${n === 0 ? 'nobody got it' : 'both of them got it'}.` },
+          judge: replies => { const n = replies.filter(r => r.value?.body?.passes).length; return n === 1 ? null : `There was one place left, and ${n === 0 ? 'nobody got it' : 'both of them got it'}.` },
         }) })),
       ),
     ),

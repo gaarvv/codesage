@@ -2,12 +2,9 @@
 // profiles, health, counters, a container, and an app that restarts all night.
 import { asks, gives, status, telling } from '../../checks.js'
 import { film, travel } from '../../film.js'
-import { file } from './parts.js'
-
-/** Checks that look at the log. Only the browser version hands it over. */
-export const logged = (name, calls, look, more) => ({ name, hereOnly: true, ...more, run: async t => { await asks(name, ...calls).run(t); const complaint = look(t.logs.filter(l => l.level !== 'hint')); if (complaint) throw new Error(complaint) } })
-/** The app must refuse to start with these settings. */
-export const refuses = (name, settings, why, more) => ({ name, settings, refuses: why, ...more })
+import build from './beacon/build.js'
+import { file, logged, refuses } from './parts.js'
+import test from './production-test.js'
 
 const quoted = logs => (logs.length ? logs.map(l => `“${l.text}”`).join(', ') : 'nothing')
 
@@ -936,4 +933,4 @@ management.endpoint.health.group.readiness.include=readinessState
   },
 }
 
-export default { lessons }
+export default { lessons, build, test }

@@ -21,7 +21,7 @@ export const PACKAGES = {
   'java.util.concurrent': 'CancellationException CompletableFuture CompletionException ConcurrentHashMap ConcurrentMap CountDownLatch CopyOnWriteArrayList Callable ExecutionException Executor ExecutorService Executors Future RejectedExecutionException Semaphore ThreadLocalRandom TimeUnit TimeoutException',
   'java.util.concurrent.atomic': 'AtomicLong AtomicInteger AtomicBoolean AtomicReference LongAdder',
   'java.util.concurrent.locks': 'Lock ReadWriteLock ReentrantLock ReentrantReadWriteLock',
-  'java.util.function': 'Function BiFunction Supplier Consumer BiConsumer Predicate BiPredicate UnaryOperator BinaryOperator BooleanSupplier IntSupplier LongSupplier DoubleSupplier IntPredicate IntFunction IntUnaryOperator IntBinaryOperator IntConsumer LongFunction LongUnaryOperator LongBinaryOperator DoubleUnaryOperator DoubleBinaryOperator DoubleFunction ToIntFunction ToLongFunction ToDoubleFunction ToIntBiFunction ToLongBiFunction ToDoubleBiFunction IntToLongFunction ObjIntConsumer',
+  'java.util.function': 'Function BiFunction Supplier Consumer BiConsumer Predicate BiPredicate UnaryOperator BinaryOperator BooleanSupplier IntSupplier LongSupplier DoubleSupplier IntPredicate IntFunction IntUnaryOperator IntBinaryOperator IntConsumer LongFunction LongUnaryOperator LongBinaryOperator DoubleUnaryOperator DoubleBinaryOperator DoubleFunction ToIntFunction ToLongFunction ToDoubleFunction ToIntBiFunction ToLongBiFunction ToDoubleBiFunction IntToLongFunction IntToDoubleFunction ObjIntConsumer',
   'java.util.stream': 'Stream IntStream LongStream DoubleStream Collectors',
   'javax.crypto': 'Mac SecretKey',
   'javax.crypto.spec': 'SecretKeySpec',
@@ -360,6 +360,7 @@ export function springFiles({ all, project, page, home, service }) {
   if (settings || stored) out['src/main/resources/application.properties'] = `${settings}\n${stored && !/spring\.datasource/.test(settings) ? (service ? ALONE : DATABASE) : ''}`.trimStart()
   for (const [name, text] of Object.entries(all).filter(([name]) => FOR_PROFILE.test(name))) out[`src/main/resources/${name.split('/').pop()}`] = `${text.trim()}\n`
   if (all.Dockerfile?.trim()) Object.assign(out, { Dockerfile: `${all.Dockerfile.trim()}\n`, '.dockerignore': 'target/\n.git/\n' })
+  for (const [name, text] of Object.entries(all).filter(([name]) => name.endsWith('.yaml'))) out[name] = `${text.trim()}\n`
   if (page) out['src/main/resources/static/index.html'] = page
   for (const [name, text] of scripts) out[`src/main/resources/db/migration/${name.split('/').pop()}`] = `${text.trimEnd()}\n`
   return { files: { 'pom.xml': pom(Object.values(out).join('\n'), project, service, scripts.length > 0), ...out }, java, settings, redis }

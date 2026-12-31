@@ -10,7 +10,7 @@ Learn backend development by building it. You run a railway, and the trains only
 
 ## What's in it
 
-Six courses, 45 modules and 276 lessons:
+Six courses, 46 modules and 283 lessons:
 
 | Course | Modules | What you build |
 |---|---|---|
@@ -18,7 +18,7 @@ Six courses, 45 modules and 276 lessons:
 | Postgres | 5 | The database behind a ticket office: tables, rules, functions, migrations |
 | MongoDB | 6 | The data layer of a passenger app |
 | Node.js | 8 | A ticket shop's API with Express and Postgres: accounts, bookings, tests |
-| Spring Boot | 10, growing to 15 | Hard and playful things: a search engine, a Battleships server with a robot, a programming language of your own, a small Spring that connects the parts of an app, a judge that runs the programs of strangers, a Redis of your own that survives a power cut, a small Git that the real `git clone` can talk to, a stock exchange that never loses a cent, a sign-in server that checks the codes from your phone, and a rate limiter written tests first, with 37 planted mistakes for those tests to find |
+| Spring Boot | 11, growing to 15 | Hard and playful things: a search engine, a Battleships server with a robot, a programming language of your own, a small Spring that connects the parts of an app, a judge that runs the programs of strangers, a Redis of your own that survives a power cut, a small Git that the real `git clone` can talk to, a stock exchange that never loses a cent, a sign-in server that checks the codes from your phone, a rate limiter written tests first, with 37 planted mistakes for those tests to find, and a monitoring server that reads the numbers of real Spring Boot apps, as Prometheus does |
 | System design | 12 | Twelve projects: a car park, a bill splitter, delay alerts, cinema seats, short links, the same for millions of people, a leaderboard, a news feed, a shop whose e-mails always arrive, food orders on a train, split into four services, a kiosk that takes money without ever taking it twice, and a ticket platform that survives the loss of a database |
 
 System design is written twice, in Java with Spring Boot and in JavaScript with Node.js, and you can switch at any time. Part 1 is about code: classes with one job, SOLID, patterns, and many people at once. Part 2 is about big systems: APIs and tables, estimates, caches with Redis, data on many machines, queues and failures. Part 3 is about microservices: where to cut, what to do when another service is away, events with Kafka, money and promises, and what a system needs so that somebody can look after it at night. You can switch a service off, or let it lose its data, and see what breaks. It ends with an interview, where you're the one who's asked.

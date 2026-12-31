@@ -9,7 +9,7 @@ const mark = (x, ...names) => x?.annotations?.find(a => names.includes(a.name)) 
 const linesOf = text => text.split('\n').map((l, i) => [l.trim(), i]).filter(([l]) => l && !/^[#!]/.test(l)).map(([l, i]) => { const at = l.search(/[=:]/); return at < 0 ? [l, '', i] : [l.slice(0, at).trim(), l.slice(at + 1).trim(), i] })
 export const readSettings = text => Object.fromEntries(linesOf(text))
 
-/** application-prod.properties is only read where the profile prod is active. */
+/** application-prod.properties is only read where the profile prod is active, and application-default.properties where none is. */
 const PROFILE_FILE = /(?:^|\/)application-([\w-]+)\.properties$/
 /** The variables of a machine have names such as HARBOUR_BERTHS. */
 const MACHINE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/
@@ -32,7 +32,7 @@ export function gather(files, machine = {}) {
   for (const f of files.filter(f => !profileOf(f)).reverse()) take(f)
   const said = name => Object.entries(machine).find(([k]) => canonical(k) === canonical(name))?.[1] ?? values[name]
   const active = [...new Set(listed(said('spring.profiles.active')))]
-  for (const p of active) for (const f of files) if (profileOf(f) === p) take(f)
+  for (const p of active.length ? active : ['default']) for (const f of files) if (profileOf(f) === p) take(f)
   for (const [name, value] of Object.entries(machine)) { drop(name); values[name] = value; places.delete(canonical(name)) }
   const byName = new Map(Object.keys(values).map(k => [canonical(k), k]))
   /** FARE_MAX_ZONES on the machine also stands for fare.max-zones. */

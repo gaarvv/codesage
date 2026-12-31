@@ -2,14 +2,34 @@
 import { JavaError } from '../java/parser.js'
 import { Thrown } from '../java/values.js'
 import { BEANS } from './names.js'
+import { secondsOf } from './settings.js'
 
 const mark = (it, name) => it.annotations?.find(a => a.name === name)
 
-/** A number of milliseconds as it stands in the annotation: 5000, 5 * 1000 or "5000". */
+/** A number of milliseconds as it stands in the annotation: 5000, 5 * 1000, "5000" or "5s". */
 function numberOf(v, setting, line) {
-  const n = v?.t === 'literal' ? Number(typeof v.value === 'string' ? setting(v.value) : v.value) : v?.t === 'double' ? Number(v.value) : v?.t === 'binary' && v.op === '*' ? numberOf(v.left, setting, line) * numberOf(v.right, setting, line) : NaN
+  const n = v?.t === 'literal' ? (typeof v.value === 'string' ? Math.round((secondsOf(String(setting(v.value))) ?? NaN) * 1000) : Number(v.value)) : v?.t === 'double' ? Number(v.value) : v?.t === 'binary' && v.op === '*' ? numberOf(v.left, setting, line) * numberOf(v.right, setting, line) : NaN
   if (!Number.isFinite(n)) throw new JavaError('This isn’t a number of milliseconds', line, 'Write it as @Scheduled(fixedDelay = 5000).')
   return n
+}
+
+const MOST_ROUNDS = 60
+/**
+ * For an app that's only looked at now and then: gives back a function that does everything that @Scheduled
+ * would have done up to a moment. After a long break, only the last rounds of it.
+ */
+export function createTicker({ timers, rt }) {
+  const due = timers.map(t => ({ ...t, at: rt.now() + t.first }))
+  return until => {
+    for (const t of due) if (until - t.at > MOST_ROUNDS * t.every) t.at = until - MOST_ROUNDS * t.every
+    for (;;) {
+      const next = due.reduce((a, b) => (!a || b.at < a.at ? b : a), null)
+      if (!next || next.at > until) return
+      rt.setTime(Math.max(rt.now(), next.at))
+      next.run()
+      next.at += Math.max(1, next.every)
+    }
+  }
 }
 
 /** Gives back { first, every, rate, run } for each method with @Scheduled. `rate` counts from start to start, and otherwise from end to start. */

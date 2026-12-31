@@ -13,7 +13,7 @@ export const NOTES = [
   'The keys are in `Customers.java`, so that you can try things out. In a real app, they’d be in a table, and only as hashes.',
   '## Another rule',
   'The rule is in `application.properties`. You can also change it for one start, without touching the file:',
-  code('./mvnw spring-boot:run -Dspring-boot.run.arguments="--sluice.limit=100 --sluice.seconds=60"'),
+  code('mvn spring-boot:run -Dspring-boot.run.arguments="--sluice.limit=100 --sluice.seconds=60"'),
 ]
 
 export const HOME = [

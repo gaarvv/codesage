@@ -17,7 +17,7 @@ const CALL = String.raw`const $ = id => document.getElementById(id)
 async function call(method, url, body) {
   const response = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) })
   const answer = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(answer.error || 'The server answered ' + response.status)
+  if (!response.ok) throw new Error(answer.error || answer.detail || 'The server answered ' + response.status)
   return answer
 }`
 

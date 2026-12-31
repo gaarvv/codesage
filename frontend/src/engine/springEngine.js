@@ -14,6 +14,7 @@ import { createRedis } from './redis/server.js'
 import { redisTools } from './redis/tools.js'
 import { createSources, exceptThrown, extras, forSuite, inOrder, look, MISFIT, spotIn, spotOf } from './sources.js'
 import { startServices } from './spring/services.js'
+import { createTicker } from './spring/timers.js'
 import { servicesIn } from './world/make.js'
 import { createWorld } from './world/world.js'
 import { complaintIn, playIn, sceneOf } from './world/scene.js'
@@ -116,7 +117,8 @@ export async function open({ level, files }) {
       running = { world: playIn(await openWorld(level, sources), e => uncaught(sources, e), e => spotOf(e, sources)) }
       return { ok: true, states: running.world.states() }
     }
-    running = { app: startApp(sources.list, { page: level?.page }), sources }
+    const app = startApp(sources.list, { page: level?.page })
+    running = { app, sources, tick: createTicker(app) }
     return { ok: true }
   } catch (e) {
     return { ok: false, error: explain(e, sources) }
@@ -127,8 +129,10 @@ export async function open({ level, files }) {
 export async function ask({ method, url, headers, body }) {
   if (!running) return { gone: true }
   if (running.world) return running.world.ask({ method, url, headers, body })
-  const { app, sources } = running
-  app.rt.setTime(Math.max(app.rt.now(), Date.now())) // Between two clicks, time goes by.
+  const { app, sources, tick } = running
+  const now = Math.max(app.rt.now(), Date.now()) // Between two clicks, time goes by.
+  tick(now)
+  app.rt.setTime(now)
   const { request, trace } = client(app, sources)
   const { status, body: reply, headers: own, quoted } = request(method, url, { rawBody: body, headers })
   const [type, text] = reply === undefined ? [] : typeof reply === 'string' && !quoted ? ['text/plain;charset=UTF-8', reply] : ['application/json', JSON.stringify(reply)]

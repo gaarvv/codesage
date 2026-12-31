@@ -626,6 +626,7 @@ export function createLibrary(rt) {
     ConcurrentHashMap: { newKeySet: () => makeSet([], newMap('hash', 'ConcurrentHashMap'), 'KeySetView') },
     EnumSet: { of: (...a) => makeSet(a, newMap('sorted', 'EnumMap'), 'EnumSet'), noneOf: () => makeSet([], newMap('sorted', 'EnumMap'), 'EnumSet'), allOf: c => makeSet(rt.valuesOf(c), newMap('sorted', 'EnumMap'), 'EnumSet'), copyOf: c => makeSet(itemsOf(c), newMap('sorted', 'EnumMap'), 'EnumSet'), range: (a, b) => makeSet(rt.valuesOf(a).filter(v => v.ordinal >= a.ordinal && v.ordinal <= b.ordinal), newMap('sorted', 'EnumMap'), 'EnumSet') },
     Optional: { of: v => (v === null ? raise('NullPointerException', null, 'Optional.of needs a value. Use Optional.ofNullable.') : opt(v)), ofNullable: v => opt(v), empty: () => opt(null) },
+    OptionalInt: { of: v => opt(num(v), 'int'), empty: () => opt(null, 'int') }, OptionalLong: { of: v => opt(num(v), 'long'), empty: () => opt(null, 'long') }, OptionalDouble: { of: v => opt(D(num(v)), 'double'), empty: () => opt(null, 'double') },
     Collectors: C,
     Comparator: { comparing, comparingInt: comparing, comparingLong: comparing, comparingDouble: comparing, naturalOrder: () => comparator(compare), reverseOrder: () => comparator((a, b) => compare(b, a)), nullsFirst: c => comparator((a, b) => (a === null || b === null ? Number(a !== null) - Number(b !== null) : byComparator(c)(a, b))), nullsLast: c => comparator((a, b) => (a === null || b === null ? Number(a === null) - Number(b === null) : byComparator(c)(a, b))) },
     Function: { identity: () => v => v }, UnaryOperator: { identity: () => v => v }, Predicate: { not: f => (...v) => !fn(f)(...v), isEqual: x => v => equals(x, v) }, BinaryOperator: { minBy: c => (a, b) => (num(fn(c)(a, b)) <= 0 ? a : b), maxBy: c => (a, b) => (num(fn(c)(a, b)) >= 0 ? a : b) },
@@ -726,7 +727,7 @@ export const TABLES = {
 // Names the checker accepts even though no code declares them.
 export const LIBRARY_TYPES = new Set([...Object.keys(TABLES), ...`Object String Integer Long Double Float Boolean Character Short Byte Number Void Iterable CharSequence Comparable Comparator Arrays Collections Collectors
   Function BiFunction Supplier Callable Consumer BiConsumer Predicate BiPredicate UnaryOperator BinaryOperator Runnable BooleanSupplier IntSupplier LongSupplier DoubleSupplier IntPredicate IntFunction IntUnaryOperator IntBinaryOperator IntConsumer
-  LongFunction LongUnaryOperator LongBinaryOperator DoubleUnaryOperator DoubleBinaryOperator DoubleFunction ToIntFunction ToLongFunction ToDoubleFunction ToIntBiFunction ToLongBiFunction ToDoubleBiFunction IntToLongFunction ObjIntConsumer
+  LongFunction LongUnaryOperator LongBinaryOperator DoubleUnaryOperator DoubleBinaryOperator DoubleFunction ToIntFunction ToLongFunction ToDoubleFunction ToIntBiFunction ToLongBiFunction ToDoubleBiFunction IntToLongFunction IntToDoubleFunction ObjIntConsumer
   Objects Math System Thread ThreadLocalRandom AbstractMap SimpleEntry Class Logger LoggerFactory Override Record Enum Executors AutoCloseable Closeable ${[...REFLECT_TYPES, ...THREAD_TYPES.filter(n => n !== 'ThreadBuilder'), ...STREAM_TYPES].join(' ')}`.split(/\s+/)])
 
 const THREADS = 'The checks call your code from several threads by themselves, so you only write the class that has to cope.'
