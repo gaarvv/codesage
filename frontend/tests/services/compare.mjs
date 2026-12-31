@@ -4,7 +4,7 @@
 //   KAFKA_HOME=/path/to/kafka npm run check:services                  (needs Java 21, Maven, Node.js 22, Postgres and Redis too)
 //   KAFKA_HOME=/path/to/kafka npm run check:services -- design-m10    only one module, one item, or "example"
 //
-// LESSONS=/absolute/file.js takes the lessons of a file that isn't in the course yet, or its build.
+// LESSONS=/absolute/file.js takes the lessons of a file that isn't in the course yet, or its build, or the tasks of its test.
 // ONLY=java or ONLY=js runs one of the languages, and TIMES=1 says how long each check took.
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync } from 'node:fs'
@@ -53,7 +53,7 @@ for (const plain of joinCourse('design', design).values()) {
   for (const language of ['java', 'js']) { const item = inLanguage(plain, language); add(item.id, item, language, item.solution) }
 }
 const notYet = process.env.LESSONS ? (await import(process.env.LESSONS)).default : {}
-for (const [id, item] of Object.entries(notYet.lessons ?? { build: notYet })) if (item.services && (!only.length || only.includes(id))) add(id, item, 'java', typeof item.solution === 'string' ? item.solution : { ...item.solution })
+for (const [id, item] of Object.entries(notYet.lessons ?? (notYet.tasks ? Object.fromEntries(notYet.tasks.map((task, i) => [`t${i + 1}`, task])) : { build: notYet }))) if (item.services && (!only.length || only.includes(id))) add(id, item, 'java', typeof item.solution === 'string' ? item.solution : { ...item.solution })
 for (const item of joinCourse('spring', spring).values()) if (item.services && (!only.length || only.includes(item.id) || only.includes(item.module))) add(item.id, item, 'java', item.solution)
 
 let bad = 0

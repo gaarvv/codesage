@@ -194,7 +194,7 @@ export async function realWorld({ kind, level, names, peers = [], settings: more
     slow: (n, ms) => { world.services.get(n).slow = ms }, during(n, ...works) { const replies = []; world.services.get(n).during = async () => { for (const w of works) replies.push(await w()) }; return replies }, lose: (n, count = 1) => { world.services.get(n).lose = count },
     dies: (n, plan) => (plan.telling ? skip('dying before an event') : void (world.services.get(n).dies = plan)),
     calls: (to, wanted = '') => world.calls.filter(c => c.to === to && `${c.method} ${c.path}`.startsWith(wanted)), get talk() { return skip('the drawing') },
-    settle, events: heardIn, partitions: async topic => ((await kafka.topics()).includes(topic) ? (await kafka.admin.fetchTopicOffsets(topic)).length : 0), tell: (topic, k, value, headers) => kafka.send(topic, k === null ? null : String(k), typeof value === 'string' ? value : JSON.stringify(value), headers),
+    settle, events: heardIn, partitions: async topic => ((await kafka.topics()).includes(topic) ? (await kafka.admin.fetchTopicMetadata({ topics: [topic] })).topics[0].partitions.length : 0), tell: (topic, k, value, headers) => kafka.send(topic, k === null ? null : String(k), typeof value === 'string' || value === null ? value : JSON.stringify(value), headers),
     again: (name, topic, count = 1) => rewind(name, [topic], count), replay: (name, topic) => rewind(name, [topic], Infinity),
     wipe: async name => rewind(name, await kafka.topics(), Infinity, async () => {
       if (kind === 'java') for (const f of readdirSync(join(folder, name))) rmSync(join(folder, name, f), { recursive: true })
