@@ -87,10 +87,21 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
       through.push(row => row[start] !== null && upTo.reduce((at, step) => at?.f[step] ?? null, row[start]) !== null)
       from = link.to
     }
-    return { name: steps.join('.'), type: way.type, get: row => (row[start] === null ? null : way.get(row[start])), sql: ({ at, nodes }) => at(way.steps, nodes[start], 'join') }
+    return { name: steps.join('.'), type: way.type, field: way.field, get: row => (row[start] === null ? null : way.get(row[start])), sql: ({ at, nodes }) => at(way.steps, nodes[start], 'join') }
   }
 
   // ---- Values: each can be worked out from a row and the arguments ----
+  /** WAITING, one of the values of an enum. Which enum it is shows only the field on the other side: j.state = WAITING. */
+  const isConstant = said => /^([A-Z]\w*\.)?[A-Z][A-Z0-9_]*$/.test(said) && !(said.split('.')[0] in names) && !path(names[alias], said)
+  function meant(it, by) {
+    if (!it.constant) return it
+    const cls = rt.classes.get(by.type)
+    const name = it.constant.split('.').at(-1)
+    if (cls?.kind !== 'enum') wrong(`${names[alias].name} has no ${it.constant}`, `${didYouMean(it.constant, fieldsOf(names[alias])) ?? ''} It has: ${fieldsOf(names[alias]).join(', ')}.`.trim())
+    const at = cls.constants.findIndex(c => c.name === name)
+    if (at < 0) wrong(`${cls.name} has no ${name}`, `It has: ${cls.constants.map(c => c.name).join(', ')}.`)
+    return { type: by.type, get: () => { rt.ready(cls); return cls.statics[name] }, sql: () => (by.field?.asText ? `'${name}'` : `${at}`) }
+  }
   const given = method.params.map(p => p.annotations?.find(a => a.name === 'Param')?.args.value?.value ?? p.name)
   const used = new Set()
   // In HAVING, a line stands for a whole group, and numbers about it can be compared.
@@ -125,7 +136,7 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
       need(')')
       return { get: (row, args) => { const v = inner.get(row, args); return v === null ? null : work(v) }, sql: (q, args) => `${name.text.toLowerCase().replace('length', 'character_length')}(${inner.sql(q, args)})` }
     }
-    return fieldAt(name)
+    return isConstant(name.text) ? { constant: name.text } : fieldAt(name)
   }
   /**
    * A question inside the question: (SELECT w.jobId FROM Wait w WHERE …). It may speak of the row outside.
@@ -183,7 +194,7 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
       try { i++; const inner = either(); need(')'); if (!['=', '<>', '!=', '<', '<=', '>', '>=', '+', '-', '*', '/', 'is', 'in', 'between', 'like'].includes(next())) return { ...inner, sql: (q, args) => `(${inner.sql(q, args)})` } } catch (e) { if (!(e instanceof JavaError)) throw e }
       i = start
     }
-    const left = sum()
+    let left = sum()
     if (took('is')) { const off = took('not'); need('null'); return { get: (row, args) => (left.get(row, args) === null) !== Boolean(off), sql: (q, args) => `${left.sql(q, args)} is ${off ? 'not ' : ''}null` } }
     const off = Boolean(took('not'))
     const no = off ? ' not' : ''
@@ -204,14 +215,15 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
           sql: (q, args) => `${left.sql(q, args)}${no} in ${asked.sql(q, args)}`,
         }
       }
-      const list = [sum()]
-      while (open && took(',')) list.push(sum())
+      const list = [meant(sum(), left)]
+      while (open && took(',')) list.push(meant(sum(), left))
       if (open) need(')')
       return { get: (row, args) => { const v = left.get(row, args); if (v === null) return null; const all = list.flatMap(f => { const x = f.get(row, args); return x?.items ? rt.library.itemsOf(x) : [x] }); return all.some(x => same(x, v)) !== off }, sql: (q, args) => `${left.sql(q, args)}${no} in (${list.map(f => f.sql(q, args)).join(',')})` }
     }
     const sign = Object.keys(TESTS).find(s => next() === s) ?? wrong(`Expected a comparison, but found ${found()}`, 'CodeSage knows =, <>, <, <=, >, >=, IS NULL, IN, LIKE and BETWEEN here.')
     i++
-    const right = sum()
+    let right = sum()
+    ;[left, right] = [meant(left, right), meant(right, left)]
     return { get: (row, args) => { const n = compared(left.get(row, args), right.get(row, args)); return n === null ? null : TESTS[sign](n) }, sql: (q, args) => `${left.sql(q, args)}${sign === '!=' ? '<>' : sign}${right.sql(q, args)}` }
   }
   const linked = (inner, word, ends) => () => {
@@ -269,7 +281,7 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
     do {
       const field = fieldAt(need('name', 'a field to change'))
       need('=')
-      changes.push([field, sum()])
+      changes.push([field, meant(sum(), field)])
     } while (took(','))
     const test = where()
     return done({ kind: 'update', test, rows: chosenBy(test), changes: changes.map(([f]) => f.name), change: (row, args) => Object.fromEntries(changes.map(([{ name }, value]) => [name, value.get(row, args)])), set: (q, args) => changes.map(([f, v]) => `${f.sql(q, args).split('.')[1]}=${v.sql(q, args)}`).join(',') })

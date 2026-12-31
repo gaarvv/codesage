@@ -537,4 +537,39 @@ interface Jobs extends JpaRepository<Job, Long> {
   @GetMapping("/count") long count(@RequestParam State state) { return jobs.countByState(state); }
   @GetMapping("/jobs") List<Job> all() { return jobs.findAll(); }
 }`, requests: [['POST', '/seed'], ['GET', '/due?n=5&now=100'], ['GET', '/due?n=1&now=100'], ['GET', '/due?n=5&now=3'], ['GET', '/held?least=0'], ['GET', '/held?least=2'], ['GET', '/before/3'], ['POST', '/release'], ['POST', '/release'], ['POST', '/move/1?from=WAITING&to=RUNNING'], ['POST', '/move/1?from=WAITING&to=RUNNING'], ['POST', '/move/1?from=RUNNING&to=DONE'], ['POST', '/settle'], ['POST', '/free'], ['GET', '/held?least=0'], ['POST', '/move/2?from=WAITING&to=DONE'], ['POST', '/settle'], ['POST', '/free'], ['GET', '/jobs'], ['GET', '/count?state=WAITING'], ['GET', '/due?n=5&now=100']] },
+  { name: 'data: names of an enum in a query', sql: true, code: `enum State { WAITING, RUNNING, DONE, BLOCKED }
+enum Size { SMALL, LARGE }
+@Entity class Job { @Id @GeneratedValue private Long id; @Enumerated(EnumType.STRING) private State state; private Size size; private int attempt; private String porter; private Instant heldUntil; @Column(unique = true) private String onceKey;
+  protected Job() {} Job(State state, Size size) { this.state = state; this.size = size; }
+  public Long getId() { return id; } public State getState() { return state; } public Size getSize() { return size; } public int getAttempt() { return attempt; } public String getPorter() { return porter; } public Instant getHeldUntil() { return heldUntil; } }
+@Entity class Hold { @Id @GeneratedValue private Long id; private Long jobId; private Long forId; protected Hold() {} Hold(Long jobId, Long forId) { this.jobId = jobId; this.forId = forId; } }
+interface Holds extends JpaRepository<Hold, Long> {}
+interface Jobs extends JpaRepository<Job, Long> {
+  @Modifying @Transactional @Query("""
+      update Job j set j.state = RUNNING, j.porter = :porter, j.heldUntil = :until, j.attempt = j.attempt + 1
+      where j.id = :id and j.state = WAITING and j.attempt = :attempt""") int claim(Long id, int attempt, String porter, Instant until);
+  @Modifying @Transactional @Query("update Job j set j.state = DONE, j.heldUntil = null, j.porter = null where j.id = :id and RUNNING = j.state") int finish(Long id);
+  @Modifying @Transactional @Query("""
+      update Job j set j.state = WAITING where j.state = BLOCKED and not exists (
+        select h.id from Hold h where h.jobId = j.id and h.forId in (select p.id from Job p where p.state <> DONE))""") int release();
+  @Query("select j from Job j where j.state in (WAITING, State.BLOCKED) and j.size = LARGE order by j.id") List<Job> large();
+  @Query("select count(j) from Job j where j.size <> SMALL and j.state not in (DONE)") long open();
+  Optional<Job> findFirstByStateAndSizeOrderByAttemptDescIdAsc(State state, Size size);
+}
+@RestController class Web {
+  private final Jobs jobs; private final Holds holds;
+  Web(Jobs jobs, Holds holds) { this.jobs = jobs; this.holds = holds; }
+  @PostMapping("/seed") void seed() {
+    Long a = jobs.save(new Job(State.WAITING, Size.SMALL)).getId(); Long b = jobs.save(new Job(State.WAITING, Size.LARGE)).getId();
+    Long c = jobs.save(new Job(State.BLOCKED, Size.LARGE)).getId(); jobs.save(new Job(State.BLOCKED, Size.SMALL));
+    holds.save(new Hold(c, a)); holds.save(new Hold(c, b));
+  }
+  @PostMapping("/claim/{id}") int claim(@PathVariable Long id, @RequestParam int attempt) { return jobs.claim(id, attempt, "Ada", Instant.EPOCH.plusSeconds(90)); }
+  @PostMapping("/finish/{id}") int finish(@PathVariable Long id) { return jobs.finish(id); }
+  @PostMapping("/release") int release() { return jobs.release(); }
+  @GetMapping("/large") List<Job> large() { return jobs.large(); }
+  @GetMapping("/open") long open() { return jobs.open(); }
+  @GetMapping("/first") Job first() { return jobs.findFirstByStateAndSizeOrderByAttemptDescIdAsc(State.WAITING, Size.LARGE).orElse(null); }
+  @GetMapping("/jobs") List<Job> all() { return jobs.findAll(Sort.by("id")); }
+}`, requests: [['POST', '/seed'], ['GET', '/large'], ['GET', '/open'], ['GET', '/first'], ['POST', '/release'], ['POST', '/claim/1?attempt=0'], ['POST', '/claim/1?attempt=0'], ['GET', '/jobs'], ['POST', '/finish/1'], ['POST', '/finish/1'], ['POST', '/release'], ['POST', '/claim/2?attempt=1'], ['POST', '/claim/2?attempt=0'], ['POST', '/finish/2'], ['POST', '/release'], ['POST', '/release'], ['GET', '/large'], ['GET', '/open'], ['GET', '/jobs']] },
 ]

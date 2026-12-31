@@ -36,11 +36,11 @@ export function createDatabase(rt, settings = {}) {
   /** Finds a field by name, also through a link: customerEmail is the email of the customer. */
   function path(cls, text) {
     const { byName } = describe(cls)
-    if (byName.has(text)) return { get: row => row.f[text], steps: [text], type: byName.get(text).type }
+    if (byName.has(text)) return { get: row => row.f[text], steps: [text], type: byName.get(text).type, field: byName.get(text) }
     for (const f of [...byName.values()].filter(x => x.kind === 'link').sort((a, b) => b.name.length - a.name.length)) {
       if (!text.startsWith(f.name) || !/^[A-Z_.]/.test(text.slice(f.name.length))) continue
       const rest = path(f.to, low(text.slice(f.name.length).replace(/^[_.]/, '')))
-      if (rest) return { get: row => (row.f[f.name] === null ? null : rest.get(row.f[f.name])), steps: [f.name, ...rest.steps], type: rest.type }
+      if (rest) return { get: row => (row.f[f.name] === null ? null : rest.get(row.f[f.name])), steps: [f.name, ...rest.steps], type: rest.type, field: rest.field }
     }
     return null
   }
