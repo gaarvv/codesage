@@ -4,7 +4,7 @@ import { JavaError } from '../java/parser.js'
 import { Dbl, didYouMean, JObj, num } from '../java/values.js'
 
 const TOKEN = /\s*(?:('(?:[^']|'')*')|(\d+(?:\.\d+)?)|([:?]\w+)|([A-Za-z_][\w]*(?:\.[A-Za-z_]\w*)*)|(<>|!=|<=|>=|\|\||[=<>+\-*/(),]))/y
-const WORDS = new Set('select distinct new from join left inner outer fetch update delete set where and or not is null between in like order group by having asc desc as count sum min max avg true false'.split(' '))
+const WORDS = new Set('select distinct new from join left inner outer fetch update delete set where and or not is null between in like exists order group by having asc desc as count sum min max avg true false'.split(' '))
 const NUMBERS = ['count', 'sum', 'min', 'max', 'avg'] // They tell something about many rows.
 const GROUP = Symbol('the rows of a group')
 
@@ -29,10 +29,10 @@ function cut(text, line) {
 /**
  * @param text what stands in @Query
  * @param method the method below it, whose parameters it may use
- * @param db what a query needs to know: entity(name), describe(cls), path(cls, name), same(a, b), and rt
+ * @param db what a query needs to know: entity(name), describe(cls), path(cls, name), same(a, b), all(cls), and rt
  * @returns { kind, cls, joins, rows(all, args), … }. A row is { t: trip, b: booking }, by the short names.
  */
-export function readQuery(text, method, line, { rt, entity, describe, path, same }) {
+export function readQuery(text, method, line, { rt, entity, describe, path, same, all }) {
   const tokens = cut(text, line)
   let i = 0
   const wrong = (message, hint = null) => { throw new JavaError(`${message} in the query of ${method.name}`, line, hint) }
@@ -46,6 +46,7 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
   const names = {} // short name → class
   const joins = []
   const through = []
+  const within = [] // the entities that a question inside the question asks for
   const fieldsOf = c => describe(c).names
   const from = () => {
     const name = need('name', 'the name of an entity').text
@@ -126,6 +127,39 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
     }
     return fieldAt(name)
   }
+  /**
+   * A question inside the question: (SELECT w.jobId FROM Wait w WHERE …). It may speak of the row outside.
+   * `one` is what it chooses, `rows(row, args)` are its rows for one row outside.
+   */
+  function inner() {
+    need('select')
+    const start = i
+    while (tokens[i] && next() !== 'from') i++
+    need('from')
+    const about = entity(need('name', 'the name of an entity').text) ?? wrong(`There’s no entity called ${tokens[i - 1].text}`)
+    took('as')
+    const as = need('name', 'a short name').text
+    if (as in names) wrong(`There are two things called ${as}`, 'The question inside needs a short name of its own.')
+    names[as] = about
+    within.push(about)
+    const rest = i
+    i = start
+    const one = sum()
+    if (next() !== 'from') wrong(`Expected FROM, but found ${found()}`)
+    i = rest
+    const test = where()
+    delete names[as]
+    return {
+      one,
+      rows: (row, args) => all(about).map(x => ({ ...row, [as]: x })).filter(r => !test || test.get(r, args) === true),
+      sql(q, args) {
+        const node = q.also(about)
+        const own = { ...q, nodes: { ...q.nodes, [as]: node } }
+        const [what, by] = [one.sql(own, args), test?.sql(own, args)]
+        return `(select ${what} from ${node.of.table} ${node.as}${by ? ` where ${by}` : ''})`
+      },
+    }
+  }
   const chain = (inner, signs) => () => {
     let left = inner()
     for (let sign = signs.find(took); sign; sign = signs.find(took)) {
@@ -142,7 +176,8 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
   const not = v => (v === null ? null : !v)
   const likeness = pattern => new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll('%', '[\\s\\S]*').replaceAll('_', '[\\s\\S]')}$`)
   function condition() {
-    if (took('not')) { const inner = condition(); return { get: (row, args) => not(inner.get(row, args)), sql: (q, args) => `not(${inner.sql(q, args)})` } }
+    if (took('exists')) { need('('); const asked = inner(); need(')'); return { get: (row, args) => asked.rows(row, args).length > 0, sql: (q, args) => `exists${asked.sql(q, args)}`, bare: true } }
+    if (took('not')) { const inner = condition(); return { get: (row, args) => not(inner.get(row, args)), sql: (q, args) => (inner.bare ? `not ${inner.sql(q, args)}` : `not(${inner.sql(q, args)})`) } }
     if (next() === '(') { // brackets around a condition, or around a sum
       const start = i
       try { i++; const inner = either(); need(')'); if (!['=', '<>', '!=', '<', '<=', '>', '>=', '+', '-', '*', '/', 'is', 'in', 'between', 'like'].includes(next())) return { ...inner, sql: (q, args) => `(${inner.sql(q, args)})` } } catch (e) { if (!(e instanceof JavaError)) throw e }
@@ -156,6 +191,19 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
     if (took('like')) { const like = sum(); return { get: (row, args) => { const [v, p] = [left.get(row, args), like.get(row, args)]; return v === null || p === null ? null : likeness(p).test(v) !== off }, sql: (q, args) => `${left.sql(q, args)}${no} like ${like.sql(q, args)} escape ''` } }
     if (took('in')) {
       const open = took('(')
+      if (open && next() === 'select') {
+        const asked = inner()
+        need(')')
+        return {
+          get(row, args) {
+            const v = left.get(row, args)
+            const some = asked.rows(row, args).map(r => asked.one.get(r, args))
+            if (some.some(x => x !== null && v !== null && same(x, v))) return !off
+            return some.length && (v === null || some.includes(null)) ? null : off // As in SQL: if there's a null among them, nobody knows.
+          },
+          sql: (q, args) => `${left.sql(q, args)}${no} in ${asked.sql(q, args)}`,
+        }
+      }
       const list = [sum()]
       while (open && took(',')) list.push(sum())
       if (open) need(')')
@@ -211,7 +259,7 @@ export function readQuery(text, method, line, { rt, entity, describe, path, same
     if (i < tokens.length) wrong(`“${tokens[i].text}” comes unexpectedly`)
     const extra = method.params.findIndex((p, at) => !used.has(at) && !['Pageable', 'PageRequest', 'Sort'].includes(p.type.name))
     if (extra >= 0) wrong(`The parameter ${given[extra]} isn’t used`, `Write :${given[extra]} where its value belongs.`)
-    return { cls, alias, joins, ...query }
+    return { cls, alias, joins, within, ...query }
   }
   const chosenBy = test => (all, args) => all.filter(row => through.every(there => there(row)) && (!test || test.get(row, args) === true))
   if (took('update')) {

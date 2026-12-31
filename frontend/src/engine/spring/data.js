@@ -186,7 +186,7 @@ export function createDatabase(rt, settings = {}) {
     const query = method.annotations.find(a => a.name === 'Query')
     const modifying = method.annotations.find(a => a.name === 'Modifying')
     if (query.args.nativeQuery) throw new JavaError('CodeSage doesn’t know nativeQuery', line, 'Write the query in the language of JPA, with the names of your classes and fields.')
-    const read = readQuery(textOf(query.args.value), method, line, { rt, path, describe, same, entity: mapping.entity })
+    const read = readQuery(textOf(query.args.value), method, line, { rt, path, describe, same, entity: mapping.entity, all: db.glimpsesOf })
     const { cls } = read
     if (read.kind === 'update' || read.kind === 'delete') return changing(method, read, modifying, textOf(query.args.value), line)
 
@@ -203,7 +203,7 @@ export function createDatabase(rt, settings = {}) {
     }
     return args => {
       lock?.()
-      db.before(cls, ...read.joins.map(j => j.field.to))
+      db.before(cls, ...read.joins.map(j => j.field.to), ...read.within)
       const question = questionFor(describe, cls)
       question.fetch(graph)
       const nodes = { [read.alias]: question.root }
@@ -218,7 +218,7 @@ export function createDatabase(rt, settings = {}) {
           return all.length ? all.map(x => ({ ...row, [as]: x })) : left ? [{ ...row, [as]: null }] : []
         })
       }
-      const q = { at: question.at, nodes }
+      const q = { at: question.at, also: question.also, nodes }
       const where = read.test?.sql(q, args)
       const how = extra ? args.at(-1) : null
       rows = read.rows(rows, args)
@@ -256,9 +256,9 @@ export function createDatabase(rt, settings = {}) {
     return args => {
       if (!modifying) rt.raise('InvalidDataAccessApiUsageException', `Expecting a SELECT query: ${text}`, 'This query changes something. Say so with @Modifying above the method.')
       if (!db.open || db.open.isOver) rt.raise('InvalidDataAccessApiUsageException', 'Executing an update/delete query', 'It needs a transaction. Put @Transactional above this method, or above the one that calls it.')
-      if (isOn(modifying, 'flushAutomatically')) db.flush(); else db.before(cls)
+      if (isOn(modifying, 'flushAutomatically')) db.flush(); else db.before(cls, ...read.within)
       const question = questionFor(describe, cls)
-      const q = { at: question.at, nodes: { [read.alias]: question.root } }
+      const q = { at: question.at, also: question.also, nodes: { [read.alias]: question.root } }
       const { table: name } = describe(cls)
       const where = read.test ? ` where ${read.test.sql(q, args)}` : ''
       const sql = read.kind === 'delete' ? `delete from ${name} ${question.root.as}${where}` : `update ${name} ${question.root.as} set ${read.set(q, args)}${where}`

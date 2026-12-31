@@ -502,4 +502,39 @@ interface Seats extends JpaRepository<Seat, Long> { @Query("SELECT s FROM Seat s
   @GetMapping("/view") String view() { seats.findById(1L); try { news.name(1L, "view"); return "fine"; } catch (Exception e) { return chain(e); } }
   @Transactional @GetMapping("/loud") public String loud() { news.name(1L, "loud"); return "fine"; }
 }`, requests: get('/alone', '/new', '/plain', '/view', '/loud', '/alone') },
+  { name: 'data: a question inside a question', sql: true, code: `enum State { WAITING, RUNNING, DONE, BLOCKED }
+@Entity class Job { @Id @GeneratedValue private Long id; private String type; @Enumerated(EnumType.STRING) private State state; private int attempt = 0; private int priority; private Instant runAt;
+  protected Job() {} Job(String type, State state, int priority) { this.type = type; this.state = state; this.priority = priority; this.runAt = Instant.EPOCH.plusSeconds(priority); }
+  public Long getId() { return id; } public String getType() { return type; } public State getState() { return state; } public int getAttempt() { return attempt; } }
+@Entity class Hold { @Id @GeneratedValue private Long id; private Long jobId; private Long forId; protected Hold() {} Hold(Long jobId, Long forId) { this.jobId = jobId; this.forId = forId; } }
+interface Holds extends JpaRepository<Hold, Long> {
+  @Modifying @Transactional @Query("delete from Hold h where h.forId in (select j.id from Job j where j.state = :state)") int settle(State state);
+}
+interface Jobs extends JpaRepository<Job, Long> {
+  @Query("select j.id from Job j where j.state = :state and j.runAt <= :now order by j.priority desc, j.id") List<Long> due(State state, Instant now, Pageable page);
+  @Modifying @Transactional @Query("update Job j set j.state = :to, j.attempt = j.attempt + 1 where j.id = :id and j.state = :from") int move(Long id, State from, State to);
+  @Modifying @Transactional @Query("update Job j set j.state = :to where j.state = :from and j.id not in (select h.jobId from Hold h)") int release(State from, State to);
+  @Modifying @Transactional @Query("update Job j set j.state = :to where j.state = :from and not exists (select h.id from Hold h where h.jobId = j.id)") int free(State from, State to);
+  @Query("select j from Job j where exists (select h.id from Hold h where h.jobId = j.id and h.forId > :least) order by j.id") List<Job> held(Long least);
+  @Query("select j.type from Job j where j.id in (select h.forId from Hold h where h.jobId = :id) order by j.id") List<String> before(Long id);
+  long countByState(State state);
+}
+@RestController class Web {
+  private final Jobs jobs; private final Holds holds;
+  Web(Jobs jobs, Holds holds) { this.jobs = jobs; this.holds = holds; }
+  @PostMapping("/seed") void seed() {
+    Long a = jobs.save(new Job("a", State.WAITING, 1)).getId(); Long b = jobs.save(new Job("b", State.WAITING, 5)).getId();
+    Long c = jobs.save(new Job("c", State.BLOCKED, 9)).getId(); jobs.save(new Job("d", State.BLOCKED, 9));
+    holds.save(new Hold(c, a)); holds.save(new Hold(c, b));
+  }
+  @GetMapping("/due") List<Long> due(@RequestParam int n, @RequestParam long now) { return jobs.due(State.WAITING, Instant.EPOCH.plusSeconds(now), PageRequest.of(0, n)); }
+  @PostMapping("/move/{id}") int move(@PathVariable Long id, @RequestParam State from, @RequestParam State to) { return jobs.move(id, from, to); }
+  @PostMapping("/release") int release() { return jobs.release(State.BLOCKED, State.WAITING); }
+  @PostMapping("/free") int free() { return jobs.free(State.BLOCKED, State.WAITING); }
+  @PostMapping("/settle") int settle() { return holds.settle(State.DONE); }
+  @GetMapping("/held") List<Job> held(@RequestParam Long least) { return jobs.held(least); }
+  @GetMapping("/before/{id}") List<String> before(@PathVariable Long id) { return jobs.before(id); }
+  @GetMapping("/count") long count(@RequestParam State state) { return jobs.countByState(state); }
+  @GetMapping("/jobs") List<Job> all() { return jobs.findAll(); }
+}`, requests: [['POST', '/seed'], ['GET', '/due?n=5&now=100'], ['GET', '/due?n=1&now=100'], ['GET', '/due?n=5&now=3'], ['GET', '/held?least=0'], ['GET', '/held?least=2'], ['GET', '/before/3'], ['POST', '/release'], ['POST', '/release'], ['POST', '/move/1?from=WAITING&to=RUNNING'], ['POST', '/move/1?from=WAITING&to=RUNNING'], ['POST', '/move/1?from=RUNNING&to=DONE'], ['POST', '/settle'], ['POST', '/free'], ['GET', '/held?least=0'], ['POST', '/move/2?from=WAITING&to=DONE'], ['POST', '/settle'], ['POST', '/free'], ['GET', '/jobs'], ['GET', '/count?state=WAITING'], ['GET', '/due?n=5&now=100']] },
 ]

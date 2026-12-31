@@ -23,6 +23,8 @@ export function questionFor(describe, cls) {
     if (fetch) from.fetched[field.name] = node
     return node
   }
+  /** A table that a question inside this one asks. */
+  const also = other => ({ of: describe(other), as: short(other.name), fetched: {} })
   /** `plan` names what comes along: { trip: { company: {} } }. */
   function fetch(plan, from = root) { for (const [name, inner] of Object.entries(plan).sort(([a], [b]) => (a < b ? -1 : 1))) fetch(inner, join(from, from.of.byName.get(name), { fetch: true })) }
   const columns = ({ of: o, as, fetched }, without) => [`${as}.${o.id.column}`, ...o.fields.filter(f => f.name !== without).flatMap(f => {
@@ -45,7 +47,7 @@ export function questionFor(describe, cls) {
   }
   /** The rows of a list: the key to whom they belong comes first. */
   const members = field => { const key = `${root.as}.${of.byName.get(field.by).column}`; return `select ${key},${columns(root, field.by).join(',')} from ${of.table} ${root.as}${joins.join('')} where ${key}=?` }
-  return { root, join, fetch, at, select, members, count: where => select({ what: [`count(${root.as}.${of.id.column})`], where }) }
+  return { root, also, join, fetch, at, select, members, count: where => select({ what: [`count(${root.as}.${of.id.column})`], where }) }
 }
 
 export const insertSql = (of, { id = '?' } = {}) => { const names = of.columns.slice(1).map(f => f.column); return `insert into ${of.table} (${[...names, of.id.column].join(',')}) values (${[...names.map(() => '?'), id].join(',')})` }
