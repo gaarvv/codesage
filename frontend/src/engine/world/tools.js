@@ -11,6 +11,13 @@ const parse = ({ text, headers }) => { if (text === '' || text === undefined) re
  * @param spot  finds the line of the learner's code that it leads to (see spotOf in sources.js)
  */
 export function worldTools(world, trace, words = e => String(e?.message ?? e), spot = () => undefined) {
+  /** Time goes by. Whatever is said in a topic is heard at once, and what fails there may come again meanwhile. */
+  async function pass(ms) {
+    const end = world.now + ms
+    await world.kafka?.settle(ms)
+    await world.forward(end - world.now)
+    await world.kafka?.settle(0)
+  }
   const first = () => { world.hear?.forEach(f => f()); return world.thrown.splice(0)[0]?.error }
   const told = () => { const error = first(); return error && words(error) }
   /** The same for the trace, where it's called `thrown` or `upset`. */
@@ -41,10 +48,10 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e), s
     now: () => world.now,
     /** Where a service can be reached. In a check, never write it down yourself: outside the browser, it’s another one. */
     address: name => world.find(name).url,
-    forward: ms => some('time passes:', ms < 90_000 ? `${ms / 1000} second${ms === 1000 ? '' : 's'}` : `${Math.round(ms / 60_000)} minutes`, () => world.forward(ms)),
+    forward: ms => some('time passes:', ms < 90_000 ? `${ms / 1000} second${ms === 1000 ? '' : 's'}` : `${Math.round(ms / 60_000)} minutes`, () => pass(ms)),
     // ---- Trouble ----
-    stop: (...names) => Promise.all(names.map(n => some('stop', n, async () => { world.note({ kind: 'stops', from: n }); await world.stop(n) }))),
-    start: async (...names) => { for (const n of names) await some('start', n, async () => { world.note({ kind: 'starts', from: n }); await world.start(n) }) },
+    stop: (...names) => Promise.all(names.map(n => some('stop', n, async () => { world.note({ kind: 'stops', from: n }); await (n === 'kafka' ? kafka : world).stop(n) }))),
+    start: async (...names) => { for (const n of names) await some('start', n, async () => { world.note({ kind: 'starts', from: n }); await (n === 'kafka' ? kafka : world).start(n) }) },
     unplug: async name => some('no more power for', name, async () => { world.note({ kind: 'stops', from: name }); await world.unplug(name) }),
     restart: async name => { await t.stop(name); await t.start(name) },
     /** Somebody has thrown its data away. It starts with nothing, and hears every event again. */
@@ -68,7 +75,7 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e), s
     // ---- Events ----
     settle: async () => { const count = await kafka.settle(); if (count) trace.push({ call: 'the events arrive', ...note('upset') }) },
     events: topic => kafka.read(topic),
-    tell: async (topic, key, value) => { trace.push({ call: `an event in ${topic}: ${key}` }); kafka.send(YOU, topic, { key: key === null ? null : String(key), value: typeof value === 'string' ? value : JSON.stringify(value) }) },
+    tell: async (topic, key, value, headers = {}) => { trace.push({ call: `an event in ${topic}: ${key}` }); kafka.send(YOU, topic, { key: key === null ? null : String(key), value: typeof value === 'string' || value === null ? value : JSON.stringify(value), headers: { ...headers } }) },
     /** The last events come once more, as they do after a crash. Gives back what a listener didn’t catch, in words. */
     again: async (name, topic, count = 1) => { trace.push({ call: `${name} gets the last events of ${topic} once more` }); kafka.groupsOf(name).forEach(g => kafka.back(g, topic, count)); await kafka.settle(); return told() },
     replay: async (name, topic) => { trace.push({ call: `${name} reads ${topic} from the beginning` }); kafka.groupsOf(name).forEach(g => kafka.replay(g, topic)); await kafka.settle(); return told() },

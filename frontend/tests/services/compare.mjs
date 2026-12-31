@@ -22,6 +22,7 @@ import { startPostgres } from '../postgres.mjs'
 import { createClient, startRedis } from '../redis/real.mjs'
 import { compile, host, startFresh, write } from '../spring-boot/host.mjs'
 import { clientChecks } from './clients.mjs'
+import { listenerChecks } from './listeners.mjs'
 import { CHECKS, java, js, level, services } from './example.js'
 import { startKafka } from './kafka.mjs'
 import { realWorld, Skip } from './real.mjs'
@@ -46,6 +47,7 @@ function add(id, item, language, code) {
 }
 if (!only.length || only.includes('example')) for (const [language, files] of Object.entries({ java, js })) add('example', level(language === 'java' ? 'spring' : 'node', CHECKS), language, files)
 if (!only.length || only.includes('clients')) for (const item of clientChecks(process.env.ONE)) add('clients', item, 'java', {})
+if (!only.length || only.includes('listeners')) for (const item of listenerChecks(process.env.ONE)) add('listeners', item, 'java', {})
 for (const plain of joinCourse('design', design).values()) {
   if (!plain.services || (only.length && !only.includes(plain.id) && !only.includes(plain.module))) continue
   for (const language of ['java', 'js']) { const item = inLanguage(plain, language); add(item.id, item, language, item.solution) }
@@ -116,7 +118,7 @@ async function allJava() {
   for (const job of jobs.java) job.homes = Object.fromEntries(job.names.map(name => {
     const files = Object.entries(filesOf(name, job.files)).map(([file, code]) => ({ name: file, code }))
     const text = JSON.stringify(files)
-    if (!packages.has(text)) { packages.set(text, { name: `${name.replaceAll('-', '')}${packages.size + 1}`, settings: files.filter(f => f.name.endsWith('.properties')).flatMap(f => f.code.split('\n').filter(l => /^[\w.]/.test(l))) }); write(packages.get(text).name, files) }
+    if (!packages.has(text)) { packages.set(text, { name: `${name.replaceAll('-', '')}${packages.size + 1}`, settings: files.filter(f => f.name.endsWith('.properties')).flatMap(f => f.code.split('\n').filter(l => /^[\w.]/.test(l))) }); packages.get(text).settings = packages.get(text).settings.map(l => l.replace('=PACKAGE.', `=${packages.get(text).name}.`)); write(packages.get(text).name, files) }
     return [name, packages.get(text)]
   }))
   console.log(`Compiling ${packages.size} Java services…`)

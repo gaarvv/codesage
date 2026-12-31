@@ -159,7 +159,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   rt.setApart = world.aside
   rt.othersGoOn = () => world.next() < Infinity
   rt.setTime = at => { world.now = at }
-  rt.functional = new Set(['UserDetailsService', 'AuthenticationEntryPoint', 'AccessDeniedHandler', 'AuthenticationSuccessHandler', 'AuthenticationFailureHandler', 'LogoutSuccessHandler', 'CorsConfigurationSource', 'JwtDecoder'])
+  rt.functional = new Set(['UserDetailsService', 'AuthenticationEntryPoint', 'AccessDeniedHandler', 'AuthenticationSuccessHandler', 'AuthenticationFailureHandler', 'LogoutSuccessHandler', 'CorsConfigurationSource', 'JwtDecoder', 'DefaultKafkaProducerFactoryCustomizer', 'RetryListener', 'ConsumerRecordRecoverer'])
   Object.assign(rt.also, { BCryptPasswordEncoder: ['PasswordEncoder'], DelegatingPasswordEncoder: ['PasswordEncoder'], InMemoryUserDetailsManager: ['UserDetailsService'], UserDetails: ['User'], GrantedAuthority: ['SimpleGrantedAuthority'], TypedTuple: ['DefaultTypedTuple'], HttpStatus: ['HttpStatusCode'], StringJacksonJsonMessageConverter: ['RecordMessageConverter'] })
   const security = installSecurity(rt)
   const mapper = installMapper(rt)
@@ -184,7 +184,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
     customize: b => inOrder(matching({ name: 'RestClientCustomizer' })).map(get).forEach(c => (c instanceof JObj ? rt.invoke(c, 'customize', [b]) : rt.fn(c)(b))),
   } })
   const interfaces = installInterfaces(rt, { rest, constant, told, filled: text => filledIn(text), limitOf, configurers: () => inOrder(matching({ name: 'RestClientHttpServiceGroupConfigurer' })).map(get) })
-  const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown })
+  const kafka = installKafka(rt, { kafka: world.kafka, name: called, thrown: world.thrown, look: key => { const v = told.look(key); return v === undefined ? undefined : String(filledIn(String(v))) }, wait: ms => rt.sleep(ms), sources: type => inOrder(matching({ name: type })), get: s => get(s) })
   const bornAt = world.now
   const db = createDatabase(rt, settings)
   rt.inTransaction = () => db.inside
@@ -474,6 +474,7 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   // A web test without the class that holds the rules gets Spring's own: everybody has to say who they are.
   const isBare = slice && !matching({ name: 'SecurityFilterChain' }).length && all.some(c => c.methods.some(m => m.returns.name === 'SecurityFilterChain'))
   const guard = security.guard(type => (isBare && type === 'SecurityFilterChain' ? [security.standard()] : inOrder(matching({ name: type })).map(get)), preflight)
+  kafka.begin()
   events.begin()
   inPeace(() => ['ContextRefreshedEvent', 'ApplicationStartedEvent'].forEach(events.tell))
   const runners = sources.filter(s => s.cls && rt.isA(s.cls, 'CommandLineRunner')).map(get)
@@ -483,12 +484,26 @@ export function startApp(code, { settings: given = {}, page, redis: server, worl
   }, { view: false })
   // ---- Events ----
   const filled = v => { const text = constant(v); return [].concat(text ?? []).map(t => setting({ args: { value: { t: 'literal', value: t } } }, { name: 'String', args: [], dims: 0 })) }
-  const ears = own.filter(c => mark(c, ...BEANS)).flatMap(cls => cls.methods.filter(m => mark(m, 'KafkaListener')).map(method => {
-    const { topics, value, groupId } = mark(method, 'KafkaListener').args
-    const group = filled(groupId)[0] ?? settings['spring.kafka.consumer.group-id']
+  const ears = own.filter(c => mark(c, ...BEANS)).flatMap(cls => cls.methods.filter(m => mark(m, 'KafkaListener')).flatMap(method => {
+    const { args, line } = mark(method, 'KafkaListener')
+    const odd = Object.keys(args).find(k => !['topics', 'value', 'id', 'idIsGroup', 'groupId', 'batch', 'concurrency', 'properties', 'containerFactory', 'topicPattern', 'topicPartitions', 'errorHandler', 'autoStartup', 'clientIdPrefix'].includes(k))
+    if (odd) throw new JavaError(`@KafkaListener has no setting called ${odd}`, line, odd === 'topic' ? 'It’s topics, even for one.' : odd === 'group' ? 'It’s groupId.' : null)
+    const unknown = ['containerFactory', 'topicPattern', 'topicPartitions', 'errorHandler'].find(k => args[k])
+    if (unknown) throw new JavaError(`${unknown} of @KafkaListener isn’t known here`, line, unknown === 'containerFactory' ? 'What a factory would say can stand in application.properties, or in the annotation itself: batch = "true", concurrency = "3".' : null)
+    const id = filled(args.id)[0]
+    const group = filled(args.groupId)[0] ?? (constant(args.idIsGroup) === false ? undefined : id) ?? told.look('spring.kafka.consumer.group-id')
     if (!group) throw new JavaError(`${cls.name}.${method.name} listens without a group`, method.line, 'Say who is listening: @KafkaListener(topics = "…", groupId = "…").')
     const bean = get(sources.find(s => s.id === cls.name))
-    return kafka.listen({ cls, method, topics: filled(topics ?? value), group, early: settings['spring.kafka.consumer.auto-offset-reset'] === 'earliest', valueOf: constant, invoke: args => db.inRequest(() => rt.invoke(bean, method.name, args, method.line), { view: false }) })
+    const more = Object.fromEntries(filled(args.properties).map(p => [p.slice(0, p.search(/[=:]/)).trim(), p.slice(p.search(/[=:]/) + 1).trim()]))
+    const usual = { cls, id, more, valueOf: constant, batch: args.batch ? filled(args.batch)[0] === 'true' : kafka.isBatch, concurrency: Number(filled(args.concurrency)[0] ?? kafka.concurrency) }
+    const hear = what => kafka.listen({ ...usual, method, ...what, invoke: given => db.inRequest(() => rt.invoke(bean, (what.method ?? method).name, given, (what.method ?? method).line), { view: false }) })
+    const topics = filled(args.topics ?? args.value)
+    if (!topics.length) throw new JavaError(`${cls.name}.${method.name} doesn’t say what it listens to`, line, 'Name the topic: @KafkaListener(topics = "…").')
+    const again = mark(method, 'RetryableTopic')
+    if (!again) return hear({ topics, group })
+    const all = []
+    kafka.retryable(again, { cls, method, topics, group, valueOf: constant, filled, join: what => all.push(hear(what)) })
+    return all
   }))
 
   // ---- The rooms behind the shop: health and numbers (see actuator.js) ----

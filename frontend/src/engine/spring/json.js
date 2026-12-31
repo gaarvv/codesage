@@ -28,6 +28,7 @@ export function toJson(rt, v, depth = 0, at = []) {
   if (v instanceof Dbl || v instanceof Chr) return v.v
   if (v instanceof JObj && v.base) return next(v.base)
   if (v instanceof JObj && v.standIn) return { ...next(v.standIn.wake()), hibernateLazyInitializer: {} }
+  if (v instanceof JArray && v.of?.name === 'byte') return btoa(String.fromCharCode(...v.items.map(b => b & 255)))
   if (v instanceof JList || v instanceof JSet || v instanceof JView || v instanceof JArray) return rt.library.itemsOf(v).map((x, i) => next(x, i))
   if (v instanceof JMap) return Object.fromEntries(rt.library.mapEntries(v).map(e => [rt.str(e.key), next(e.value, rt.str(e.key))]))
   if (v instanceof JOptional) return next(v.value)
@@ -59,6 +60,7 @@ export function fromJson(rt, json, type) {
   // Checks may hand over an object that Java has made before.
   if (json instanceof JObj || json instanceof Native) { if (!rt.fits(json, type)) throw new Error(`that isn’t ${showType(type)}`); return json }
   const all = of => (Array.isArray(json) ? json.map(x => fromJson(rt, x, of ?? ANY)) : bad())
+  if (t === 'byte' && type.dims === 1 && typeof json === 'string') { try { return rt.bytesFrom([...atob(json)].map(c => (c.charCodeAt(0) << 24) >> 24)) } catch { return bad() } }
   if (type.dims) { const of = { ...type, dims: type.dims - 1 }; return Object.assign(new JArray(all(of)), { of }) }
   if (WHOLE.has(t)) {
     if (typeof json === 'string' && /^-?\d+$/.test(json.trim())) return Number(json)

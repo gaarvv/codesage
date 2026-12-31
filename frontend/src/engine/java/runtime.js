@@ -23,6 +23,8 @@ const PACKAGE = {
   'java.util.': ['NoSuchElementException', 'ConcurrentModificationException', 'EmptyStackException'], 'java.util.concurrent.': ['TimeoutException', 'ExecutionException', 'CompletionException', 'CancellationException', 'RejectedExecutionException'], 'java.time.': ['DateTimeException'], 'java.time.format.': ['DateTimeParseException'], 'java.io.': ['IOException', 'EOFException', 'UnsupportedEncodingException'], 'java.net.': ['ConnectException'], 'java.security.': ['GeneralSecurityException', 'NoSuchAlgorithmException', 'InvalidKeyException'], 'java.net.http.': ['HttpTimeoutException', 'HttpConnectTimeoutException'],
   'org.springframework.web.accept.': ['MissingApiVersionException', 'InvalidApiVersionException', 'NotAcceptableApiVersionException'], 'org.springframework.web.servlet.resource.': ['NoResourceFoundException'],
   'jakarta.servlet.': ['ServletException'], 'jakarta.validation.': ['ValidationException', 'ConstraintDefinitionException'],
+  'org.springframework.kafka.': ['KafkaException'], 'org.springframework.kafka.listener.': ['ListenerExecutionFailedException', 'BatchListenerFailedException'], 'org.springframework.kafka.support.converter.': ['ConversionException'],
+  'org.springframework.kafka.support.serializer.': ['DeserializationException'], 'org.apache.kafka.common.errors.': ['SerializationException'], 'org.springframework.messaging.': ['MessageHandlingException'], 'org.springframework.messaging.converter.': ['MessageConversionException'],
   'org.springframework.web.client.': Object.keys(EXCEPTIONS).filter(n => /^(RestClient|ResourceAccess|UnknownContentType|HttpStatusCode|HttpClientError|HttpServerError)/.test(n)),
 }
 const packageOf = name => Object.keys(PACKAGE).find(p => PACKAGE[p].includes(name)) ?? ''
@@ -30,8 +32,8 @@ const NO = Symbol('no such method')
 const IN_LANG = ['String', 'Integer', 'Long', 'Double', 'Boolean', 'Character', 'Object']
 /** The full name of a value's class, or of a class itself: java.lang.String. A class of the learner's has no package here. */
 function nameOf(v) {
-  if (v instanceof ClassRef) return v.cls ? packageOf(v.cls.name) + called(v.cls) : IN_LANG.includes(v.name) ? 'java.lang.' + v.name : packageOf(v.name) + v.name
-  if (v instanceof JObj) return packageOf(v.cls.name) + called(v.cls)
+  if (v instanceof ClassRef) return v.cls ? (v.home ?? packageOf(v.cls.name)) + called(v.cls) : IN_LANG.includes(v.name) ? 'java.lang.' + v.name : packageOf(v.name) + v.name
+  if (v instanceof JObj) return (v.home ?? packageOf(v.cls.name)) + called(v.cls)
   if (v instanceof JList && v.fixed === true) return 'java.util.ImmutableCollections$' + (v.items.length === 1 || v.items.length === 2 ? 'List12' : 'ListN')
   if (v instanceof JList) return 'java.util.' + (v.fixed ? 'Arrays$ArrayList' : v.type === 'List' ? 'ArrayList' : v.type)
   if (v instanceof JMap || v instanceof JSet) return 'java.util.' + v.type
@@ -40,6 +42,9 @@ function nameOf(v) {
   if (simple) return 'java.lang.' + simple
   return v instanceof Native && /^(Local|Instant|Duration|Period)/.test(v.type) ? 'java.time.' + v.type : typeName(v)
 }
+const HOMES = { 'java.lang.': IN_LANG, 'java.util.': ['List', 'Map', 'Set', 'Collection', 'Optional', 'UUID'], 'java.time.': ['Instant', 'Duration', 'LocalDate', 'LocalTime', 'LocalDateTime', 'ZonedDateTime'] }
+/** A type as Java's own messages write it: java.util.List<Order>. */
+const fullType = t => `${Object.keys(HOMES).find(h => HOMES[h].includes(t.name)) ?? packageOf(t.name)}${t.name}${t.args?.length ? `<${t.args.map(fullType).join(', ')}>` : ''}${'[]'.repeat(t.dims ?? 0)}`
 /** What a stand-in answers if the method that it stands in for should run after all. */
 const REAL = Symbol('do the real work')
 
@@ -101,6 +106,8 @@ export function createRuntime(program) {
   /** Each class has one of these, so that getClass() == other.getClass() works. */
   const refs = new Map()
   const refOf = (name, cls = null) => { const id = cls ?? name; if (!refs.has(id)) refs.set(id, new ClassRef(name, cls)); return refs.get(id) }
+  /** Two exceptions with the same short name can come from different packages: Java's TimeoutException, and Kafka's. */
+  const homed = (ref, home) => { const id = home + ref.name; if (!refs.has(id)) refs.set(id, Object.assign(new ClassRef(ref.name, ref.cls), { home })); return refs.get(id) }
 
   // ---- Exceptions ----
   function makeException(name, message = null, more = {}) {
@@ -198,7 +205,7 @@ export function createRuntime(program) {
   function plainText(v) {
     if (v.cls.kind === 'enum') return v.name
     if (v.cls.kind === 'record') return `${called(v.cls)}[${v.cls.components.map(c => `${c.name}=${str(v.f[c.name])}`).join(', ')}]`
-    if (isA(v.cls, 'Throwable')) { const message = messageOf(v); return `${packageOf(v.cls.name)}${called(v.cls).replace('.', '$')}${message === null ? '' : `: ${message}`}` }
+    if (isA(v.cls, 'Throwable')) { const message = messageOf(v); return `${v.home ?? packageOf(v.cls.name)}${called(v.cls).replace('.', '$')}${message === null ? '' : `: ${message}`}` }
     if (v.base) return str(v.base)
     return `${called(v.cls)}@${identity(v).toString(16)}`
   }
@@ -224,7 +231,7 @@ export function createRuntime(program) {
   const valuesOf = v => { const cls = v instanceof ClassRef ? v.cls : classes.get(v.cls.name); ready(cls); return cls.constants.map(c => cls.statics[c.name]) }
   const blankLike = a => (a.of ? blank(a.of) : typeof a.items[0] === 'number' ? 0 : a.items[0] instanceof Dbl ? new Dbl(0) : typeof a.items[0] === 'boolean' ? false : a.items[0] instanceof Chr ? new Chr('\0') : null)
 
-  Object.assign(rt, { raise, throwObject, makeException, messageOf, equals, key, compare, str, fn, isA, chain, interfacesOf, identity, long, valuesOf, blankLike, blank: type => blank(type), findMethods, fits, classes, log: (level, text, more) => { if (logs.length < 200) logs.push({ level, text, ...more }) } })
+  Object.assign(rt, { fullName: nameOf, fullType, raise, throwObject, makeException, messageOf, equals, key, compare, str, fn, isA, chain, interfacesOf, identity, long, valuesOf, blankLike, blank: type => blank(type), findMethods, fits, classes, log: (level, text, more) => { if (logs.length < 200) logs.push({ level, text, ...more }) } })
   /** A call that comes from outside, so it passes through whatever stands in front of the object. */
   const passThrough = (target, method, args) => { const go = () => invokeMethod(target, method, args, rt.line); return rt.intercept && target instanceof JObj ? rt.intercept(target, method, go, args) : go() }
   /** An object with all of its fields, for which no constructor ever ran. */
@@ -579,7 +586,7 @@ export function createRuntime(program) {
     if (name === 'equals' && args.length === 1) return equals(target, args[0])
     if (name === 'toString' && !args.length) return str(target)
     if (name === 'hashCode' && !args.length) return rt.hash(target)
-    if (name === 'getClass' && !args.length) return refOf(typeName(target), target.cls ?? null)
+    if (name === 'getClass' && !args.length) return target.home ? homed(refOf(typeName(target), target.cls), target.home) : refOf(typeName(target), target.cls ?? null)
     return NO
   }
 
@@ -624,7 +631,7 @@ export function createRuntime(program) {
     const { cls } = ref
     const own = cls ? findMethods(cls, name) : []
     if (!own.length) {
-      if (name === 'getName') { const id = cls?.name ?? ref.name; const home = IN_LANG.includes(id) ? 'java.lang.' : packageOf(id); return home + (home ? id.replace('.', '$') : id) }
+      if (name === 'getName') { const id = cls?.name ?? ref.name; const home = ref.home ?? (IN_LANG.includes(id) ? 'java.lang.' : packageOf(id)); return home + (home ? id.replace('.', '$') : id) }
       if (name === 'isInstance') return args[0] !== null && fits(args[0], { name: cls?.name ?? ref.name, args: [], dims: 0 })
       if (name === 'cast') return cast(args[0], { name: cls?.name ?? ref.name, args: [], dims: 0 }, line)
       if (name === 'getEnumConstants' && cls?.kind === 'enum') return new JArray(valuesOf(ref))
@@ -1115,11 +1122,11 @@ export function createRuntime(program) {
   /** What a for loop goes through. */
   function walkOver(items, line) {
     if (items === null) raise('NullPointerException', 'Can’t loop over null')
-    const from = library.bare(items)
+    const from = library.bare(items instanceof Native && items.rows ? new JList(items.rows()) : items)
     if (typeof from === 'function') return rt.walk(asIterable(from))
     if (from instanceof JObj && isA(from.cls, 'Iterable')) return rt.walk(items)
     if (!(from instanceof JList || from instanceof JSet || from instanceof JView || from instanceof JArray)) throw new JavaError(`for can’t loop over ${typeName(items)}`, line, from instanceof JMap ? 'Loop over map.entrySet() or map.values().' : typeof items === 'string' ? 'Loop over text.toCharArray().' : null)
-    const w = rt.walk(items)
+    const w = rt.walk(items instanceof Native ? from : items)
     if (!rt.turns) return w
     const look = name => rt.turns?.call(from, library.kindOf(from), name, [])
     look('iterator')

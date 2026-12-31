@@ -8,7 +8,7 @@ const COUNT = ['content-type', 'accept', 'authorization', 'x-request-id', 'x-see
 const only = headers => Object.fromEntries(Object.entries(headers ?? {}).map(([k, v]) => [k.toLowerCase(), k.toLowerCase() === 'allow' ? v.split(/, ?/).sort().join(', ') : v]).filter(([k]) => COUNT.includes(k)).sort())
 const seen = ({ status, body, headers, fail }) => ({ status, body, headers: only(headers), ...(fail && { fail }) })
 
-const TOLD = `
+export const TOLD = `
 @RestControllerAdvice
 class Told {
   @ExceptionHandler(Exception.class) @ResponseStatus(HttpStatus.I_AM_A_TEAPOT)
@@ -16,7 +16,7 @@ class Told {
 }`
 /** Whoever asks here hears what they sent. */
 const echo = ({ query, headers, body, params }) => ({ query, headers: only(headers), body: body ?? null, ...params })
-const program = (name, code, requests, { peers = {}, settings = '', advice = true, more, dark } = {}) => ({
+export const program = (name, code, requests, { peers = {}, settings = '', advice = true, more, dark } = {}) => ({
   name, services: ['front'], peers: Object.keys(peers).length ? Object.keys(peers) : ['weather'], file: 'front/App.java', routes: peers, requests, more, dark,
   given: [{ name: 'front/App.java', code: advice ? `${TOLD}\n${code}` : code }, ...(settings ? [{ name: 'front/application.properties', code: settings }] : [])],
 })
@@ -214,6 +214,9 @@ interface WeatherClient { @GetExchange("/at/{place}") Weather at(@PathVariable S
   [...get('/own', '/bare', '/show/a%20b/c?x=1&y=%26', '/at/a%20b', '/echo?q=a%26b+c', '/none', '/broken', '/text', '/empty', '/nowhere', '/'), ['POST', '/show', { body: { a: 'é' }, headers: { 'X-Key': 'one, two' } }], ['POST', '/echo', { body: { a: 'é' }, headers: { 'X-Key': 'k', Authorization: 'Bearer x' } }], ['POST', '/made', { body: {} }], ['PUT', '/echo/7', { rawBody: 'plain', headers: { 'content-type': 'text/plain' } }], ['DELETE', '/echo/7'], ['POST', '/bad', { body: {} }], ['PATCH', '/echo'], ['HEAD', '/text'], ['OPTIONS', '/text'], ['HEAD', '/own'], ['OPTIONS', '/own'], ['HEAD', '/echo']], { peers: { weather: WEATHER } }),
 ]
 
+/** What a header says, without what differs each time. */
+const steady = headers => Object.fromEntries(Object.entries(headers ?? {}).filter(([k]) => !/stacktrace|timestamp|partition|offset|__TypeId__|retry_topic-attempts/.test(k)).sort(([a], [b]) => (a < b ? -1 : 1)))
+
 /** Asks a program everything, and writes down what comes back, and what its neighbour heard. */
 async function play(p, t) {
   const said = []
@@ -222,6 +225,10 @@ async function play(p, t) {
   for (const [method, url, options] of p.requests) {
     if (method === 'WAIT') { await t.forward(url); continue }
     if (method === 'DO') { await url(t); continue }
+    // Something is said in a topic, everybody has heard it, and what's in a topic by now.
+    if (method === 'TELL') { await t.tell(url, ...options); continue }
+    if (method === 'SETTLE') { await t.settle(); continue }
+    if (method === 'EVENTS') { said.push({ request: `events ${url}`, events: (await t.events(url)).map(e => ({ key: e.key, value: e.value, partition: e.partition, headers: steady(e.headers) })).sort((a, b) => (options ? (a.key < b.key ? -1 : 1) : 0)) }); continue }
     // Whoever is asked next is still busy, and this one comes in between.
     if (method === 'DURING') { meanwhile = [options, t.during(url, ...options.map(([m, u]) => () => t.http(m, u)))]; continue }
     const before = t.calls(p.peers[0]).length
@@ -241,18 +248,22 @@ export async function ours(p) {
   return said
 }
 /** What the real ones answered: every run of `npm run check:services -- clients` writes it down, and tests/clients.test.js asks ours for the same. */
-const ANSWERS = new URL('client-answers.json', import.meta.url)
-export const answers = () => (existsSync(ANSWERS) ? JSON.parse(readFileSync(ANSWERS, 'utf8')) : {})
-function remember(name, real) {
-  const all = { ...answers(), [name]: real }
-  writeFileSync(ANSWERS, `{\n${PROGRAMS.filter(p => all[p.name]).map(p => `${JSON.stringify(p.name)}: [\n${all[p.name].map(r => JSON.stringify(r)).join(',\n')}]`).join(',\n')}\n}\n`)
+export function compared(PROGRAMS, file) {
+  const ANSWERS = new URL(file, import.meta.url)
+  const answers = () => (existsSync(ANSWERS) ? JSON.parse(readFileSync(ANSWERS, 'utf8')) : {})
+  function remember(name, real) {
+    const all = { ...answers(), [name]: real }
+    writeFileSync(ANSWERS, `{\n${PROGRAMS.filter(p => all[p.name]).map(p => `${JSON.stringify(p.name)}: [\n${all[p.name].map(r => JSON.stringify(r)).join(',\n')}]`).join(',\n')}\n}\n`)
+  }
+  /** One check for each program: `run` gets the world with the real one. */
+  const checks = (part = '') => PROGRAMS.filter(p => part.split('|').some(w => p.name.includes(w))).map(p => ({ ...p, tests: [{ name: p.name, async run(t) {
+    const real = await play(p, t)
+    if (process.env.SHOW) console.log(`${p.name}\n${real.map(r => `   ${r.request}  ${JSON.stringify({ ...r, request: undefined }).slice(0, 900)}`).join('\n')}`)
+    remember(p.name, real)
+    const mine = await ours(p)
+    const differ = real.flatMap((r, i) => (JSON.stringify(r) === JSON.stringify(mine[i]) ? [] : [`${r.request}\n      real: ${JSON.stringify({ ...r, request: undefined })}\n      ours: ${JSON.stringify({ ...mine[i], request: undefined })}`]))
+    if (differ.length) throw new Error(differ.join('\n    '))
+  } }] }))
+  return { answers, checks }
 }
-/** One check for each program: `run` gets the world with the real one. */
-export const clientChecks = (part = '') => PROGRAMS.filter(p => p.name.includes(part)).map(p => ({ ...p, tests: [{ name: p.name, async run(t) {
-  const real = await play(p, t)
-  if (process.env.SHOW) console.log(`${p.name}\n${real.map(r => `   ${r.request}  ${JSON.stringify({ ...r, request: undefined }).slice(0, 900)}`).join('\n')}`)
-  remember(p.name, real)
-  const mine = await ours(p)
-  const differ = real.flatMap((r, i) => (JSON.stringify(r) === JSON.stringify(mine[i]) ? [] : [`${r.request}\n      real: ${JSON.stringify({ ...r, request: undefined })}\n      ours: ${JSON.stringify({ ...mine[i], request: undefined })}`]))
-  if (differ.length) throw new Error(differ.join('\n    '))
-} }] }))
+export const { answers, checks: clientChecks } = compared(PROGRAMS, 'client-answers.json')
