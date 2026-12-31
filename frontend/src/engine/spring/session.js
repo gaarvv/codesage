@@ -243,7 +243,7 @@ export function createStore(rt, mapping, settings) {
       // Somebody else has written the same, and isn't done yet. Whether that's a problem is only clear when they are.
       const unseen = hidden.filter(h => h.cls === cls && h.row).map(h => ({ ...h, raw: raw(cls, h.row) }))
       const rival = unseen.find(h => rules.unique.some(u => String(u) !== String(rules.key) && u.every(c => mine[c] !== null && h.raw[c] === mine[c])))
-      if (rival) blocked(rival.tx, handle(cls, rival.row[about.id.name]), cls, sql)
+      if (rival) { blocked(rival.tx, handle(cls, rival.row[about.id.name]), cls, sql); checkRow(cls, row, sql) }
     } catch (e) { if (!(e instanceof MigrationError)) throw e; refused(e, sql) }
   }
 
@@ -259,7 +259,9 @@ export function createStore(rt, mapping, settings) {
   }
   function blocked(by, at, cls, sql) {
     if (turns && by.who !== turns.who) turns.wait(at)
-    rt.pass(2000)
+    // Somebody in the background has it, and may be done in time.
+    for (let i = 0; i < 100 && rt.othersGoOn?.(); i++) { rt.pass(20); if (claims.get(at) !== by && !hidden.some(h => h.tx === by)) return }
+    if (!rt.othersGoOn?.()) rt.pass(2000)
     const { table: name } = describe(cls)
     const what = `could not execute statement [Timeout trying to lock table "${name.toUpperCase()}"; SQL statement:\n${sql} [50200-252]] [${sql}]`
     rt.raise('CannotAcquireLockException', `${what}; SQL [${sql}]`, `This row in ${name} belongs to another transaction that isn’t over, and that one waits for you.`)
@@ -407,7 +409,7 @@ export function createStore(rt, mapping, settings) {
     session.gone.clear()
   }
   /** Before a question, the changes that could matter for it are written. */
-  const before = (...all) => { if (open && !open.readOnly) flush(new Set(all.map(c => c.name))) }
+  const before = (...all) => { if (open && !open.readOnly && !open.isOver) flush(new Set(all.map(c => c.name))) }
 
   /** save(): a new object is taken in, of any other the session gets a copy. */
   function save(cls, obj) {
@@ -480,36 +482,80 @@ export function createStore(rt, mapping, settings) {
   function transaction(work, { readOnly = false, fresh = false, undoes = undoesByItself(rt) } = {}) {
     // Whoever joins and fails spoils it for everybody, also if the one who called catches the error.
     if (open && !fresh) try { return work() } catch (e) { if (undoes(e)) open.spoilt = true; throw e }
+    const tx = start(readOnly, undoes)
+    try { connect(true); return tx.end(work()) } catch (e) { tx.fail(e); throw e } finally { tx.over() }
+  }
+  /** The same for work that may stop in the middle, see java/steps.js. */
+  function* transactionInSteps(work, { readOnly = false, fresh = false, undoes = undoesByItself(rt) } = {}) {
+    if (open && !fresh) try { return yield* work() } catch (e) { if (undoes(e)) open.spoilt = true; throw e }
+    const tx = start(readOnly, undoes)
+    try { connect(true); return tx.end(yield* work()) } catch (e) { tx.fail(e); throw e } finally { tx.over() }
+  }
+  function start(readOnly, undoes) {
     const [outerOpen, outer] = [open, session]
     const own = Boolean(open) || !session // a new transaction doesn’t see what the waiting one is working on
     const show = open ? hide(open) : null
     if (own) session = begin()
-    const mine = open = { before: new Map(), readOnly, outer: outerOpen, who: turns?.who }
-    const undo = () => { for (const [rows, k, row] of open.before.values()) if (row) rows.set(k, row); else rows.delete(k); clear() }
-    try {
-      connect(true)
-      const value = work()
-      if (open.given) { undo(); return value }
-      if (open.spoilt) rt.raise('UnexpectedRollbackException', 'Transaction silently rolled back because it has been marked as rollback-only', 'Something in here failed before, for example a save. After that, nothing in the same transaction counts any more, even if you catch the error.')
-      if (!readOnly) flush()
-      if (mine.before.size) turns?.step('the end of the transaction')
-      return value
-    } catch (e) {
-      if (undoes(e)) undo(); else if (!readOnly) flush()
-      throw e
-    } finally {
-      for (const [at, by] of claims) if (by === mine) claims.delete(at)
-      open = outerOpen
-      if (own) { end(session); session = outer }
-      show?.()
+    const mine = open = { before: new Map(), readOnly, outer: outerOpen, who: turns?.who, later: [] }
+    const takeBack = () => { for (const [rows, k, row] of mine.before.values()) if (row) rows.set(k, row); else rows.delete(k) }
+    const undo = () => { takeBack(); clear(); mine.undone = true }
+    /** Those who wanted to be called at the end of it, each at its moment. What goes wrong in them comes too late to change anything. */
+    function callBack() {
+      mine.isOver = true
+      mine.before = new Map()
+      for (const l of inTheirOrder(mine.later)) {
+        const wants = l.phase === 'AFTER_COMPLETION' || (l.phase === 'AFTER_COMMIT' && !mine.undone) || (l.phase === 'AFTER_ROLLBACK' && mine.undone)
+        if (!wants) continue
+        session.fresh = []
+        try { l.run() } catch (e) { if (!e.obj) throw e; rt.log('error', `TransactionSynchronization.afterCompletion threw exception\n${rt.str(e.obj)}`, { line: e.line }) }
+        if (session.fresh.length || [...session.objects.values()].some(o => o.row && differs(o))) rt.log('hint', `What ${l.name} saves is lost: it runs after the transaction has ended, and there is no other. Let it call a method with @Transactional(propagation = Propagation.REQUIRES_NEW), or put @Async above it.`)
+      }
+      session.fresh = []
+      takeBack()
+    }
+    return {
+      end(value) {
+        if (mine.given) { undo(); return value }
+        if (mine.spoilt) rt.raise('UnexpectedRollbackException', 'Transaction silently rolled back because it has been marked as rollback-only', 'Something in here failed before, for example a save. After that, nothing in the same transaction counts any more, even if you catch the error.')
+        for (const l of inTheirOrder(mine.later)) if (l.phase === 'BEFORE_COMMIT') l.run()
+        if (!readOnly) flush()
+        if (mine.before.size) turns?.step('the end of the transaction')
+        return value
+      },
+      fail(e) { if (undoes(e)) undo(); else if (!readOnly) flush() },
+      over() {
+        for (const [at, by] of claims) if (by === mine) claims.delete(at)
+        try { if (mine.later.length) callBack() } finally {
+          open = outerOpen
+          if (own) { end(session); session = outer }
+          show?.()
+        }
+      },
     }
   }
+  const inTheirOrder = list => list.map((l, i) => [l, i]).sort(([a, i], [b, j]) => (a.place === b.place ? i - j : a.place - b.place)).map(([l]) => l)
   /** Work that has nothing to do with the transaction that's open. */
   function aside(work) {
     const [outerOpen, outer] = [open, session]
     const show = hide(open)
     open = session = null
     try { return work() } finally { [open, session] = [outerOpen, outer]; show() }
+  }
+  /**
+   * Work that comes back several times, such as a task in the background. Each time it finds the transaction and
+   * the session as it has left them, in `own`. Meanwhile, nobody else sees what it hasn't finished.
+   */
+  function apart(own, work) {
+    const [outerOpen, outer, asked] = [open, session, said.length]
+    const show = hide(outerOpen)
+    own.show?.()
+    ;[open, session] = [own.open ?? null, own.session ?? null]
+    try { return work() } finally {
+      Object.assign(own, { open, session, show: open ? hide(open) : null })
+      ;[open, session] = [outerOpen, outer]
+      show()
+      said.length = Math.min(said.length, asked) // It isn't the request that asks.
+    }
   }
   /** SELECT … FOR UPDATE: from now on, these rows are ours. Whoever comes later has to wait. */
   function lock(cls, rows, sql) {
@@ -594,7 +640,7 @@ export function createStore(rt, mapping, settings) {
   }
 
   return {
-    ask, aside, before, bring, clear, detach, drop, dump, find, flush, glimpsesOf, idOf, inSession, lock, persist, pool, prepare, refer, remove, same, save, said, transaction, deleteRow, updateRow, checkRow, write, table, plainLink: obj => (obj instanceof JObj && isEntity(obj.cls) ? new Link(obj.cls, idOf(obj)) : obj),
+    ask, apart, aside, before, bring, clear, detach, drop, dump, find, flush, glimpsesOf, idOf, inSession, lock, persist, pool, prepare, refer, remove, same, save, said, transaction, transactionInSteps, deleteRow, updateRow, checkRow, write, table, plainLink: obj => (obj instanceof JObj && isEntity(obj.cls) ? new Link(obj.cls, idOf(obj)) : obj),
     get open() { return open },
     /**
      * Each request has its own objects and its own transaction, also if another one comes in between.

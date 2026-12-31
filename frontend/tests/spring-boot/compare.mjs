@@ -8,6 +8,7 @@
 //   npm run check:spring -- java            only the ones in java-probes.mjs
 //   npm run check:spring -- tests           only the ones in test-probes.mjs: what JUnit, Mockito, MockMvc and AssertJ say
 //   npm run check:spring -- "~filter"      only the ones with this in their name
+//   npm run check:spring -- background      only the ones in background-probes.mjs: what happens after the answer, or again and again
 //   npm run check:spring -- redis           only the ones in redis-probes.mjs (needs redis-server)
 //
 // 1. The checks of every lesson, build and test task must pass on a real Spring Boot app.
@@ -21,6 +22,7 @@
 import { execFile } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { joinCourse } from '../../src/content/course.js'
 import { spring } from '../../src/content/courses/spring/index.js'
@@ -30,6 +32,7 @@ import { createRedis } from '../../src/engine/redis/server.js'
 import { forSuite } from '../../src/engine/sources.js'
 import { startRedis } from '../redis/real.mjs'
 import { ALONE, compile, forScripts, fromFiles, host, isJava, NO_SECURITY, ofMachine, realRequest, startFresh, write } from './host.mjs'
+import { BACKGROUND } from './background-probes.mjs'
 import { DATA } from './data-probes.mjs'
 import { JAVA, REFUSED } from './java-probes.mjs'
 import { PROBES } from './probes.mjs'
@@ -62,6 +65,7 @@ addProbes('security', SECURITY)
 addProbes('java', JAVA)
 addProbes('redis', REDIS)
 addProbes('production', PRODUCTION)
+addProbes('background', BACKGROUND)
 
 const suites = !only.length || only.includes('tests') || named.length ? TESTS.map((t, i) => ({ ...t, name: `tests${i + 1}`, title: t.name })).filter(t => !named.length || only.includes('tests') || named.some(n => t.title.includes(n))) : []
 
@@ -128,6 +132,7 @@ async function checkProgram(p, jvm) {
   report('both start', true)
   const [ask, askOurs] = p.browser ? [visitor(real.request), visitor(mine.request)] : [real.request, mine.request]
   for (const [method, url, options] of p.requests) {
+    if (method === 'WAIT') { await sleep(url); mine.forward?.(url); continue }
     const a = await ask(method, url, options)
     let b
     try { b = await askOurs(method, url, options) } catch (e) { b = { status: 'refused', body: e.message, headers: {} } }

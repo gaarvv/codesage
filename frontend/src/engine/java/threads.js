@@ -4,6 +4,7 @@
 // 300 ms together, as they do in real life. What two of them can break when they use
 // the same thing is for turns.js to find.
 import { JavaError } from './parser.js'
+import { msOf } from './steps.js'
 import { JList, Native, num, Thrown } from './values.js'
 
 export const THREAD_TYPES = ['Thread', 'ThreadBuilder', 'ExecutorService', 'Executor', 'Future', 'CompletableFuture', 'CountDownLatch', 'TimeUnit', 'ThreadLocal']
@@ -35,6 +36,10 @@ export function installThreads(rt) {
     }
     return out
   }
+  /** This work is on a time of its own, which says nothing about the time of the others. */
+  rt.isApart = () => deep > 0
+  rt.away = away
+  rt.onThread = (thread, work) => { const before = current; current = thread; try { return work() } finally { current = before } }
   const waitFor = at => { if (at === Infinity) throw new JavaError('This waits for something that never comes', rt.line); if (at > rt.now()) rt.pass(at - rt.now()) }
   const wrapped = (name, cause) => rt.throwObject(rt.makeException(name, rt.str(cause), { cause }))
   const ms = (n, unit) => num(n) * UNITS[unit?.name ?? 'MILLISECONDS']
@@ -52,7 +57,7 @@ export function installThreads(rt) {
   const built = (b, work) => thread({ work, virtual: b.virtual, name: b.title ?? (b.virtual ? '' : `Thread-${count++}`), daemon: b.virtual })
   rt.extraConstruct.Thread = (work = null, name = null) => (typeof work === 'string' ? thread({ name: work }) : thread({ work, name: name ?? `Thread-${count++}` }))
   rt.extraStatics.Thread = {
-    ...library.statics.Thread, currentThread: () => current, ofVirtual: () => builder(true), ofPlatform: () => builder(false),
+    ...library.statics.Thread, sleep: ms => library.statics.Thread.sleep(msOf(ms)), currentThread: () => current, ofVirtual: () => builder(true), ofPlatform: () => builder(false),
     startVirtualThread: work => start(thread({ work, virtual: true, daemon: true })), onSpinWait: () => undefined, yield: () => undefined,
   }
   rt.extraMethods.ThreadBuilder = {
@@ -93,6 +98,7 @@ export function installThreads(rt) {
   const pool = (most, naming) => new Native('ExecutorService', { most, lanes: [], closed: false, last: 0, naming, id: most ? ++pools : 0 })
   let pools = 0
   function submit(p, work, isCall = true) {
+    if (p.pool) return p.pool.atOnce(() => { const v = call(work); return isCall ? v : null }) // Spring’s own, see spring/stage.js
     if (p.closed) raise('RejectedExecutionException', 'Task rejected, the executor has been shut down')
     let lane = p.lanes.findIndex(at => at <= rt.now())
     if (lane < 0 && (!p.most || p.lanes.length < p.most)) lane = p.lanes.push(0) - 1

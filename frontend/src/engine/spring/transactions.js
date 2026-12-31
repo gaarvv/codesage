@@ -51,15 +51,27 @@ export function installTransactions(rt, db) {
     return plan
   }
 
-  /** Runs `work` the way the plan says. */
-  function run(work, { way, ...plan }) {
+  /** Whether this way goes together with how things are. */
+  function look(way) {
     const inside = db.inside
     if (way === 'MANDATORY' && !inside) rt.raise('IllegalTransactionStateException', 'No existing transaction found for transaction marked with propagation \'mandatory\'', 'This method only works as a part of something bigger. Whoever calls it needs @Transactional.')
     if (way === 'NEVER' && inside) rt.raise('IllegalTransactionStateException', 'Existing transaction found for transaction marked with propagation \'never\'')
     if (way === 'NESTED' && inside) rt.raise('NestedTransactionNotSupportedException', 'Transaction manager does not allow nested transactions by default - specify \'nestedTransactionAllowed\' property with value \'true\'', 'With JPA, use Propagation.REQUIRES_NEW, in a class of its own.')
+    return inside
+  }
+  /** Runs `work` the way the plan says. */
+  function run(work, { way, ...plan }) {
+    const inside = look(way)
     if (way === 'NOT_SUPPORTED' && inside) return db.aside(work)
     if (['NOT_SUPPORTED', 'NEVER', 'SUPPORTS'].includes(way) && !inside) return work()
     return db.transaction(work, { ...plan, fresh: way === 'REQUIRES_NEW' })
+  }
+  /** The same for work in steps, see java/steps.js. */
+  function* inSteps(work, { way, ...plan }) {
+    const inside = look(way)
+    if (way === 'NOT_SUPPORTED' && inside) return db.aside(() => { const w = work(); let s = w.next(); while (!s.done) { rt.pass(s.value); s = w.next() } return s.value })
+    if (['NOT_SUPPORTED', 'NEVER', 'SUPPORTS'].includes(way) && !inside) return yield* work()
+    return yield* db.transactionInSteps(work, { ...plan, fresh: way === 'REQUIRES_NEW' })
   }
 
   // ---- The same without an annotation, for a few lines in the middle of a method ----
@@ -77,5 +89,5 @@ export function installTransactions(rt, db) {
   }
   const template = new Native('TransactionTemplate', { readOnly: false })
 
-  return { planOf, run, template }
+  return { planOf, run, inSteps, template }
 }

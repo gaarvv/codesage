@@ -255,7 +255,7 @@ export function createDatabase(rt, settings = {}) {
     if (!['void', 'int', 'Integer'].includes(method.returns.name)) throw new JavaError(`${method.name} changes rows, so it can only give back how many`, line, 'Make it void or int.')
     return args => {
       if (!modifying) rt.raise('InvalidDataAccessApiUsageException', `Expecting a SELECT query: ${text}`, 'This query changes something. Say so with @Modifying above the method.')
-      if (!db.open) rt.raise('InvalidDataAccessApiUsageException', 'Executing an update/delete query', 'It needs a transaction. Put @Transactional above this method, or above the one that calls it.')
+      if (!db.open || db.open.isOver) rt.raise('InvalidDataAccessApiUsageException', 'Executing an update/delete query', 'It needs a transaction. Put @Transactional above this method, or above the one that calls it.')
       if (isOn(modifying, 'flushAutomatically')) db.flush(); else db.before(cls)
       const question = questionFor(describe, cls)
       const q = { at: question.at, nodes: { [read.alias]: question.root } }
@@ -341,7 +341,7 @@ export function createDatabase(rt, settings = {}) {
   }
 
   return {
-    isRepository, createRepository, store: db, said: db.said, transaction: db.transaction, aside: db.aside, dump: db.dump, inRequest: db.inRequest,
+    isRepository, createRepository, store: db, said: db.said, transaction: db.transaction, transactionInSteps: db.transactionInSteps, aside: db.aside, apart: db.apart, dump: db.dump, inRequest: db.inRequest,
     checkEntities: classes => mapping.check(classes.filter(isEntity)),
     /** Makes the tables. `scripts` are the migrations, `kept` is what was in the database before. */
     prepare: (classes, scripts, kept) => db.prepare(classes.filter(c => isEntity(c) && describe(c).id), scripts, kept),

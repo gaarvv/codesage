@@ -4,6 +4,7 @@ import { createLibrary } from './library.js'
 import { CRYPTO_TYPES, installCrypto } from './crypto.js'
 import { installReflect, REFLECT_TYPES } from './reflect.js'
 import { installStreams, STREAM_TYPES } from './streams.js'
+import { installSteps } from './steps.js'
 import { installThreads, THREAD_TYPES } from './threads.js'
 import { installTime, TIME_TYPES } from './time.js'
 import { ABOVE, FACES, under } from './types.js'
@@ -633,24 +634,29 @@ export function createRuntime(program) {
   }
 
   function callNode(node, env) {
-    const { line, name } = node
     const above = node.on?.t === 'super'
     const on = node.on && !above ? evaluate(node.on, env) : null
     const args = node.args.map(a => evaluate(a, env))
-    if (above) return callAbove(node, args, env)
+    return above ? callAbove(node, args, env) : callWith(node, on, args, env)
+  }
+  /** The method of this name that belongs to `at`, and whose it is. */
+  function ownIn({ self, cls }, { line, name, meant }, args) {
+    const home = self && cls && isA(self.cls, cls.name) ? self.cls : cls // the object's own version wins
+    const options = home ? visible(home, name, cls) : []
+    if (!options.length) return null
+    const method = pick(options, args, name, line, meant)
+    const isStatic = method.mods.has('static')
+    if (!isStatic && !self) throw new JavaError(`${name}() belongs to an object, so a static method can’t call it`, line)
+    return { self: isStatic ? null : self, method }
+  }
+  function callWith(node, on, args, env) {
+    const { line, name } = node
     if (node.on) return invoke(on, name, args, line, env, node)
     // The class itself first, then what's around it.
     for (let at = env; at; at = at.outer) {
       const { self, cls } = at
-      const home = self && cls && isA(self.cls, cls.name) ? self.cls : cls // the object's own version wins
-      const options = home ? visible(home, name, cls) : []
-      if (options.length) {
-        const method = pick(options, args, name, line, node.meant)
-        const isStatic = method.mods.has('static')
-        if (!isStatic && !self) throw new JavaError(`${name}() belongs to an object, so a static method can’t call it`, line)
-        rt.line = line
-        return invokeMethod(isStatic ? null : self, method, args, line)
-      }
+      const own = ownIn(at, node, args)
+      if (own) { rt.line = line; return invokeMethod(own.self, own.method, args, line) }
       if (cls?.kind === 'enum' && ['values', 'valueOf'].includes(name)) return invokeStatic(refOf(called(classes.get(cls.name)), classes.get(cls.name)), name, args, line, env, node)
       rt.line = line
       const out = self ? builtIn(self, name, args, node) : NO
@@ -847,7 +853,7 @@ export function createRuntime(program) {
       const done = exec(node.body, inner)
       return done?.k === 'return' ? done.v : undefined
     }
-    return Object.defineProperty(run, 'length', { value: node.names.length })
+    return Object.assign(Object.defineProperty(run, 'length', { value: node.names.length }), { code: { node, env } })
   }
   function methodRef(node, env) {
     const named = (run, length) => Object.defineProperty(run, 'length', { value: length })
@@ -856,7 +862,7 @@ export function createRuntime(program) {
     const on = evaluate(node.on, env)
     const { line, name } = node
     if (name === 'new') return (...args) => create(on.cls?.name ?? on.name, args, line, env)
-    if (!(on instanceof ClassRef)) { if (on === null) raise('NullPointerException', `Can’t use ${name} of null`); return named((...args) => invoke(on, name, args, line, env), on instanceof JObj ? visible(on.cls, name, env.cls)[0]?.params.length ?? 1 : 1) }
+    if (!(on instanceof ClassRef)) { if (on === null) raise('NullPointerException', `Can’t use ${name} of null`); return Object.assign(named((...args) => invoke(on, name, args, line, env), on instanceof JObj ? visible(on.cls, name, env.cls)[0]?.params.length ?? 1 : 1), on instanceof JObj && { code: { on, name, line, env } }) }
     const own = on.cls ? visible(on.cls, name, env.cls) : null
     const isStatic = own ? own.some(m => m.mods.has('static')) : Object.hasOwn((rt.extraStatics[on.name] ?? library.statics[on.name]) ?? {}, name) && !(on.name === 'String' && name !== 'valueOf')
     if (isStatic) return named((...args) => invoke(on, name, args, line, env), own ? own[0].params.length : ['compare', 'max', 'min', 'sum'].includes(name) ? 2 : 1)
@@ -1112,5 +1118,9 @@ export function createRuntime(program) {
     return done
   }
 
+  installSteps(rt, {
+    exec, evaluate, callWith, invokeMethod, assign, scope, inside, bind, truth, walkOver, coerce, visible, pick,
+    findOwn(node, args, env) { for (let at = env; at; at = at.outer) { const own = ownIn(at, node, args); if (own) return own } return null },
+  })
   return Object.assign(rt, { construct, fits, coerce, evaluate, field, ready, scope, arithmetic })
 }

@@ -178,7 +178,7 @@ async function allNode() {
 
 async function compareExample(e, runReal) {
   if (/Math\.random|new Random\(\)/.test(e.item.example)) return // Prints something else each time.
-  const { logs = [], error } = await engines[e.language].run({ code: e.item.example, level: e.item })
+  const { logs = [], error } = await engines[e.language].run({ code: e.item.example, level: { ...e.item, given: e.item.exampleGiven } })
   const ours = error?.message ?? logs.map(l => l.text).join('\n')
   const real = (await runReal(e))?.trimEnd()
   report(`${e.item.id} ${e.language}, example`, ours === real, `real: ${real}\n    ours: ${ours}`)
