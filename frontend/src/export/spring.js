@@ -32,7 +32,7 @@ export const PACKAGES = {
   'jakarta.persistence': 'Entity Table Id GeneratedValue GenerationType Column Enumerated EnumType ManyToOne OneToOne OneToMany JoinColumn FetchType CascadeType Version Transient EntityNotFoundException LockModeType',
   'jakarta.validation': 'Valid Constraint ConstraintValidator ConstraintValidatorContext ConstraintDefinitionException ConstraintDeclarationException UnexpectedTypeException ValidationException',
   'jakarta.validation.constraints': 'NotNull NotBlank NotEmpty Min Max Positive PositiveOrZero Negative NegativeOrZero DecimalMin DecimalMax Size Email Pattern Future FutureOrPresent Past PastOrPresent AssertTrue AssertFalse',
-  'com.fasterxml.jackson.annotation': 'JsonIgnore JsonProperty',
+  'com.fasterxml.jackson.annotation': 'JsonAlias JsonIgnore JsonProperty',
   'jakarta.servlet': 'DispatcherType Filter FilterChain ServletException ServletRequest ServletResponse',
   'jakarta.servlet.http': 'Cookie HttpServletRequest HttpServletResponse',
   'org.apache.kafka.clients.admin': 'NewTopic',

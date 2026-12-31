@@ -75,6 +75,8 @@ export function worldTools(world, trace, words = e => String(e?.message ?? e), s
     // ---- Events ----
     settle: async () => { const count = await kafka.settle(); if (count) trace.push({ call: 'the events arrive', ...note('upset') }) },
     events: topic => kafka.read(topic),
+    /** How many partitions a topic has, or none at all. */
+    partitions: async topic => kafka.topics.get(topic)?.length ?? 0,
     tell: async (topic, key, value, headers = {}) => { trace.push({ call: `an event in ${topic}: ${key}` }); kafka.send(YOU, topic, { key: key === null ? null : String(key), value: typeof value === 'string' || value === null ? value : JSON.stringify(value), headers: { ...headers } }) },
     /** The last events come once more, as they do after a crash. Gives back what a listener didn’t catch, in words. */
     again: async (name, topic, count = 1) => { trace.push({ call: `${name} gets the last events of ${topic} once more` }); kafka.groupsOf(name).forEach(g => kafka.back(g, topic, count)); await kafka.settle(); return told() },

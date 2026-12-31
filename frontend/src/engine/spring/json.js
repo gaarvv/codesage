@@ -45,6 +45,12 @@ export function toJson(rt, v, depth = 0, at = []) {
   return rt.raise('IllegalStateException', 'This value can’t be turned into JSON')
 }
 
+/** What stands in the JSON under this name, or under an older one: @JsonAlias("total"). */
+function named(json, part, name) {
+  if (name in json) return json[name]
+  const old = part.annotations?.find(a => a.name === 'JsonAlias')?.args.value
+  return json[(old?.items ?? [old]).map(v => v?.value).find(n => n in json)]
+}
 const WHOLE = new Set(['int', 'long', 'Integer', 'Long', 'short', 'Short'])
 const PRIMITIVE = new Set(['int', 'long', 'short', 'boolean', 'double', 'float', 'char'])
 /** What Jackson makes for each kind of list and map. */
@@ -81,14 +87,14 @@ export function fromJson(rt, json, type) {
   if (!cls || cls.native) return bad()
   if (cls.kind === 'enum') { rt.ready(cls); return typeof json === 'string' && cls.constants.some(c => c.name === json) ? cls.statics[json] : bad() }
   if (typeof json !== 'object' || Array.isArray(json)) return bad()
-  if (cls.kind === 'record') return rt.construct(cls, cls.components.map(c => fromJson(rt, json[c.annotations.find(a => a.name === 'JsonProperty')?.args.value?.value ?? c.name], c.type)))
+  if (cls.kind === 'record') return rt.construct(cls, cls.components.map(c => fromJson(rt, named(json, c, c.annotations.find(a => a.name === 'JsonProperty')?.args.value?.value ?? c.name), c.type)))
   if (cls.constructors.length && !cls.constructors.some(c => !c.params.length)) throw new Error(`${cls.name} has no empty constructor, so Spring can’t build it from JSON. A record is simpler.`)
   const obj = rt.construct(cls, [])
   for (const f of cls.fields) {
-    if (!(f.name in json)) continue
+    if (named(json, f, f.name) === undefined) continue
     const setter = cls.methods.find(m => m.name === `set${f.name[0].toUpperCase()}${f.name.slice(1)}` && m.params.length === 1)
-    if (setter) rt.invokeMethod(obj, setter, [fromJson(rt, json[f.name], setter.params[0].type)])
-    else if (f.mods.has('public') || cls.methods.some(m => m.name === `get${f.name[0].toUpperCase()}${f.name.slice(1)}`)) obj.f[f.name] = fromJson(rt, json[f.name], f.type)
+    if (setter) rt.invokeMethod(obj, setter, [fromJson(rt, named(json, f, f.name), setter.params[0].type)])
+    else if (f.mods.has('public') || cls.methods.some(m => m.name === `get${f.name[0].toUpperCase()}${f.name.slice(1)}`)) obj.f[f.name] = fromJson(rt, named(json, f, f.name), f.type)
   }
   return obj
 }
